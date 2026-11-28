@@ -31,6 +31,7 @@ namespace RaidPartyManager.Presentation
         internal static Button Item(EventChoiceRack rack, EquipmentDefinition item, EncounterData content,
             string name, Action click, bool selected = false, (string Name, string Description)? caption = null)
         {
+            if (!caption.HasValue) CharacterCodexProgress.RecordItem(item);
             var icon = content.IconFor(item.Id);
             var button = rack.Choice("", name, click);
             if (selected) PrototypeStyle.Outline(button, PrototypeStyle.Accent, 4);
@@ -106,6 +107,7 @@ namespace RaidPartyManager.Presentation
         internal static Button Character(VisualElement parent, CharacterDefinition character, EncounterData content,
             string name, Action click, bool enabled = true, MemberView member = null)
         {
+            CharacterCodexProgress.Record(character);
             var button = Action(parent, character.Name + "  ·  " + AdventureFlow.ProfessionName(character.Profession), name, click, enabled);
             var image = new Image { image = content.PortraitFor(character.Id), scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
             image.style.width = 48; image.style.height = 62;
@@ -164,7 +166,8 @@ namespace RaidPartyManager.Presentation
                 Note(choices, heading);
                 CharacterChoicePreview.Attach(heading, selected.Character, content.PortraitFor(selected.Character.Id), selected);
                 string memberId = selected.Id;
-                foreach (var form in run.EvolutionForms(memberId))
+                var forms = run.EvolutionForms(memberId);
+                foreach (var form in forms)
                     Character(choices, form, content, $"evolve-{memberId}-{form.Id}", () =>
                     {
                         if (evolve(memberId, form.Id))

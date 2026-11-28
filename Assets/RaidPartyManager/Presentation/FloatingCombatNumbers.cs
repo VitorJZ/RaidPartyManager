@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using RaidPartyManager.Domain;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -14,16 +15,14 @@ namespace RaidPartyManager.Presentation
         private static readonly Texture2D PoisonGlyphs = Resources.Load<Texture2D>("DamageGlyphs/Poison");
         private static readonly Texture2D DamageMarks = Resources.Load<Texture2D>("DamageGlyphs/Types");
 
-        private readonly double startedAt;
+        private readonly List<Number> numbers = new();
+        private readonly double startedAt, interval, lastLaunchAt, endsAt;
+        private readonly float speed, laneWidth;
         private readonly float verticalOffset;
-        private float width, height;
         private Vector2? origin;
-        private Weight strongest;
-        private Color accent;
-        private float flare, flareStart, flareWidth;
 
         public string TargetId { get; }
-        public float StackHeight => height + 5f;
+        public float StackHeight { get; }
 
         public FloatingCombatNumbers(BattleEvent entry, int healed, Rect body, double now, float verticalOffset)
         {
@@ -33,10 +32,7 @@ namespace RaidPartyManager.Presentation
             CaptureOrigin(body);
             name = "floating-combat-numbers";
             pickingMode = PickingMode.Ignore;
-            style.position = Position.Absolute;
-            style.flexDirection = FlexDirection.Row;
-            style.alignItems = Align.Center;
-            style.opacity = 1;
+            PrototypeStyle.Fill(this);
 
             if (healed > 0)
                 AddNumber(healed, "healing", new Color32(116, 255, 125, 255), healing: true);
@@ -57,64 +53,179 @@ namespace RaidPartyManager.Presentation
                     AddNumber(amount, kind, color);
                 }
             }
-            style.width = width;
-            style.height = height;
-            if (strongest == Weight.Massive)
-                generateVisualContent += DrawFlare;
+            int count = numbers.Count;
+            speed = 1f + 1.4f * (count - 1f) / (count + 2f);
+            interval = count > 1 ? System.Math.Min(.16 / speed, .8 / (count - 1)) : 0;
+            lastLaunchAt = startedAt + interval * (count - 1);
+            endsAt = startedAt;
+            for (int index = 0; index < count; index++)
+            {
+                var number = numbers[index];
+                endsAt = System.Math.Max(endsAt, startedAt + index * interval + number.Duration / speed);
+                StackHeight = Mathf.Max(StackHeight, number.Height + 5f);
+                laneWidth = Mathf.Max(laneWidth, number.Width + 4f);
+            }
         }
 
         private void AddNumber(int amount, string kind, Color color, bool healing = false)
         {
-            if (amount <= 0) return;
-            var weight = healing ? Weight.Light : amount switch
+            if (amount > 0)
+                numbers.Add(new Number(amount, kind, color, healing));
+        }
+
+        public bool ActiveAt(double now) => now < endsAt;
+        public bool RecentlyStarted(double now) => now < lastLaunchAt + .15;
+
+        public void Draw(VisualElement layer, Rect body, double now)
+        {
+            CaptureOrigin(body);
+            var bounds = layer.layout.size;
+            if (!origin.HasValue || !(bounds.x > 0 && bounds.y > 0))
+                return;
+            if (parent != layer)
+                layer.Add(this);
+
+            var anchor = layer.WorldToLocal(origin.Value);
+            float lane = Mathf.Min(laneWidth, bounds.x / 5);
+            bool burst = numbers.Count > 1;
+            for (int index = 0; index < numbers.Count; index++)
             {
-                >= 24 => Weight.Massive,
-                >= 12 => Weight.Heavy,
-                >= 6 => Weight.Solid,
-                _ => Weight.Light
-            };
-            bool strongestSoFar = weight > strongest;
-            if (strongestSoFar)
+                double elapsed = now - startedAt - index * interval;
+                if (elapsed < 0) break;
+                var number = numbers[index];
+                float progress = (float)(elapsed * speed / number.Duration);
+                if (progress >= 1)
+                {
+                    if (number.parent == this) number.RemoveFromHierarchy();
+                    continue;
+                }
+                if (number.parent != this) Add(number);
+                float offset = (index % 3) switch { 1 => -lane, 2 => lane, _ => 0 };
+                number.Draw(bounds, anchor + new Vector2(offset, -verticalOffset), progress, burst);
+            }
+        }
+
+        private sealed class Number : VisualElement
+        {
+            private readonly Weight weight;
+            private readonly Color accent;
+            private float flare;
+            public float Width { get; }
+            public float Height { get; }
+
+            public Number(int amount, string kind, Color color, bool healing)
             {
-                strongest = weight;
+                weight = healing ? Weight.Light : amount switch
+                {
+                    >= 24 => Weight.Massive,
+                    >= 12 => Weight.Heavy,
+                    >= 6 => Weight.Solid,
+                    _ => Weight.Light
+                };
                 accent = color;
+                var (size, atlas) = weight switch
+                {
+                    Weight.Massive => (48, ShatterGlyphs),
+                    Weight.Heavy => (36, SteelGlyphs),
+                    Weight.Solid => (28, IvoryGlyphs),
+                    _ => (23, IvoryGlyphs)
+                };
+                bool poisonArt = kind == "poison" && PoisonGlyphs != null;
+                if (poisonArt) atlas = PoisonGlyphs;
+                string value = (healing ? "+" : "−") + amount;
+                var label = PrototypeStyle.Text(value, size, color);
+                label.name = "combat-number";
+                label.AddToClassList("combat-number-" + kind);
+                label.pickingMode = PickingMode.Ignore;
+                label.style.unityFontStyleAndWeight = weight >= Weight.Heavy ? FontStyle.BoldAndItalic : FontStyle.Bold;
+                label.style.whiteSpace = WhiteSpace.NoWrap;
+                Height = Mathf.Ceil(6f + size * 1.18f);
+                Width = atlas != null ? PaintGlyphs(label, atlas, value, kind, poisonArt ? Color.white : color, Height) :
+                    Mathf.Ceil(10f + value.Length * size * .62f);
+                if (atlas == null)
+                {
+                    label.style.unityTextOutlineColor = (Color)new Color32(26, 14, 21, 255);
+                    label.style.unityTextOutlineWidth = weight >= Weight.Heavy ? 2f : 1f;
+                }
+                label.style.width = Width;
+                label.style.height = Height;
+                label.style.flexShrink = 0;
+                PrototypeStyle.Middle(label);
+                pickingMode = PickingMode.Ignore;
+                style.position = Position.Absolute;
+                style.width = Width;
+                style.height = Height;
+                Add(label);
+                if (weight == Weight.Massive)
+                    generateVisualContent += DrawFlare;
             }
-            var (size, atlas) = weight switch
+
+            public double Duration => weight switch
             {
-                Weight.Massive => (48, ShatterGlyphs),
-                Weight.Heavy => (36, SteelGlyphs),
-                Weight.Solid => (28, IvoryGlyphs),
-                _ => (23, IvoryGlyphs)
+                Weight.Massive => .76,
+                Weight.Heavy => .64,
+                Weight.Solid => .54,
+                _ => .50
             };
-            bool poisonArt = kind == "poison" && PoisonGlyphs != null;
-            if (poisonArt) atlas = PoisonGlyphs;
-            string value = (healing ? "+" : "−") + amount;
-            var label = PrototypeStyle.Text(value, size, color);
-            label.name = "combat-number";
-            label.AddToClassList("combat-number-" + kind);
-            label.pickingMode = PickingMode.Ignore;
-            label.style.unityFontStyleAndWeight = weight >= Weight.Heavy ? FontStyle.BoldAndItalic : FontStyle.Bold;
-            label.style.whiteSpace = WhiteSpace.NoWrap;
-            float labelHeight = Mathf.Ceil(6f + size * 1.18f);
-            float labelWidth = atlas != null ? PaintGlyphs(label, atlas, value, kind, poisonArt ? Color.white : color, labelHeight) :
-                Mathf.Ceil(10f + value.Length * size * .62f);
-            if (atlas == null)
+
+            public void Draw(Vector2 bounds, Vector2 anchor, float progress, bool burst)
             {
-                label.style.unityTextOutlineColor = (Color)new Color32(26, 14, 21, 255);
-                label.style.unityTextOutlineWidth = weight >= Weight.Heavy ? 2f : 1f;
+                float punch = 1f - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0, .31f, progress));
+                var (stretch, rise, padding) = weight switch
+                {
+                    Weight.Massive => (.43f, 53f, 30f),
+                    Weight.Heavy => (.29f, 43f, 8f),
+                    Weight.Solid => (.13f, 34f, 3f),
+                    _ => (.05f, 30f, 3f)
+                };
+                if (burst) rise *= 1.3f;
+                float recoil = Mathf.Sin(Mathf.PI * Mathf.InverseLerp(.24f, .52f, progress)) * .18f;
+                float scaleX = 1 + stretch * (punch * .55f + recoil);
+                float scaleY = 1 + stretch * (punch - recoil);
+                float fit = Mathf.Min(1, bounds.x / ((Width + 2 * padding) * scaleX));
+                scaleX *= fit;
+                scaleY *= fit;
+                style.scale = new Scale(new Vector2(scaleX, scaleY));
+                float halfWidth = (Width * .5f + padding) * scaleX;
+                float halfHeight = Height * .5f * scaleY;
+                float centreX = Mathf.Clamp(anchor.x, halfWidth, bounds.x - halfWidth);
+                float centreY = Mathf.Clamp(anchor.y - Height * .26f - progress * rise,
+                    halfHeight + 5f, Mathf.Max(halfHeight + 5f, bounds.y - halfHeight));
+                style.left = centreX - Width * .5f;
+                style.top = centreY - Height * .5f;
+                style.opacity = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.58f, 1f, progress));
+                if (weight == Weight.Massive)
+                {
+                    flare = Mathf.InverseLerp(.47f, 0f, progress);
+                    MarkDirtyRepaint();
+                }
             }
-            label.style.width = labelWidth;
-            label.style.height = labelHeight;
-            label.style.flexShrink = 0;
-            PrototypeStyle.Middle(label);
-            Add(label);
-            if (strongestSoFar && weight == Weight.Massive)
+
+            private void DrawFlare(MeshGenerationContext context)
             {
-                flareStart = width;
-                flareWidth = labelWidth;
+                if (flare <= 0) return;
+                var pen = context.painter2D;
+                var color = Color.Lerp(accent, Color.white, .32f);
+                color.a = flare * .91f;
+                pen.fillColor = color;
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    float edge = side < 0 ? 3f : Width - 3f;
+                    for (int ray = -1; ray <= 1; ray++)
+                    {
+                        var direction = new Vector2(side, ray * .8f).normalized;
+                        var normal = Vector2.Perpendicular(direction);
+                        var tip = new Vector2(edge, Height * .5f + ray * 10f) + direction * (21 - 10 * flare);
+                        float thickness = ray == 0 ? 3.2f : 2.1f;
+                        pen.BeginPath();
+                        pen.MoveTo(tip - direction * 10f + normal * thickness);
+                        pen.LineTo(tip + direction * (ray == 0 ? 10f : 5f));
+                        pen.LineTo(tip - direction * 10f - normal * thickness);
+                        pen.ClosePath();
+                        pen.Fill();
+                    }
+                }
             }
-            width += labelWidth;
-            height = Mathf.Max(height, labelHeight);
         }
 
         private static float PaintGlyphs(Label label, Texture2D atlas, string value, string kind, Color color, float glyphHeight)
@@ -162,86 +273,6 @@ namespace RaidPartyManager.Presentation
             "fixed" => 6,
             _ => 7
         };
-
-        private double Duration => strongest switch
-        {
-            Weight.Massive => .76,
-            Weight.Heavy => .64,
-            Weight.Solid => .54,
-            _ => .50
-        };
-
-        public bool ActiveAt(double now) => now < startedAt + Duration;
-        public bool RecentlyStarted(double now) => now < startedAt + 0.15;
-
-        public void Draw(VisualElement layer, Rect body, double now)
-        {
-            CaptureOrigin(body);
-            if (!origin.HasValue || !(layer.layout.width > 0f && layer.layout.height > 0f))
-                return;
-            if (parent != layer)
-                layer.Add(this);
-
-            var anchor = layer.WorldToLocal(origin.Value);
-            float progress = Mathf.Clamp01((float)((now - startedAt) / Duration));
-            float punch = 1f - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0, .31f, progress));
-            var (stretch, rise, padding) = strongest switch
-            {
-                Weight.Massive => (.43f, 53f, 30f),
-                Weight.Heavy => (.29f, 43f, 8f),
-                Weight.Solid => (.13f, 34f, 3f),
-                _ => (.05f, 30f, 3f)
-            };
-            float recoil = Mathf.Sin(Mathf.PI * Mathf.InverseLerp(.24f, .52f, progress)) * .18f;
-            float scaleX = 1 + stretch * (punch * .55f + recoil);
-            float scaleY = 1 + stretch * (punch - recoil);
-            float fit = Mathf.Min(1, layer.layout.width / ((width + 2 * padding) * scaleX));
-            scaleX *= fit;
-            scaleY *= fit;
-            style.scale = new Scale(new Vector2(scaleX, scaleY));
-            float halfWidth = (width * .5f + padding) * scaleX;
-            float halfHeight = height * .5f * scaleY;
-            float centreX = Mathf.Clamp(anchor.x, halfWidth, layer.layout.width - halfWidth);
-            float centreY = Mathf.Clamp(anchor.y - height * .26f - verticalOffset - progress * rise,
-                halfHeight + 5f, Mathf.Max(halfHeight + 5f, layer.layout.height - halfHeight));
-            style.left = centreX - width * .5f;
-            style.top = centreY - height * .5f;
-            style.opacity = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.58f, 1f, progress));
-            if (strongest == Weight.Massive)
-            {
-                flare = Mathf.InverseLerp(.47f, 0f, progress);
-                MarkDirtyRepaint();
-            }
-        }
-
-        private void DrawFlare(MeshGenerationContext context)
-        {
-            if (flare <= 0) return;
-            var pen = context.painter2D;
-            var color = Color.Lerp(accent, Color.white, .32f);
-            color.a = flare * .91f;
-            pen.fillColor = color;
-            for (int side = -1; side <= 1; side += 2)
-            {
-                float edge = flareStart + (side < 0 ? 3f : flareWidth - 3f);
-                bool nearAnotherNumber = side < 0 ? flareStart > 0 : flareStart + flareWidth < width;
-                for (int ray = -1; ray <= 1; ray++)
-                {
-                    if (nearAnotherNumber && ray == 0) continue;
-                    var direction = new Vector2(side, ray * .8f).normalized;
-                    var normal = Vector2.Perpendicular(direction);
-                    float lift = ray * (nearAnotherNumber ? 24f : 10f);
-                    var tip = new Vector2(edge, height * .5f + lift) + direction * (21 - 10 * flare);
-                    float thickness = ray == 0 ? 3.2f : 2.1f;
-                    pen.BeginPath();
-                    pen.MoveTo(tip - direction * 10f + normal * thickness);
-                    pen.LineTo(tip + direction * (ray == 0 ? 10f : 5f));
-                    pen.LineTo(tip - direction * 10f - normal * thickness);
-                    pen.ClosePath();
-                    pen.Fill();
-                }
-            }
-        }
 
         private void CaptureOrigin(Rect body)
         {

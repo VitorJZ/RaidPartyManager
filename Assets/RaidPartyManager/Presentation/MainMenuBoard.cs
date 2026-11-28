@@ -250,13 +250,18 @@ namespace RaidPartyManager.Presentation
             }
 
             float tagWidth = boardWidth * .27f;
-            tagHook.style.left = boardWidth * .5f - tagWidth / 2;
+            float tagGap = boardWidth * .035f;
+            float hookWidth = tagHook.childCount * (tagWidth + tagGap) - tagGap;
+            tagHook.style.left = (boardWidth - hookWidth) / 2;
             tagHook.style.top = boardTop + boardHeight * .965f;
-            tagHook.style.width = tagWidth;
+            tagHook.style.width = hookWidth;
             tagHook.style.height = tagWidth * 468f / 686f;
-            foreach (var child in tagHook.Children())
+            for (int i = 0; i < tagHook.childCount; i++)
             {
-                PrototypeStyle.Fill(child);
+                var child = tagHook[i];
+                child.style.left = i * (tagWidth + tagGap);
+                child.style.top = child.style.bottom = 0;
+                child.style.width = tagWidth;
                 foreach (var notice in notices)
                     if (notice.Button == child)
                     {

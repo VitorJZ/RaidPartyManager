@@ -94,6 +94,7 @@ namespace RaidPartyManager.Presentation
                 root.style.backgroundColor = Color.clear;
                 stage = new DockEventStage(transform, root, stageArt, false);
                 var candidates = AdventureFlow.DrawStarters(content, new System.Random());
+                CharacterCodexProgress.Record(candidates);
                 root.Add(new StarterDraftView(content, candidates, selected =>
                 {
                     run ??= AdventureFlow.StartRoute(content, selected);

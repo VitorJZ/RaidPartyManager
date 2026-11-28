@@ -106,6 +106,7 @@ namespace RaidPartyManager.Presentation
         private VisualElement entranceLayer, battleFooter, formationDivider;
         private bool enemyEntranceScheduled;
         private bool settingsOpen;
+        private double? codexOpenedAt;
         private VisualElement document;
 
         private double clockOrigin, playbackAtOrigin;
@@ -208,6 +209,7 @@ namespace RaidPartyManager.Presentation
         {
             GameAudio.EndBattleMusic(this);
             settingsOpen = false;
+            codexOpenedAt = null;
             playbackAtOrigin = clockOrigin = Time.unscaledTimeAsDouble;
             entrance.Clear(unitCards);
             ClearAction();
@@ -419,7 +421,7 @@ namespace RaidPartyManager.Presentation
         private void Update()
         {
             // Entrance steps advance only when presented. Start the action clock after the curtain opens.
-            if (DockPlayhouse.Moving)
+            if (DockPlayhouse.Moving || codexOpenedAt.HasValue)
                 return;
 
             double now = PlaybackNow;
@@ -718,6 +720,7 @@ namespace RaidPartyManager.Presentation
                         appearances[entry.TargetId] = (entry.Form ?? appearances[entry.TargetId].Character, entry.MaximumHealth);
                     if (entry.Form != null)
                     {
+                        CharacterCodexProgress.Record(entry.Form);
                         Render();
                     }
                     else if (entry.Loadout != null)
@@ -1102,7 +1105,8 @@ namespace RaidPartyManager.Presentation
             bool setup = !FailedBeforeFinalBoss && (phase == Phase.Preparation || defeat);
             topBar = new RunTopBar(root, run, content, setup ? OpenPartyEditor : null, actions: BattleControls(defeat),
                 settingsChanged: SetSettingsOpen, modalRoot: document,
-                openEnemyEditor: setup && content.EnemyRoster.Count > 0 && adventure == null ? OpenEnemyEditor : null);
+                openEnemyEditor: setup && content.EnemyRoster.Count > 0 && adventure == null ? OpenEnemyEditor : null,
+                codexChanged: SetCodexOpen);
             root.Add(topBar);
             var page = new ScrollView { name = "prototype" };
             page.style.flexGrow = 1;
@@ -1253,6 +1257,17 @@ namespace RaidPartyManager.Presentation
             else if (phase == Phase.Settlement && victoryRewards != null && gardenBloom == null &&
                 !victoryRewards.HasUnclaimed && LootChoices.Count == 0 && root.Q("continue-after-ratings") == null)
                 ContinueVictory();
+        }
+
+        private void SetCodexOpen(bool open)
+        {
+            if (open)
+                codexOpenedAt = Time.unscaledTimeAsDouble;
+            else if (codexOpenedAt is double opened)
+            {
+                clockOrigin += Time.unscaledTimeAsDouble - opened;
+                codexOpenedAt = null;
+            }
         }
 
         private void OpenPartyEditor()
@@ -1830,6 +1845,7 @@ namespace RaidPartyManager.Presentation
                 row.Add(RewardButton($"{victoryRewards.Gold} 金币", null, "claim-gold", new GoldRewardIcon(),
                     button => Claim(button, () => victoryRewards.ClaimGold(run))));
             var choices = LootChoices;
+            CharacterCodexProgress.RecordItems(victoryRewards.Items.Concat(choices));
             var choiceRow = choices.Count > 1 ? RewardRow() : row;
             for (int i = 0; i < choices.Count; i++)
             {

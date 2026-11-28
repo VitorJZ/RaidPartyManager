@@ -96,6 +96,7 @@ namespace RaidPartyManager.Presentation
 
         private void DisplayStock(IReadOnlyList<AdventureShopOffer> stock)
         {
+            CharacterCodexProgress.RecordItems(stock.Select(offer => offer.Item));
             CancelPurchaseHold();
             HideTooltip();
             hovered = null;

@@ -20,7 +20,8 @@ namespace RaidPartyManager.Battle
                 case CharacterTrait.EnemyCeramicPierce when FrontAttackTargets(actor).FirstOrDefault() is { } target:
                     int defense = target.Defense;
                     var behind = Opponents(actor).FirstOrDefault(unit => unit.Input.Position > target.Input.Position);
-                    if (EnemyHit(actor, target, "裂陶穿击", BattleVisualCue.CeramicPierce) && defense > 0 && behind?.Health > 0)
+                    if (EnemyHit(actor, target, "裂陶穿击", BattleVisualCue.CeramicPierce) && defense > 0 &&
+                        behind is { Health: > 0, CanBeTargeted: true })
                         Strike(actor, behind, defense, DamageType.True, "陶片溅射", BattleEventKind.Effect,
                             visual: BattleVisualCue.CeramicSplash);
                     return true;
@@ -49,7 +50,7 @@ namespace RaidPartyManager.Battle
             if (actor.BellRings != 3)
                 return;
             int missingLife = actor.Stats.Health - actor.Health;
-            foreach (var target in Opponents(actor).ToArray())
+            foreach (var target in DirectOpponents(actor).ToArray())
                 Strike(actor, target, missingLife, DamageType.Magic, "第三声钟波", BattleEventKind.Effect,
                     visual: BattleVisualCue.BellWave);
         }

@@ -76,6 +76,7 @@ namespace RaidPartyManager.Presentation
         private void Spill()
         {
             revealAt = Time.unscaledTime;
+            CharacterCodexProgress.RecordItems(run.Current.Rewards);
             for (int i = 0; i < run.Current.Rewards.Count; i++)
             {
                 int index = i;

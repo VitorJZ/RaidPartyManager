@@ -11,6 +11,7 @@ namespace RaidPartyManager.Presentation
 
         public EquipmentTooltip(EquipmentDefinition item, Texture2D texture, bool showScroll = true, bool disabled = false)
         {
+            CharacterCodexProgress.RecordItem(item);
             name = "equipment-tooltip";
             style.position = Position.Absolute;
             style.width = Width;
@@ -44,19 +45,24 @@ namespace RaidPartyManager.Presentation
             Add(description);
             if (item is SkillBookDefinition book)
             {
-                var requirement = book.Requirement switch
-                {
-                    SkillRequirement.Mage => "法师", SkillRequirement.Support => "后勤",
-                    SkillRequirement.Archer => "射手", SkillRequirement.Melee => "近战",
-                    SkillRequirement.Warrior => "战士", _ => "不限职业"
-                };
-                string cost = book.SpendsAllEnergy ? "消耗全部剩余能量" : $"消耗 {book.Cost} 点能量";
-                var rules = PrototypeStyle.Text($"{requirement} · {cost}", 12, PrototypeStyle.Muted);
+                var rules = PrototypeStyle.Text(SkillRules(book), 12, PrototypeStyle.Muted);
                 rules.name = "skill-book-requirements";
                 rules.style.marginTop = 6;
                 Add(rules);
                 if (book.Cost > Rules.DefaultEnergy) Add(PrototypeStyle.Text("从第 2 回合起，每回合能量和上限各增加 1 点，直到达到所学技能的最高费用，最多 8 点。", 12, PrototypeStyle.Accent));
             }
+        }
+
+        internal static string SkillRules(SkillBookDefinition book)
+        {
+            var requirement = book.Requirement switch
+            {
+                SkillRequirement.Mage => "法师", SkillRequirement.Support => "后勤",
+                SkillRequirement.Archer => "射手", SkillRequirement.Melee => "近战",
+                SkillRequirement.Warrior => "战士", _ => "不限职业"
+            };
+            string cost = book.SpendsAllEnergy ? "消耗全部剩余能量" : $"消耗 {book.Cost} 点能量";
+            return $"{requirement} · {cost}";
         }
 
         public void ShowAbove(VisualElement root, VisualElement anchor)

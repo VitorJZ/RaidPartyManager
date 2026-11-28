@@ -402,6 +402,7 @@ namespace RaidPartyManager.Presentation
 
         private void ShowTidePact()
         {
+            CharacterCodexProgress.Record(content.CharacterCatalog.FirstOrDefault(character => character.Id == AdventureRun.TideSingerId));
             var items = run.TideOfferings.ToArray();
             var gear = items.Where(i => i.Definition is not SkillBookDefinition).ToArray();
             var books = items.Where(i => i.Definition is SkillBookDefinition).ToArray();

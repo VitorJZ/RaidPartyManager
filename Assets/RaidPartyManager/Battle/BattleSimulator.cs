@@ -112,7 +112,7 @@ namespace RaidPartyManager.Battle
             public int StatAfterRebirth(long value) =>
                 (int)Math.Clamp(Revived && Trait == CharacterTrait.Rebirth ? 2 * value : value, int.MinValue, int.MaxValue);
             public bool CanBeTargeted => Trait != CharacterTrait.AbyssWard;
-            public bool CanReceiveHealing => CanBeTargeted && Layers(StatusKind.Cursed) == 0;
+            public bool CanReceiveHealing => Trait != CharacterTrait.AbyssWard && Layers(StatusKind.Cursed) == 0;
             public EquipmentDefinition[] Gear;
             public Unit LinkedFront;
             public Stats Stats;

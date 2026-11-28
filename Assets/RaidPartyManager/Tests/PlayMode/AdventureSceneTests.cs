@@ -79,6 +79,103 @@ namespace RaidPartyManager.Tests
         }
 
         [UnityTest]
+        public IEnumerator CodexRecordsWhatThePlayerSeesAndLetsThemReadAllFourChapters()
+        {
+            const string key = "RaidPartyManager.CharacterCodex.v1";
+            string prior = PlayerPrefs.HasKey(key) ? PlayerPrefs.GetString(key) : null;
+            var resetCodex = typeof(BattlePrototype).Assembly.GetType("RaidPartyManager.Presentation.CharacterCodexProgress")
+                .GetMethod("ResetCache", PrivateStatic);
+            PlayerPrefs.DeleteKey(key);
+            resetCodex.Invoke(null, null);
+            try
+            {
+                yield return SceneManager.LoadSceneAsync("MainMenu");
+                yield return null;
+                var menu = Root<PrototypeSceneMenu>();
+                Press(menu, "open-codex");
+                Assert.That(menu.Q("character-codex").Q("codex-empty"), Is.Not.Null);
+                Press(menu, "close-codex");
+                Press(menu, "open-route");
+                yield return WaitScene("EventSelect");
+                var hub = Root<AdventureEventHub>();
+                ConfirmFirstPair(hub);
+                run = CurrentRoute();
+                var companion = run.Party.Members[0].Character;
+                var assets = (AdventureContentAsset)typeof(AdventureEventHub).GetField("assets", Private)
+                    .GetValue(Object.FindAnyObjectByType<AdventureEventHub>());
+                var gear = assets.Encounter.StartingEquipment.First(item => item.Effect == EquipmentEffect.LifePendant);
+                var book = assets.Encounter.SkillBooks.First();
+                run.Party.AddEquipment(gear);
+                run.Party.AddEquipment(book);
+                yield return WaitForRoadstone(hub);
+                Press(hub, "route-choice-0");
+                yield return WaitScene("BattlePrototype");
+                var enemy = run.Current.Battle.Enemies[0].Character;
+                float deadline = Time.realtimeSinceStartup + 10;
+                while (!PlayerPrefs.GetString(key).Split('\n').Contains(enemy.Id) && Time.realtimeSinceStartup < deadline)
+                    yield return null;
+                Assert.That(PlayerPrefs.GetString(key).Split('\n'), Does.Contain(enemy.Id));
+                var battle = Root<BattlePrototype>();
+                Press(battle, "open-settings");
+                Press(battle, "settings-open-codex");
+                var codex = battle.Q("character-codex");
+                Assert.That(codex, Is.Not.Null);
+                yield return null;
+                Assert.That(codex.Q("codex-left").worldBound.x, Is.LessThan(codex.Q("codex-right").worldBound.x));
+                Assert.That(battle.Q("run-settings").enabledInHierarchy, Is.False);
+                var scene = Object.FindAnyObjectByType<BattlePrototype>();
+                var playbackIndex = typeof(BattlePrototype).GetField("eventIndex", Private);
+                var pausedAt = playbackIndex.GetValue(scene);
+                yield return new WaitForSecondsRealtime(.35f);
+                Assert.That(playbackIndex.GetValue(scene), Is.EqualTo(pausedAt));
+
+                Press(codex, "codex-entry-" + companion.Id);
+                Assert.That(codex.Q<Label>("codex-name").text, Is.EqualTo(companion.Name));
+                Assert.That(codex.Q<Image>("codex-portrait").image, Is.Not.Null);
+                Assert.That(codex.Q<Label>("codex-biography").text, Is.Not.Empty);
+                Assert.That(codex.Q<Label>("codex-stat-health").text, Is.EqualTo(companion.BaseStats.Health.ToString()));
+                string page = codex.Q<Label>("codex-page-number").text;
+                Press(codex, "codex-next-page");
+                Assert.That(codex.Q<Label>("codex-page-number").text, Is.Not.EqualTo(page));
+                Press(codex, "codex-prev-page");
+                Assert.That(codex.Q<Label>("codex-page-number").text, Is.EqualTo(page));
+                Press(codex, "codex-contents");
+                Press(codex, "codex-chapter-enemies");
+                Press(codex, "codex-entry-" + enemy.Id);
+                Assert.That(codex.Q<Label>("codex-name").text, Is.EqualTo(enemy.Name));
+                Assert.That(codex.Q<Label>("codex-biography").text, Is.Not.Empty);
+                Press(codex, "codex-contents");
+                Press(codex, "codex-chapter-equipment");
+                Press(codex, "codex-entry-" + gear.Id);
+                Assert.That(codex.Q<Image>("codex-item-art").image, Is.Not.Null);
+                Assert.That(codex.Q<Label>("codex-item-effect").text, Is.EqualTo(gear.Description));
+                Press(codex, "codex-contents");
+                Press(codex, "codex-chapter-skills");
+                Press(codex, "codex-entry-" + book.Id);
+                Assert.That(codex.Q<Label>("codex-skill-rules").text, Does.Contain("能量"));
+                Press(codex, "close-codex");
+                Assert.That(battle.Q("run-settings").enabledInHierarchy, Is.True);
+                Press(battle, "save-and-exit");
+                yield return WaitScene("MainMenu");
+
+                resetCodex.Invoke(null, null);
+                Press(Root<PrototypeSceneMenu>(), "open-settings");
+                Press(Root<PrototypeSceneMenu>(), "settings-open-codex");
+                codex = Root<PrototypeSceneMenu>().Q("character-codex");
+                Press(codex, "codex-chapter-enemies");
+                Assert.That(codex.Q("codex-entry-" + enemy.Id), Is.Not.Null);
+                Press(codex, "close-codex");
+            }
+            finally
+            {
+                if (prior != null) PlayerPrefs.SetString(key, prior);
+                else PlayerPrefs.DeleteKey(key);
+                PlayerPrefs.Save();
+                resetCodex.Invoke(null, null);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator SharedFacilitiesPlayTheActiveRegionsMusic()
         {
             yield return OpenMenu();

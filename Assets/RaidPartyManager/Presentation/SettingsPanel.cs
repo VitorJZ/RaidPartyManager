@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using RaidPartyManager.Run;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -34,7 +35,7 @@ namespace RaidPartyManager.Presentation
         private readonly List<(Button button, VisualElement word, VisualElement underline)> actions = new();
         private bool closing;
 
-        internal SettingsPanel(Action dismissed)
+        internal SettingsPanel(Action dismissed, PartyRun party = null, Action<bool> codexChanged = null)
         {
             this.dismissed = dismissed;
             name = "run-settings";
@@ -103,6 +104,19 @@ namespace RaidPartyManager.Presentation
             AddVolume("主音量", "master-volume", VolumeChannel.Master);
             AddVolume("背景声", "ambience-volume", VolumeChannel.Ambience);
             AddVolume("音效", "effects-volume", VolumeChannel.Effects);
+            var codex = AddOption("图鉴", "settings-open-codex", null);
+            codex.clicked += () =>
+            {
+                if (parent is not { } host) return;
+                SetEnabled(false);
+                codexChanged?.Invoke(true);
+                CharacterCodexView.Open(host, () =>
+                {
+                    codexChanged?.Invoke(false);
+                    SetEnabled(true);
+                    codex.Focus();
+                }, party);
+            };
 
             close = Entry("收起", "close-settings", Close, 30);
             close.style.alignSelf = Align.Center;

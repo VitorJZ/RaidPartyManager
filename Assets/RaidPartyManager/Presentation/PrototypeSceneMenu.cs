@@ -75,6 +75,7 @@ namespace RaidPartyManager.Presentation
             root.style.backgroundColor = PrototypeStyle.Background;
             var content = menuEncounter != null ? menuEncounter.ToData() : null;
             var company = AdventureFlow.MenuCompany();
+            CharacterCodexProgress.RecordIds(company.Members);
             var cast = company.Members?.Length > 0 ? company.Members :
                 content?.Party.OrderBy(unit => unit.Position).Take(2).Select(unit => unit.Character.Id).ToArray();
             root.Add(new MainMenuMarch(menuBackdrop, content, cast ?? System.Array.Empty<string>()));
@@ -120,6 +121,16 @@ namespace RaidPartyManager.Presentation
                 resuming ? "MenuWordContinue" : "MenuWordStart");
             panel.AddNotice("战斗", "open-battle", () => OpenStandalone("BattlePrototype"), folded: false, "MenuWordBattle");
             panel.AddNotice("事件选择", "open-events", AdventureFlow.OpenHub, folded: true, "MenuWordEvents");
+            var codexButton = panel.AddTag("图鉴", "open-codex", null, null);
+            codexButton.clicked += () =>
+            {
+                panel.SetEnabled(false);
+                CharacterCodexView.Open(root, () =>
+                {
+                    panel.SetEnabled(true);
+                    codexButton.Focus();
+                });
+            };
             var settingsButton = panel.AddTag("设置", "open-settings", null, "MenuWordSettings");
             settingsButton.clicked += OpenSettings;
             root.Add(panel);

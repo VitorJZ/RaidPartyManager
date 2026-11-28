@@ -77,7 +77,7 @@ namespace RaidPartyManager.Battle
                 if (Round == 2 && unit.Talent == PlayerTrait.Warmup)
                     GrantStatus(unit, unit, Swift, 1);
                 if (unit.ThunderRound == Round && CanAttackThisRound(unit) && unit.Layers(Stunned) == 0 && unit.Layers(Frozen) == 0)
-                    foreach (var enemy in Opponents(unit).ToArray())
+                    foreach (var enemy in DirectOpponents(unit).ToArray())
                         Strike(unit, enemy, 2 * CurrentAttack(unit) + 6, DamageType.Lightning, "雷暴裁决", BattleEventKind.Effect, skillBookId: "skill-book-30");
             }
             foreach (var watch in nightWatches)

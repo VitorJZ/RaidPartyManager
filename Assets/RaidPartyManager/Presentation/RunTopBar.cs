@@ -46,7 +46,8 @@ namespace RaidPartyManager.Presentation
         public RunTopBar(VisualElement root, PartyRun party, EncounterData content, Action openEditor = null,
             string editorName = "open-party-editor", Func<int> goldOverride = null, string goldName = "run-gold",
             VisualElement actions = null, Action<bool> settingsChanged = null, Action openEnemyEditor = null,
-            Action resetAdventure = null, IReadOnlyList<GoldExpense> expenseOverride = null, VisualElement modalRoot = null)
+            Action resetAdventure = null, IReadOnlyList<GoldExpense> expenseOverride = null, VisualElement modalRoot = null,
+            Action<bool> codexChanged = null)
         {
             this.root = root;
             modalRoot ??= root;
@@ -225,7 +226,7 @@ namespace RaidPartyManager.Presentation
                     EnableScreen(underlying);
                     settingsChanged?.Invoke(false);
                     root.Q<Button>("open-settings")?.Focus();
-                });
+                }, party, codexChanged);
 
                 if (openEnemyEditor != null && editor == null)
                     panel.AddOption("敌方编辑", "open-enemy-editor", () => { panel.Close(); openEnemyEditor(); });
@@ -530,6 +531,10 @@ namespace RaidPartyManager.Presentation
 
         public void Refresh()
         {
+            var company = party.Members;
+            CharacterCodexProgress.Record(company.Select(member => member.Character));
+            CharacterCodexProgress.RecordItems(party.Inventory.Concat(party.SkillBooks).Select(item => item.Definition)
+                .Concat(company.SelectMany(member => member.LearnedSkills)));
             RefreshGold();
             HideTooltip();
             items.Clear();

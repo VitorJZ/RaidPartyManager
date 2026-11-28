@@ -13,6 +13,34 @@ namespace RaidPartyManager.Tests
     public sealed class CharacterSyncTests
     {
         [Test]
+        public void CodexUsesAuthoredArtAndBiographiesAcrossAllThreeRegions()
+        {
+            var codex = UnityEngine.Resources.Load<CharacterCodexAsset>("CharacterCodex");
+            Assert.That(codex, Is.Not.Null);
+            Assert.That(codex.Paper, Is.Not.Null);
+            var regions = new[] { "Roadside", "WhisperingGraveyard", "ClockworkCapital" }.Select(region =>
+                AssetDatabase.LoadAssetAtPath<EncounterAsset>(
+                    $"Assets/RaidPartyManager/PrototypeData/{region}Encounter.asset").ToData()).ToArray();
+            var characters = regions.SelectMany(region => region.CharacterCatalog).Select(character => character.Id).Distinct().ToArray();
+            var entries = codex.Entries(characters).ToArray();
+            Assert.That(entries.Select(entry => entry.Character.Id), Is.EquivalentTo(characters));
+            foreach (var entry in entries)
+            {
+                Assert.That(entry.Portrait != null || entry.BattleSheet != null, Is.True, entry.Character.Id);
+                Assert.That(entry.Biography, Is.Not.Null.And.Not.Empty, entry.Character.Id);
+            }
+            Assert.That(entries.Where(entry => entry.IsEnemy).Select(entry => entry.Region).Distinct().Count(), Is.EqualTo(3));
+            Assert.That(codex.Entries(Array.Empty<string>()), Is.Empty);
+
+            var ids = regions.SelectMany(region => region.StartingEquipment.Concat(region.SkillBooks).Append(region.VictoryReward))
+                .Where(item => item != null).Select(item => item.Id).Distinct().ToArray();
+            var items = codex.Items(ids).ToArray();
+            Assert.That(items.Select(entry => entry.Item.Id), Is.EquivalentTo(ids));
+            foreach (var entry in items)
+                Assert.That(entry.Icon, Is.Not.Null, entry.Item.Id);
+        }
+
+        [Test]
         public void EveryRecruitHasAnExplicitPriceAndEvolutionPremiumIsAtMostOneQuarter()
         {
             var scene = AssetDatabase.LoadAssetAtPath<EncounterAsset>(
@@ -150,7 +178,7 @@ namespace RaidPartyManager.Tests
         }
 
         [Test]
-        public void AbyssWardRejectsRecoveryAndSingleTargetEnemiesHaveNoFallback()
+        public void AbyssWardBlocksBattleHealingButAllowsCampRest()
         {
             var definition = Load("AbyssKeeper");
             var pendant = LoadEncounter().StartingEquipment.First(item => item.Effect == EquipmentEffect.LifePendant);
@@ -162,8 +190,42 @@ namespace RaidPartyManager.Tests
             Assert.That(result.HealthById[guardian.Id], Is.EqualTo(5));
             Assert.That(result.Events.Any(e => e.ActorId == enemy.Id && e.TargetId == guardian.Id), Is.False);
             var party = new PartyRun(new[] { new PartyMemberStart(guardian.Id, definition, 1, 5) }, Array.Empty<EquipmentDefinition>());
-            Assert.That(party.Rest(1), Is.Zero);
-            Assert.That(party.Members.Single().Health, Is.EqualTo(5));
+            int maximum = party.Members.Single().EffectiveStats.Health;
+            Assert.That(party.Rest(1), Is.EqualTo(maximum - 5));
+            Assert.That(party.Members.Single().Health, Is.EqualTo(maximum));
+        }
+
+        [Test]
+        public void AbyssWardIsSkippedByConfiguredGroupAttacks()
+        {
+            var guardian = Unit(Load("AbyssKeeper"), "guardian", 1);
+            var ally = Fighter("ally", Side.Party, 2);
+            var action = new EnemyActionDefinition("群攻", 1, EnemyActionKind.Attack, EnemyTargetRule.AllEnemies, 0);
+            var stats = new Stats(10, 0, 0, 100);
+            var basic = new ActionDefinition("basic", "普攻", ActionKind.Attack, TargetRule.AnyEnemy, 0);
+            var attacker = new CharacterDefinition("sweeper", "sweeper", Profession.Warrior, Personality.Frank, stats, 1, basic,
+                enemyBehavior: new EnemyBehaviorDefinition(new[] { action }));
+            var enemy = new Combatant("enemy", attacker, Side.Enemy, 1, stats, stats.Health);
+            var battle = new BattleSimulator(random: new FixedOrder()).Start(
+                new BattleRequest("ward-group-attack", new[] { guardian, ally, enemy }, 24));
+            var attacks = battle.AdvanceRound().Where(e => e.ActorId == enemy.Id && e.ActionName == action.Name).ToArray();
+
+            Assert.That(attacks.Select(e => (e.Kind, e.TargetId, e.Amount)),
+                Is.EqualTo(new[] { (BattleEventKind.Action, ally.Id, 10) }));
+        }
+
+        [Test]
+        public void AbyssWardIsSkippedByCeramicSplash()
+        {
+            var ally = Fighter("ally", Side.Party, 1, defense: 3);
+            var guardian = Unit(Load("AbyssKeeper"), "guardian", 2);
+            var enemy = DockEnemy(LoadEncounter(), "CrackedPotter");
+            var battle = new BattleSimulator(random: new FixedOrder()).Start(
+                new BattleRequest("ward-splash", new[] { ally, guardian, enemy }, 24));
+            var events = battle.AdvanceRound();
+
+            Assert.That(events.Any(e => e.ActorId == enemy.Id && e.TargetId == ally.Id && e.ActionName == "裂陶穿击"), Is.True);
+            Assert.That(events.Any(e => e.ActorId == enemy.Id && e.TargetId == guardian.Id), Is.False);
         }
 
         [Test]

@@ -1301,6 +1301,8 @@ namespace RaidPartyManager.Tests
             var atlases = new Dictionary<string, string>();
             var damageMarks = new Dictionary<string, Rect>();
             var kinds = new[] { "physical", "magic", "fire", "lightning", "healing", "poison" };
+            var seenLightning = new HashSet<Label>();
+            var lightning = new List<(string Value, int Frame)>();
             Label firstDamage = null;
             float firstHeight = 0;
             float firstSeen = 0;
@@ -1321,6 +1323,8 @@ namespace RaidPartyManager.Tests
                         atlases[kind] = glyph.image.name;
                         if (kind != "healing")
                             damageMarks[kind] = number.Q<Image>("combat-number-type-mark").sourceRect;
+                        if (kind == "lightning" && seenLightning.Add(number))
+                            lightning.Add((number.text, Time.frameCount));
                     }
 
                 if (firstDamage == null && root.Q<Label>(className: "combat-number-fire") is { } fire &&
@@ -1330,8 +1334,6 @@ namespace RaidPartyManager.Tests
                     firstHeight = fire.worldBound.y;
                     firstSeen = Time.realtimeSinceStartup;
                     Assert.That(fire.text, Is.EqualTo("−2"));
-                    Assert.That(fire.parent.Query<Label>(className: "combat-number-lightning").ToList()
-                        .Select(number => number.text), Is.EqualTo(new[] { "−2", "−1" }));
                 }
                 if (firstDamage?.panel != null)
                     rose |= firstDamage.worldBound.y < firstHeight - 8f;
@@ -1345,9 +1347,11 @@ namespace RaidPartyManager.Tests
             Assert.That(atlases["poison"], Is.EqualTo("Poison"));
             Assert.That(colors["physical"], Is.EqualTo(Color.white));
             Assert.That(damageMarks.Values.Distinct().Count(), Is.EqualTo(5));
+            Assert.That(lightning.Select(number => number.Value), Is.EqualTo(new[] { "−2", "−1" }));
+            Assert.That(lightning[1].Frame, Is.GreaterThan(lightning[0].Frame));
             Assert.That(rose, Is.True);
             Assert.That(firstDamage.panel, Is.Null);
-            Assert.That(firstGone - firstSeen, Is.InRange(0.37f, 0.67f));
+            Assert.That(firstGone - firstSeen, Is.InRange(0.15f, 0.4f));
             Assert.That(decayShownDuringEffect, Is.True);
             Assert.That(triggers, Is.EqualTo(new[]
             {

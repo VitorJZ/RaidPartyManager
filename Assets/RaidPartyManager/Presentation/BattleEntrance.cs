@@ -131,7 +131,10 @@ namespace RaidPartyManager.Presentation
                     continue;
 
                 if (arrival.Figure.parent != layer)
+                {
                     layer.Add(arrival.Figure);
+                    CharacterCodexProgress.Record(arrival.Unit.Character);
+                }
 
                 float t = Mathf.Clamp01((float)(elapsed / arrival.Duration));
                 if (arrival.Figure is StageActorImage rider) rider.RideHeight = RidingWave.Envelope(t);

@@ -254,17 +254,28 @@ namespace RaidPartyManager.Content
         [SerializeField] private EquipmentAsset victoryReward;
         [SerializeField, Min(1)] private int tickLimit = 200;
 
-        public EncounterData ToData()
+        private IEnumerable<CharacterAsset> RecruitAssets() =>
+            party.Select(entry => entry.Character).Concat(additionalRecruits)
+                .Where(character => character != null).Distinct();
+
+        internal IEnumerable<CharacterAsset> CodexCharacters() => CollectCharacters(RecruitAssets(), enemyRoster).Values;
+
+        internal IEnumerable<ItemCodexEntry> CodexItems()
         {
-            var partyInputs = party.Select(entry => entry.ToCombatant(Side.Party)).ToArray();
-            var enemyInputs = enemies.Select(entry => entry.ToCombatant(Side.Enemy)).ToArray();
-            // Fail at startup if a content author has created an invalid formation or duplicate ID.
-            _ = new BattleRequest("encounter-validation", partyInputs.Concat(enemyInputs), tickLimit);
-            var recruits = party.Select(entry => entry.Character).Concat(additionalRecruits)
-                .Where(character => character != null).Distinct().ToArray();
-            var enemyChoices = enemyRoster.Where(character => character != null).Distinct().ToArray();
+            foreach (var item in startingEquipment.Concat(eventEquipment).Append(victoryReward))
+                if (item != null)
+                    yield return new ItemCodexEntry(item.ToDefinition(), item.Icon);
+            if (skillCatalog != null)
+                foreach (var skill in skillCatalog.Skills)
+                    yield return new ItemCodexEntry(skill.ToBook(), skill.Icon);
+        }
+
+        private Dictionary<string, CharacterAsset> CollectCharacters(IEnumerable<CharacterAsset> recruits,
+            IEnumerable<CharacterAsset> enemyChoices)
+        {
             var catalog = new Dictionary<string, CharacterAsset>(StringComparer.Ordinal);
-            var pending = new Queue<CharacterAsset>(recruits.Concat(eventRecruits.Where(c => c != null)).Concat(enemies.Select(entry => entry.Character)).Concat(enemyChoices));
+            var pending = new Queue<CharacterAsset>(recruits.Concat(eventRecruits)
+                .Concat(enemies.Select(entry => entry.Character)).Concat(enemyChoices).Where(character => character != null));
             while (pending.Count > 0)
             {
                 var character = pending.Dequeue();
@@ -273,6 +284,18 @@ namespace RaidPartyManager.Content
                 foreach (var form in character.RelatedForms)
                     pending.Enqueue(form);
             }
+            return catalog;
+        }
+
+        public EncounterData ToData()
+        {
+            var partyInputs = party.Select(entry => entry.ToCombatant(Side.Party)).ToArray();
+            var enemyInputs = enemies.Select(entry => entry.ToCombatant(Side.Enemy)).ToArray();
+            // Fail at startup if a content author has created an invalid formation or duplicate ID.
+            _ = new BattleRequest("encounter-validation", partyInputs.Concat(enemyInputs), tickLimit);
+            var recruits = RecruitAssets().ToArray();
+            var enemyChoices = enemyRoster.Where(character => character != null).Distinct().ToArray();
+            var catalog = CollectCharacters(recruits, enemyChoices);
 
             var portraits = catalog.Values.Where(character => character.Portrait != null)
                 .ToDictionary(character => character.Id, character => character.Portrait, StringComparer.Ordinal);

@@ -33,6 +33,7 @@ namespace RaidPartyManager.Presentation
             PrototypeStyle.ApplySystemFont(root, out font, out fontAsset);
             run = AdventureFlow.TalentMarketRun(assets);
             var candidates = run.Current.Recruits.Where(c => run.Party.Members.All(m => m.Character.Id != c.Id)).ToArray();
+            CharacterCodexProgress.Record(candidates);
             stage = new TalentMarketStage(transform, root, stageArt, candidates, assets.Encounter, run.InGraveyard, run.InCapital);
             returnRequested = false;
             root.style.backgroundColor = Color.clear;

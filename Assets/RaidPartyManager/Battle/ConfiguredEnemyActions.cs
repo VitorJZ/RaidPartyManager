@@ -92,6 +92,8 @@ namespace RaidPartyManager.Battle
                 EnemyTargetRule.WoundedAlly => wounded.OrderBy(unit => (double)unit.Health / unit.Stats.Health).Take(1),
                 EnemyTargetRule.FrontTwo => opponents.Take(2),
                 EnemyTargetRule.RearTwo => opponents.TakeLast(2),
+                EnemyTargetRule.AllEnemies when action.Kind == EnemyActionKind.Attack =>
+                    DirectOpponents(actor).OrderBy(unit => unit.Input.Position),
                 EnemyTargetRule.AllEnemies => Opponents(actor).OrderBy(unit => unit.Input.Position),
                 EnemyTargetRule.AllAllies => allies,
                 EnemyTargetRule.StrongestAlly => allies.OrderByDescending(CurrentAttack).Take(1),

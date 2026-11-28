@@ -48,7 +48,7 @@ namespace RaidPartyManager.Battle
                         Add(actor, direct.Take(2).Sum(e => (long)Estimate(e, attack + 4, DamageType.Physical) + 2));
                         break;
                     case MeridianTransit:
-                        Add(actor, enemies.Sum(e => (long)Estimate(e, attack + 2, DamageType.Magic)));
+                        Add(actor, direct.Sum(e => (long)Estimate(e, attack + 2, DamageType.Magic)));
                         break;
                     case AnnealingOrder:
                         Add(actor, allies.Sum(e => (long)HealingGain(e, 4) + 6));
@@ -73,18 +73,18 @@ namespace RaidPartyManager.Battle
                     case FieldMedic:
                         foreach (var ally in allies) Add(ally, (ally.Trait == CharacterTrait.AbyssWard ? 0 : Math.Min(8, ally.Stats.Health - ally.Health)) +
                             4 * (ally.Layers(Poison) + ally.Layers(Cursed))); break;
-                    case ColdTide: Add(actor, enemies.Sum(e => (long)Estimate(e, attack + 1, DamageType.Magic) + 2)); break;
+                    case ColdTide: Add(actor, direct.Sum(e => (long)Estimate(e, attack + 1, DamageType.Magic) + 2)); break;
                     case BronzeMirror when actor.MirrorShield == 0: Add(actor, 20); break;
                     case NightWatch: Add(actor, allies.Sum(a => (long)HealingGain(a, 7))); break;
                     case SiegeBolt:
                         foreach (var foe in direct) Add(foe, foe.Shield + Estimate(foe, 2 * attack + 4, DamageType.Physical) +
                             NearbyEnemies(actor, foe).Where(e => e != foe).Sum(e => (long)Estimate(e, attack + 2, DamageType.Physical))); break;
-                    case Intercept when allies.Length > 1 && (actor.Intercepts == 0 || actor.InterceptUntil < Round): Add(actor, 15); break;
+                    case Intercept when actor.CanBeTargeted && allies.Length > 1 && (actor.Intercepts == 0 || actor.InterceptUntil < Round): Add(actor, 15); break;
                     case BackPay:
                         foreach (var dead in units.Where(u => u.Input.Side == actor.Input.Side && u.Health == 0 && !u.CorpseConsumed && u.Trait != CharacterTrait.AbyssWard))
                             Add(dead, dead.Stats.Health + 5); break;
                     case ThunderVerdict when actor.ThunderRound <= Round:
-                        Add(actor, enemies.Sum(e => (long)Estimate(e, 2 * attack + 6, DamageType.Lightning))); break;
+                        Add(actor, direct.Sum(e => (long)Estimate(e, 2 * attack + 6, DamageType.Lightning))); break;
                     case WarCry when !actor.DoubleNextAttack && attack > 0:
                         Add(actor, AttackTargets(actor, actor.Input.Character.BasicAttack).Select(target =>
                         {
@@ -96,14 +96,14 @@ namespace RaidPartyManager.Battle
                         }).DefaultIfEmpty(0).Max());
                         break;
                     case BlazingFire:
-                        Add(actor, enemies.Sum(enemy => (long)Estimate(enemy, attack + 1, DamageType.Fire)));
+                        Add(actor, direct.Sum(enemy => (long)Estimate(enemy, attack + 1, DamageType.Fire)));
                         break;
                     case AbsoluteZero:
                         Add(actor, direct.Count(enemy => CanAffect(enemy, Frozen)) * 2);
                         break;
                     case Sunshine:
                         Add(actor, actor.Has(EquipmentEffect.RebelEarring)
-                            ? enemies.Sum(enemy => (long)Estimate(enemy, 3, DamageType.Magic))
+                            ? direct.Sum(enemy => (long)Estimate(enemy, 3, DamageType.Magic))
                             : allies.Sum(ally => HealingValue(ally, 3)));
                         break;
                     case StoneGuard when !actor.StoneGuard:
@@ -117,8 +117,8 @@ namespace RaidPartyManager.Battle
                             foreach (var target in allies)
                                 Add(target, HealingValue(target, 10));
                         break;
-                    case SweepNextAttack when actor.SweepSkill == null && (enemies.Length > 1 || astralCast) && attack > 0:
-                        Add(actor, (long)(enemies.Length - 1) * attack);
+                    case SweepNextAttack when actor.SweepSkill == null && (direct.Length > 1 || astralCast) && attack > 0:
+                        Add(actor, (long)(direct.Length - 1) * attack);
                         break;
                     case LightningWhip:
                         foreach (var target in TargetableOpponents(actor))
@@ -232,7 +232,7 @@ namespace RaidPartyManager.Battle
         private static int ArrowPower(Unit target) => Math.Max(1, target.Health / 5);
 
         private IEnumerable<Unit> NearbyEnemies(Unit actor, Unit target) =>
-            Opponents(actor).Where(enemy => Math.Abs(enemy.Input.Position - target.Input.Position) <= 1);
+            DirectOpponents(actor).Where(enemy => Math.Abs(enemy.Input.Position - target.Input.Position) <= 1);
 
         private void CastLearnedSkill(Unit actor, Unit target, SkillBookDefinition book, DecisionReason reason, int spent)
         {
@@ -254,7 +254,7 @@ namespace RaidPartyManager.Battle
                     }
                     break;
                 case MeridianTransit:
-                    foreach (var enemy in Opponents(actor).ToArray()) DamageEnemy(enemy, attack + 2, DamageType.Magic);
+                    foreach (var enemy in DirectOpponents(actor).ToArray()) DamageEnemy(enemy, attack + 2, DamageType.Magic);
                     break;
                 case AnnealingOrder:
                     foreach (var ally in Allies().ToArray())
@@ -302,7 +302,7 @@ namespace RaidPartyManager.Battle
                         (RemoveLayers(target, Cursed, int.MaxValue, actor) ? 1 : 0);
                     Restore(target, 8 + 2 * cleansed); break;
                 case ColdTide:
-                    foreach (var enemy in Opponents(actor).ToArray())
+                    foreach (var enemy in DirectOpponents(actor).ToArray())
                     {
                         DamageEnemy(enemy, attack + 1, DamageType.Magic);
                         if (enemy.Health > 0) Apply(enemy, Chill, 2);
@@ -339,7 +339,7 @@ namespace RaidPartyManager.Battle
                     Show(actor);
                     break;
                 case BlazingFire:
-                    foreach (var enemy in Opponents(actor).ToArray())
+                    foreach (var enemy in DirectOpponents(actor).ToArray())
                         DamageEnemy(enemy, attack + 1, DamageType.Fire);
                     break;
                 case AbsoluteZero:
@@ -347,7 +347,7 @@ namespace RaidPartyManager.Battle
                         Apply(enemy, Frozen);
                     break;
                 case Sunshine:
-                    var targets = actor.Has(EquipmentEffect.RebelEarring) ? Opponents(actor) : Allies();
+                    var targets = actor.Has(EquipmentEffect.RebelEarring) ? DirectOpponents(actor) : Allies();
                     foreach (var unit in targets.ToArray())
                         Restore(unit, 3);
                     break;

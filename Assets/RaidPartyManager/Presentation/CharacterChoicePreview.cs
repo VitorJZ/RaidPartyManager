@@ -64,6 +64,7 @@ namespace RaidPartyManager.Presentation
             {
                 if (evt.pointerType != UnityEngine.UIElements.PointerType.mouse || anchor.panel == null)
                     return;
+                CharacterCodexProgress.Record(character);
                 Hide();
                 var host = anchor;
                 while (host.parent != null && host.parent != anchor.panel.visualTree)

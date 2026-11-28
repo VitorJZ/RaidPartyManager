@@ -68,6 +68,7 @@ namespace RaidPartyManager.Presentation
             stage.HideCompany();
             restoredCompany = false;
             stage.RefreshWheel(recruitment);
+            CharacterCodexProgress.Record(recruitment.Slots);
 
             recruitmentWindow = new VisualElement { name = "shop-recruit-window" };
             PrototypeStyle.Fill(recruitmentWindow);
@@ -127,6 +128,7 @@ namespace RaidPartyManager.Presentation
             {
                 var candidate = recruitment.Candidates[i];
                 if (!recruitment.CanSign(candidate.Id)) continue;
+                CharacterCodexProgress.Record(candidate);
                 stage.ShowRecruitActor(content, candidate, i, candidate == arriving);
                 if (recruitTargets.ContainsKey(candidate)) continue;
                 var hit = new VisualElement { name = "shop-recruit-actor-" + candidate.Id, focusable = true };

@@ -468,7 +468,7 @@ namespace RaidPartyManager.Battle
                 var sweepKind = BattleEventKind.Action;
                 // All sweep hits belong to one release. Resolve retaliation and bonus attacks afterward.
                 var reactions = new List<Action>();
-                foreach (var enemy in Opponents(actor).ToArray())
+                foreach (var enemy in DirectOpponents(actor).ToArray())
                 {
                     if (actor.Health == 0)
                         break;
@@ -490,7 +490,7 @@ namespace RaidPartyManager.Battle
                 var kind = BattleEventKind.Action;
                 // Only the first occupied slot counts as an attack. The other slots take piercing damage.
                 var reactions = new List<Action>();
-                foreach (var enemy in Opponents(actor).OrderBy(unit => unit.Input.Position).ToArray())
+                foreach (var enemy in DirectOpponents(actor).OrderBy(unit => unit.Input.Position).ToArray())
                 {
                     for (int slot = 0; slot < enemy.Input.Character.PositionSlots && enemy.Health > 0; slot++)
                     {
@@ -551,12 +551,12 @@ namespace RaidPartyManager.Battle
             List<Action> reactions = null, bool singleTarget = true, bool? evaporated = null,
             Action<Unit> onHit = null, EquipmentEffect equipment = None, bool countsAsAttack = true)
         {
-            if (!CanAttackThisRound(actor)) return false;
+            if (!CanAttackThisRound(actor) || !target.CanBeTargeted) return false;
             bool halfDamage = evaporated ?? SpendEvaporation(actor);
             bool intercepted = false;
             if (singleTarget && actor.Input.Side != target.Input.Side && (reactions == null || action.Id == "enemy-configured"))
             {
-                var guard = units.FirstOrDefault(u => u != target && u.Health > 0 && u.Input.Side == target.Input.Side && u.Intercepts > 0 && u.InterceptUntil >= Round);
+                var guard = DirectOpponents(actor).FirstOrDefault(u => u != target && u.Intercepts > 0 && u.InterceptUntil >= Round);
                 if (guard != null) { guard.Intercepts--; target = guard; intercepted = true; }
             }
             string name = equipmentName ?? action.Name;
@@ -834,6 +834,10 @@ namespace RaidPartyManager.Battle
             int multiplier = 1, string skillBookId = null, bool intercepted = false, bool halfDamage = false,
             Action<Unit, int, int, int, IReadOnlyCollection<Unit>> afterPassives = null, EquipmentEffect equipment = None)
         {
+            // Poison ticks have no attacker. Lethal damage redirected by Abyss Ward resolves separately.
+            if (!target.CanBeTargeted && actor != null && actor.Input.Side != target.Input.Side)
+                return default;
+
             if (weaponAttack)
                 multiplier *= WeaponDamageMultiplier(actor);
 
