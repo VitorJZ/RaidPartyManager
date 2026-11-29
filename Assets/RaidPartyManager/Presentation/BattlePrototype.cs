@@ -486,7 +486,7 @@ namespace RaidPartyManager.Presentation
             {
                 var numbers = floatingNumbers[i];
                 if (numbers.ActiveAt(now))
-                    numbers.Draw(numberLayer, unitCards.GetValueOrDefault(numbers.TargetId)?.BodyBounds ?? default, now);
+                    numbers.Draw(numberLayer, unitCards.GetValueOrDefault(numbers.TargetId), now);
                 else
                 {
                     numbers.RemoveFromHierarchy();
@@ -710,8 +710,8 @@ namespace RaidPartyManager.Presentation
                         float stackOffset = floatingNumbers
                             .Where(numbers => numbers.TargetId == entry.TargetId && numbers.RecentlyStarted(now))
                             .Sum(numbers => numbers.StackHeight);
-                        Rect body = unitCards.GetValueOrDefault(entry.TargetId)?.BodyBounds ?? default;
-                        floatingNumbers.Add(new FloatingCombatNumbers(entry, healed, body, now, stackOffset));
+                        floatingNumbers.Add(new FloatingCombatNumbers(entry, healed,
+                            unitCards.GetValueOrDefault(entry.TargetId), now, stackOffset));
                     }
                     health[entry.TargetId] = entry.TargetHealth;
                     shields[entry.TargetId] = entry.TargetShield;

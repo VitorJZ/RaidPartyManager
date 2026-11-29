@@ -25,7 +25,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 9
   traitPower: 0
-  traitText: "攻击时，无视目标特防"
+  traitText: "造成魔法伤害时，无视目标特防。"
   evolutions:
   - {fileID: 11400000, guid: fcb202e5ffbd48f7a687f1cdf43d38a1, type: 2}
   - {fileID: 11400000, guid: bc5f72ba1f5149c78a8d20281f7e158c, type: 2}

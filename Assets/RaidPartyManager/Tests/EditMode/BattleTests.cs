@@ -78,7 +78,7 @@ namespace RaidPartyManager.Tests
 
         [TestCase(DamageType.Physical, 7, 5, 0)]
         [TestCase(DamageType.Magic, 8, 4, 0)]
-        [TestCase(DamageType.Fire, 8, 4, 0)]
+        [TestCase(DamageType.Fire, 7, 5, 0)]
         [TestCase(DamageType.Lightning, 0, 5, 7)]
         [TestCase(DamageType.True, 0, 5, 7)]
         public void RatingsCreditResistanceBeforeShieldWithoutChangingLifeLoss(DamageType type,
@@ -371,21 +371,22 @@ namespace RaidPartyManager.Tests
         }
 
         [Test]
-        public void TwoEnergySkillUsesFireDefenseForEveryTargetAndFallsBackToBasicAttack()
+        public void TwoEnergyFireSkillUsesEachTargetsLowerDefenseAndFallsBackToBasicAttack()
         {
             var actor = Unit("caster", Side.Party, 1, maxHealth: 50);
             var book = new SkillBookDefinition("fire", "熊熊烈火", "", SkillRequirement.Mage, 2, 1, SkillEffect.BlazingFire);
             var mage = new CharacterDefinition("caster", "caster", Profession.Mage, Personality.Theatrical,
                 actor.Stats, 1, actor.Character.BasicAttack);
             var caster = new Combatant(actor.Id, mage, actor.Side, 1, actor.Stats, actor.Health, learnedSkills: new[] { book });
-            var front = Unit("front", Side.Enemy, 1, defense: 2, specialDefense: 2);
-            var back = Unit("back", Side.Enemy, 4, defense: 2, specialDefense: 4);
+            var front = Unit("front", Side.Enemy, 1, defense: 2, specialDefense: 5);
+            var back = Unit("back", Side.Enemy, 4, defense: 4, specialDefense: 3);
 
             var result = Fight(new[] { caster, front, back }, 2);
             var cast = result.Events.Single(entry => entry.ActorEnergy.HasValue);
             Assert.That(cast.ActorEnergy.Value.Remaining, Is.Zero);
             var targets = result.Events.Where(entry => entry.ActionName == book.Name && entry.ActionKind == ActionKind.Attack);
-            Assert.That(targets.Select(entry => (entry.TargetId, entry.Amount)), Is.EqualTo(new[] { (front.Id, 4), (back.Id, 2) }));
+            Assert.That(targets.Select(entry => (entry.TargetId, entry.Amount)), Is.EqualTo(new[] { (front.Id, 4), (back.Id, 3) }));
+            Assert.That(targets.Select(entry => entry.DamageTaken.Single().Type), Is.All.EqualTo(DamageType.Fire));
             Assert.That(result.Events.Where(entry => entry.ActorId == actor.Id && entry.Kind == BattleEventKind.Action)
                 .Select(entry => (entry.Tick, entry.ActionName)), Is.EqualTo(new[] { (1, book.Name), (2, "basic") }));
         }

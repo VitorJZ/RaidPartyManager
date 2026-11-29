@@ -105,7 +105,7 @@ namespace RaidPartyManager.Tests
             var actor = new Combatant("mage", mage, Side.Party, 1, stats, 30, new[] { cup }, learnedSkills: new[] { fire, whip });
             var foes = new[] { Fighter("front", Side.Enemy, 1, Personality.Frank),
                 Fighter("rear", Side.Enemy, 2, Personality.Frank) }.Select(foe =>
-                    new Combatant(foe.Id, foe.Character, foe.Side, foe.Position, new Stats(2, 0, 1, 60), 60));
+                    new Combatant(foe.Id, foe.Character, foe.Side, foe.Position, new Stats(2, 1, 1, 60), 60));
             var battle = new BattleSimulator().Start(new BattleRequest("book-choice", foes.Prepend(actor), 3));
             var events = battle.AdvanceRound().ToList();
             events.AddRange(battle.AdvanceRound());
@@ -232,9 +232,9 @@ namespace RaidPartyManager.Tests
                 Is.EqualTo(new[] { front.Id, rear.Id }));
         }
 
-        [TestCase(0, DamageType.Fire, 3, BattleVisualCue.None)]
+        [TestCase(0, DamageType.Fire, 7, BattleVisualCue.None)]
         [TestCase(1, DamageType.Lightning, 9, BattleVisualCue.SkillLightningImpact)]
-        [TestCase(2, DamageType.Fire, 3, BattleVisualCue.None)]
+        [TestCase(2, DamageType.Fire, 7, BattleVisualCue.None)]
         public void BlazingFireUsesTheElementalQuartzDamageRulesAndImpactArt(
             int quartzCount, DamageType damageType, int damage, BattleVisualCue visual)
         {

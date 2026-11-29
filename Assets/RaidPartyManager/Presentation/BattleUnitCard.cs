@@ -19,6 +19,8 @@ namespace RaidPartyManager.Presentation
         private readonly Color sideColor;
 
         public Rect BodyBounds => battleSprite?.Figure.worldBound ?? portrait.worldBound;
+        public Rect RestingBodyBounds => battleSprite != null
+            ? battleSprite.LocalToWorld(battleSprite.Figure.layout) : portrait.worldBound;
         private readonly float partyInkSpan;
         public Rect CaptionBounds => characterName.worldBound;
         public float PartyBodyHeight => (battleSprite?.Figure.layout.height ?? portrait.layout.height) * partyInkSpan;

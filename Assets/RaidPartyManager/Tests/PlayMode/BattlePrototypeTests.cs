@@ -1046,6 +1046,57 @@ namespace RaidPartyManager.Tests
         }
 
         [UnityTest]
+        public IEnumerator TianGongShowsAllDamageInOneColumnOverAMultiSlotEnemy()
+        {
+            yield return SceneManager.LoadSceneAsync("BattlePrototype");
+            yield return null;
+            var scene = Object.FindAnyObjectByType<BattlePrototype>();
+            var type = typeof(BattlePrototype);
+            var content = (EncounterData)type.GetField("content", PrivateInstance).GetValue(scene);
+            var template = content.CharacterCatalog.Single(c => c.Id == "TianGong");
+            var attack = new ActionDefinition("basic", "普攻", ActionKind.Attack, TargetRule.AnyEnemy, 0,
+                damageType: DamageType.Physical, additionalDamage: new[] { new DamageComponent(DamageType.Fire, 2, false) });
+            var archer = new CharacterDefinition(template.Id, template.Name, template.Profession, template.Personality,
+                template.BaseStats, 1, attack, reach: template.Reach, trait: template.Trait);
+            var ray = content.EnemyRoster.Single(c => c.Id == "EnemyDrownedLanternRay");
+            var target = new CharacterDefinition(ray.Id, ray.Name, ray.Profession, ray.Personality,
+                new Stats(0, 0, 0, 100), 1, ray.BasicAttack, positionSlots: ray.PositionSlots,
+                enemyBehavior: new EnemyBehaviorDefinition(new[] {
+                    new EnemyActionDefinition("蓄势", 1, EnemyActionKind.Status, EnemyTargetRule.Self, status: StatusKind.Vigor, layers: 1)
+                }));
+            var party = new PartyRun(new[] { new PartyMemberStart("archer", archer, 1, archer.BaseStats.Health) },
+                System.Array.Empty<EquipmentDefinition>());
+            var enemies = new PartyRun(new[] { new PartyMemberStart("ray", target, 1, target.BaseStats.Health) },
+                System.Array.Empty<EquipmentDefinition>());
+            type.GetField("run", PrivateInstance).SetValue(scene, party);
+            type.GetField("enemyRun", PrivateInstance).SetValue(scene, enemies);
+            type.GetMethod("ResetDemo", PrivateInstance).Invoke(scene, new object[] { false });
+
+            var root = scene.GetComponent<UIDocument>().rootVisualElement;
+            Press(root, "start");
+            var seen = new HashSet<Label>();
+            var launchFrames = new HashSet<int>();
+            int expectedCount = ray.PositionSlots * 2;
+            float deadline = Time.realtimeSinceStartup + 8f;
+            while (seen.Count < expectedCount && Time.realtimeSinceStartup < deadline)
+            {
+                var figure = root.Q("enemy-position-1")?.Q<Image>("battle-sprite");
+                foreach (var label in root.Query<Label>("combat-number").ToList())
+                {
+                    var bounds = label.worldBound;
+                    if (!(bounds.width > 0 && bounds.height > 0) || !seen.Add(label)) continue;
+                    var restingBody = figure.parent.LocalToWorld(figure.layout);
+                    Assert.That(bounds.center.x, Is.EqualTo(restingBody.center.x).Within(1f), label.text);
+                    Assert.That(bounds.yMax, Is.LessThan(restingBody.yMin), label.text);
+                    launchFrames.Add(Time.frameCount);
+                }
+                yield return null;
+            }
+            Assert.That(seen.Select(label => label.text), Is.EquivalentTo(new[] { "−8", "−7", "−6", "−2", "−2", "−2" }));
+            Assert.That(launchFrames.Count, Is.GreaterThanOrEqualTo(ray.PositionSlots));
+        }
+
+        [UnityTest]
         public IEnumerator ArrowBarrageLaunchesOnceAndHitsEveryEnemyTogether()
         {
             yield return SceneManager.LoadSceneAsync("BattlePrototype");

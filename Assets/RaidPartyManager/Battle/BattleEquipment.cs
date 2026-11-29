@@ -743,7 +743,8 @@ namespace RaidPartyManager.Battle
         private static int Resistance(Unit actor, Unit target, DamageType type) => type switch
         {
             DamageType.Physical => target.Defense,
-            DamageType.Magic or DamageType.Fire when actor?.Trait != CharacterTrait.IgnoreMagicDefense => target.SpecialDefense,
+            DamageType.Magic when actor?.Trait != CharacterTrait.IgnoreMagicDefense => target.SpecialDefense,
+            DamageType.Fire => Math.Min(target.Defense, target.SpecialDefense),
             _ => 0
         };
 
@@ -1011,7 +1012,7 @@ namespace RaidPartyManager.Battle
 
             if (target.Health == 0 || linked.Any(ally => ally.Health == 0))
                 UpdateEquipment();
-            int magicLost = lifeLost.Where(part => part.Type is DamageType.Magic or DamageType.Fire).Sum(part => part.Amount);
+            int magicLost = lifeLost.Where(part => part.Type == DamageType.Magic).Sum(part => part.Amount);
             if (afterPassives != null)
                 afterPassives(target, dealt, physicalLost, magicLost, wounded);
             else

@@ -349,9 +349,9 @@ namespace RaidPartyManager.Tests
             var withoutEternal = Fight(3, Unit("party", Side.Party, gear: Gear(FirstFire, RitualMask)),
                 Unit("enemy", Side.Enemy, stats: new Stats(1, 0, 1, 100)));
             Assert.That(withEternal.Events.Where(entry => entry.ActorId == "party" && entry.Kind == BattleEventKind.Action)
-                .Select(entry => entry.Amount), Is.EqualTo(new[] { 5, 10, 16 }));
+                .Select(entry => entry.Amount), Is.EqualTo(new[] { 5, 11, 17 }));
             Assert.That(withoutEternal.Events.Where(entry => entry.ActorId == "party" && entry.Kind == BattleEventKind.Action)
-                .Select(entry => entry.Amount), Is.EqualTo(new[] { 5, 10, 10 }));
+                .Select(entry => entry.Amount), Is.EqualTo(new[] { 5, 11, 11 }));
         }
 
         [TestCase(FirstFire, LifePendant, BattleVisualCue.RoundEndEmber, BattleVisualCue.RoundEndHeal)]
@@ -843,7 +843,7 @@ namespace RaidPartyManager.Tests
             var actions = Fight(2, fire, enemy).Events
                 .Where(entry => entry.Kind == BattleEventKind.Action && entry.ActorId == fire.Id).ToArray();
 
-            Assert.That(actions.Select(entry => entry.Amount), Is.EqualTo(new[] { 8, 4 }));
+            Assert.That(actions.Select(entry => entry.Amount), Is.EqualTo(new[] { 10, 5 }));
             Assert.That(actions[0].TargetStatuses, Is.Empty);
         }
 
@@ -1098,6 +1098,25 @@ namespace RaidPartyManager.Tests
             var mixed = Fight(caster, insulated);
             Assert.That(Action(mixed, caster.Id).Amount, Is.EqualTo(4));
             Assert.That(mixed.Events.Any(entry => entry.ActionName == "魔导水晶"), Is.False);
+        }
+
+        [TestCase(2, 4)]
+        [TestCase(4, 2)]
+        public void FireRingUsesLowerDefenseWithoutTriggeringArcaneCrystal(int defense, int specialDefense)
+        {
+            var caster = Unit("caster", Side.Party, health: 10, profession: Profession.Mage,
+                trait: CharacterTrait.IgnoreMagicDefense, gear: Gear(FireRing, ArcaneCrystal));
+            var defender = Unit("enemy", Side.Enemy, stats: new Stats(1, defense, specialDefense, 30),
+                statuses: new Dictionary<StatusKind, int> { [StatusKind.Wet] = 1 });
+
+            var battle = Fight(caster, defender);
+            var hit = Action(battle, caster.Id);
+
+            Assert.That(hit.DamageTaken, Is.EqualTo(new[] { (DamageType.Fire, 3) }));
+            Assert.That(battle.Events.Any(entry => entry.ActionName == "魔导水晶"), Is.False);
+            var steam = battle.Events.Single(entry => entry.ActorId == caster.Id && entry.TargetId == defender.Id &&
+                entry.ActionName == "蒸发");
+            Assert.That(steam.TargetStatuses, Is.EqualTo("蒸发 1"));
         }
 
         [Test]

@@ -17,19 +17,21 @@ namespace RaidPartyManager.Presentation
 
         private readonly List<Number> numbers = new();
         private readonly double startedAt, interval, lastLaunchAt, endsAt;
-        private readonly float speed, laneWidth;
+        private readonly float speed, laneWidth, lineHeight;
         private readonly float verticalOffset;
+        private readonly bool centered;
         private Vector2? origin;
 
         public string TargetId { get; }
-        public float StackHeight { get; }
+        public float StackHeight => centered ? lineHeight * numbers.Count : lineHeight;
 
-        public FloatingCombatNumbers(BattleEvent entry, int healed, Rect body, double now, float verticalOffset)
+        public FloatingCombatNumbers(BattleEvent entry, int healed, BattleUnitCard target, double now, float verticalOffset)
         {
             TargetId = entry.TargetId;
             startedAt = now;
             this.verticalOffset = verticalOffset;
-            CaptureOrigin(body);
+            centered = entry.VisualCue == BattleVisualCue.PiercingArrow && target?.PositionSlots > 1;
+            CaptureOrigin(target);
             name = "floating-combat-numbers";
             pickingMode = PickingMode.Ignore;
             PrototypeStyle.Fill(this);
@@ -62,7 +64,7 @@ namespace RaidPartyManager.Presentation
             {
                 var number = numbers[index];
                 endsAt = System.Math.Max(endsAt, startedAt + index * interval + number.Duration / speed);
-                StackHeight = Mathf.Max(StackHeight, number.Height + 5f);
+                lineHeight = Mathf.Max(lineHeight, number.Height + 5f);
                 laneWidth = Mathf.Max(laneWidth, number.Width + 4f);
             }
         }
@@ -76,9 +78,9 @@ namespace RaidPartyManager.Presentation
         public bool ActiveAt(double now) => now < endsAt;
         public bool RecentlyStarted(double now) => now < lastLaunchAt + .15;
 
-        public void Draw(VisualElement layer, Rect body, double now)
+        public void Draw(VisualElement layer, BattleUnitCard target, double now)
         {
-            CaptureOrigin(body);
+            CaptureOrigin(target);
             var bounds = layer.layout.size;
             if (!origin.HasValue || !(bounds.x > 0 && bounds.y > 0))
                 return;
@@ -100,8 +102,10 @@ namespace RaidPartyManager.Presentation
                     continue;
                 }
                 if (number.parent != this) Add(number);
-                float offset = (index % 3) switch { 1 => -lane, 2 => lane, _ => 0 };
-                number.Draw(bounds, anchor + new Vector2(offset, -verticalOffset), progress, burst);
+                var offset = centered
+                    ? new Vector2(0, -verticalOffset - index * lineHeight)
+                    : new Vector2((index % 3) switch { 1 => -lane, 2 => lane, _ => 0 }, -verticalOffset);
+                number.Draw(bounds, anchor + offset, progress, burst, centered);
             }
         }
 
@@ -149,6 +153,7 @@ namespace RaidPartyManager.Presentation
                 }
                 label.style.width = Width;
                 label.style.height = Height;
+                label.style.marginLeft = label.style.marginRight = 0;
                 label.style.flexShrink = 0;
                 PrototypeStyle.Middle(label);
                 pickingMode = PickingMode.Ignore;
@@ -168,7 +173,7 @@ namespace RaidPartyManager.Presentation
                 _ => .50
             };
 
-            public void Draw(Vector2 bounds, Vector2 anchor, float progress, bool burst)
+            public void Draw(Vector2 bounds, Vector2 anchor, float progress, bool burst, bool centered)
             {
                 float punch = 1f - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0, .31f, progress));
                 var (stretch, rise, padding) = weight switch
@@ -182,14 +187,17 @@ namespace RaidPartyManager.Presentation
                 float recoil = Mathf.Sin(Mathf.PI * Mathf.InverseLerp(.24f, .52f, progress)) * .18f;
                 float scaleX = 1 + stretch * (punch * .55f + recoil);
                 float scaleY = 1 + stretch * (punch - recoil);
-                float fit = Mathf.Min(1, bounds.x / ((Width + 2 * padding) * scaleX));
+                float centreX = Mathf.Clamp(anchor.x, 0, bounds.x);
+                float availableWidth = centered ? 2 * Mathf.Min(centreX, bounds.x - centreX) : bounds.x;
+                float fit = Mathf.Min(1, availableWidth / ((Width + 2 * padding) * scaleX));
                 scaleX *= fit;
                 scaleY *= fit;
                 style.scale = new Scale(new Vector2(scaleX, scaleY));
                 float halfWidth = (Width * .5f + padding) * scaleX;
                 float halfHeight = Height * .5f * scaleY;
-                float centreX = Mathf.Clamp(anchor.x, halfWidth, bounds.x - halfWidth);
-                float centreY = Mathf.Clamp(anchor.y - Height * .26f - progress * rise,
+                centreX = Mathf.Clamp(centreX, halfWidth, bounds.x - halfWidth);
+                float headClearance = centered ? halfHeight + 3f : Height * .26f;
+                float centreY = Mathf.Clamp(anchor.y - headClearance - progress * rise,
                     halfHeight + 5f, Mathf.Max(halfHeight + 5f, bounds.y - halfHeight));
                 style.left = centreX - Width * .5f;
                 style.top = centreY - Height * .5f;
@@ -274,9 +282,13 @@ namespace RaidPartyManager.Presentation
             _ => 7
         };
 
-        private void CaptureOrigin(Rect body)
+        private void CaptureOrigin(BattleUnitCard target)
         {
-            if (!origin.HasValue && body.width > 0 && body.height > 0)
+            if (origin.HasValue || target == null)
+                return;
+            // Each pierced slot uses the same anchor, even while the target recoils between hits.
+            var body = centered ? target.RestingBodyBounds : target.BodyBounds;
+            if (body.width > 0 && body.height > 0)
                 origin = new Vector2(body.center.x, body.yMin);
         }
     }

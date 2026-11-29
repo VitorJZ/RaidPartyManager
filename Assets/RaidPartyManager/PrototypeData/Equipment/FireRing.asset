@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "火焰戒指"
   effect: 7
   icon: {fileID: 2800000, guid: 59a45ff2c3104c8bb82b8b3577efffb2, type: 3}
-  description: "攻击造成火焰伤害"
+  description: "攻击造成火焰伤害，按目标防御和特防中较低的一项结算。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0
