@@ -74,6 +74,7 @@ namespace RaidPartyManager.Content
         [SerializeField] private bool hasSkill;
         [SerializeField] private ActionSpec skill = new ActionSpec();
         [SerializeField] private EnemyBehaviorSpec enemyBehavior;
+        [SerializeField] private CharacterAsset reinforcement;
 
         internal Texture2D Portrait => portrait;
         internal bool UsePortraitInBattle => usePortraitInBattle;
@@ -88,13 +89,16 @@ namespace RaidPartyManager.Content
         internal System.Collections.Generic.IEnumerable<CharacterAsset> RelatedForms =>
             evolutions.Append(battleForm).Where(form => form != null);
 
-        public CharacterDefinition ToDefinition() =>
+        public CharacterDefinition ToDefinition() => ToDefinition(true);
+
+        private CharacterDefinition ToDefinition(bool canSummon) =>
             new CharacterDefinition(id, displayName, profession, personality,
                 new Stats(attack, defense, specialDefense, health), actionInterval,
                 basicAttack.ToDefinition(), hasSkill ? skill.ToDefinition() : null,
                 rosterNumber, stage, reach, fixedTrait, traitPower, traitText,
                 battleForm != null ? battleForm.Id : null, evolutions.Where(form => form != null).Select(form => form.Id),
-                enemyRank, Math.Clamp(positionSlots, 1, Rules.Positions), enemyBehavior?.ToDefinition(),
+                enemyRank, Math.Clamp(positionSlots, 1, Rules.Positions), enemyBehavior?.ToDefinition(
+                    canSummon && reinforcement != null ? reinforcement.ToDefinition(false) : null),
                 innateSpellCatalog?.Skills.Where(skill => skill.Requirement == SkillRequirement.Mage).Select(skill => skill.ToBook()));
     }
 }

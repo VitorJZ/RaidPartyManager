@@ -167,9 +167,18 @@ MonoBehaviour:
   - {fileID: 2800000, guid: 8e54c4b0fbf5505ebdb748d58cca4a7a, type: 3}
   - {fileID: 2800000, guid: 9a227e0b019e5f258165c222686bb70c, type: 3}
   - {fileID: 2800000, guid: c3b8846a9d9b5d0c9b199371e31e83f7, type: 3}
+  - {fileID: 2800000, guid: eb704df3f5db5734b58210a769dcd221, type: 3}
+  - {fileID: 2800000, guid: 63e095189a10555e8017c36054877ee7, type: 3}
   arrowProjectile: {fileID: 2800000, guid: 592b8d7b00a541ed8c5516141b82a550, type: 3}
   magicProjectile: {fileID: 2800000, guid: 8460af5164db4b4e9ab5379f5339dc49, type: 3}
   startingEquipment:
+  - {fileID: 11400000, guid: 6448ab62fc194037b678b82988568f6a, type: 2}
+  - {fileID: 11400000, guid: bc244c29e38d4e8b9c06d90ef85ec824, type: 2}
+  - {fileID: 11400000, guid: a352b309f104450198e824446ac2b484, type: 2}
+  - {fileID: 11400000, guid: 9e7688f8f59d448487d3d50a41e45d95, type: 2}
+  - {fileID: 11400000, guid: b8f53df0aa094679ac9c2e01274125ba, type: 2}
+  - {fileID: 11400000, guid: 6346eab7229f40e09e98d868076b3f41, type: 2}
+  - {fileID: 11400000, guid: f7007d51281640dcbbadafd7d40a3ef8, type: 2}
   - {fileID: 11400000, guid: 081aa91af2c9425479f445860d02712f, type: 2}
   - {fileID: 11400000, guid: 756e87ec389e6924f86f5145ab2e62cc, type: 2}
   - {fileID: 11400000, guid: 2201d35ebf65438aacee5770943a6de2, type: 2}

@@ -20,11 +20,15 @@ namespace RaidPartyManager.Presentation
         private float rigAspect;
         private readonly int[] frame = { -1, -1, -1, -1 };
 
-        public TownStage(Transform owner, VisualElement panel, ServiceStageArt art, bool graveyard, bool capital = false) :
-            base(owner, panel, art, capital ? StageLighting.Clockwork(StageVenue.Outdoors) : StageLighting.For(graveyard, StageVenue.Outdoors),
-                StageTiltShift.FacilityStrength)
+        public TownStage(Transform owner, VisualElement panel, ServiceStageArt art, bool graveyard, bool capital = false, bool bloodMoon = false) :
+            base(owner, panel, art, capital ? StageLighting.Clockwork(StageVenue.Outdoors) : StageLighting.For(graveyard, StageVenue.Outdoors))
         {
-            if (capital) DressCapital(0);
+            if (bloodMoon)
+            {
+                HangBackdrop("猎场哨镇", Resources.Load<Texture2D>("Hunt/HuntingGround"));
+                GraveyardFloor();
+            }
+            else if (capital) DressCapital(0);
             else
             {
                 HangBackdrop(graveyard ? "Cemetery square" : "Distant harbour", graveyard ? art.mourningSquare : art.townSky);
@@ -110,8 +114,6 @@ namespace RaidPartyManager.Presentation
             sign.Board.localPosition = signRest[index];
             foreach (var (part, _) in sign.Painted)
             {
-                // The venue labels sit on these boards above the cast's focus band.
-                part.renderingLayerMask |= StageTiltShift.SharpLayer;
                 Dressing.Flown.Add(part);
             }
             foreach (var cord in sign.Ropes) Dressing.Flown.Add(cord);

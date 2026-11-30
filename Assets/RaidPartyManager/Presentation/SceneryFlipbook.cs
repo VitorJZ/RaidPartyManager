@@ -23,7 +23,7 @@ namespace RaidPartyManager.Presentation
             this.seconds = seconds;
         }
 
-        internal Texture2D Current => frames[AnimationCels.Loop(Time.unscaledTimeAsDouble, seconds)];
+        internal Texture2D Current => frames[(int)(Time.unscaledTimeAsDouble / seconds * frames.Length) % frames.Length];
 
         internal void Apply(MeshRenderer renderer, MaterialPropertyBlock block)
         {

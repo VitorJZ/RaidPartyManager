@@ -41,6 +41,8 @@ namespace RaidPartyManager.Run
     {
         public bool Initialized;
         public bool LastBattleAttended;
+        public EmployeeRating LastBattleGrowth;
+        public int LastBattleGrowthLevel;
         public int LastStartingPosition;
         public long LastBattleBlocked, LastBattleContribution;
         public string RecordedEpitaph;
@@ -161,7 +163,7 @@ namespace RaidPartyManager.Run
 
         private static int ExpectedWage(Member member)
         {
-            int basis = CrewContract.ExpectedWage(member.Character, member.Trait, member.LearnedSkills, member.Training.Sessions);
+            int basis = CrewContract.ExpectedWage(member.Character, member.Trait, member.LearnedSkills, member.Training.Sessions, member.SecondTrait);
             var career = member.Career;
             double work = career.Damage + (double)career.DamageTaken + career.Blocked * .5 +
                 career.Healed * 1.5 + career.Kills * 5.0;
@@ -254,10 +256,11 @@ namespace RaidPartyManager.Run
                 {
                     member.Career.LastBattleContribution = contributions[member.Id];
                     member.Career.Appearances++;
+                    (member.Career.LastBattleGrowth, member.Career.LastBattleGrowthLevel) = RaiseRandomEmployeeRating(member);
                     if (starters.TryGetValue(member.Id, out var starter)) member.Career.LastStartingPosition = starter.Position;
                     var wish = member.Career.Development;
                     if (wish.Kind == EmployeeGoalKind.Equipment && starter != null &&
-                        starter.Equipment.Any(item => item.Id == wish.SubjectId))
+                        starter.Equipment.Any(item => item.SatisfiesItemGoal(wish.SubjectId)))
                         member.Career.Development.Progress++;
                     member.Career.MissedBattles = 0;
                     member.Career.QuietBattles = contributions[member.Id] < 4 ? member.Career.QuietBattles + 1 : 0;
@@ -372,10 +375,10 @@ namespace RaidPartyManager.Run
         private EmployeeGoal NextDevelopmentGoal(Member member)
         {
             if (!member.Career.TrainingWishFulfilled && member.LearnedSkills.Take(
-                    MemberView.SkillSlotsFor(member.Character) + (member.Trait == PlayerTrait.Scholar ? 1 : 0)).Any(skill => skill == null))
+                    MemberView.SkillSlotsFor(member.Character, member.Trait)).Any(skill => skill == null))
             {
                 var book = inventory.Values.Select(item => item.Definition).OfType<SkillBookDefinition>()
-                    .FirstOrDefault(item => item.CanLearn(member.Character) && member.LearnedSkills.All(known => known?.Id != item.Id));
+                    .FirstOrDefault(item => item.CanLearn(member.Character) && member.LearnedSkills.All(known => known?.CatalogId != item.CatalogId));
                 if (book != null) return Goal(EmployeeGoalKind.Training, 1, subjectId: book.Id, subjectName: book.Name);
             }
             if (!member.Career.EquipmentWishFulfilled)
@@ -416,7 +419,7 @@ namespace RaidPartyManager.Run
                 EmployeeGoalKind.Victories => career.Victories - goal.Baseline,
                 EmployeeGoalKind.Tenure => career.ServiceDays - goal.Baseline,
                 EmployeeGoalKind.Equipment => goal.Progress,
-                EmployeeGoalKind.Training => member.LearnedSkills.Any(skill => skill?.Id == goal.SubjectId) ? 1 : 0,
+                EmployeeGoalKind.Training => member.LearnedSkills.Any(skill => skill?.SatisfiesItemGoal(goal.SubjectId) == true) ? 1 : 0,
                 EmployeeGoalKind.Raise => member.LastContract?.DailyWage ?? 0,
                 EmployeeGoalKind.Renewal => member.LastContract?.EndDay ?? 0,
                 EmployeeGoalKind.SeparateLineups => FindCurrentRival(member) == null ? goal.Target : goal.Progress,
@@ -437,19 +440,21 @@ namespace RaidPartyManager.Run
 
             if (goal.SubjectId == "grave-epitaph") member.Career.RecordedEpitaph = goal.SubjectName;
             goal.Progress = goal.Target;
-            var eligible = Ratings.Where(r => member.Attributes.Level(r) < 5).ToArray();
-            if (eligible.Length > 0)
-            {
-                var rating = eligible[employeeRandom.Next(eligible.Length)];
-                member.Attributes.TryRaise(rating, out int level);
-                goal.Awarded = rating;
-                goal.AwardedLevel = level;
-                if (level == 5 && rating == EmployeeRating.Loyalty && member.Health > 0) member.Health += 3;
-                if (level == 5 && rating == EmployeeRating.PlayingTime && activeBattle == null) RefreshEquipmentSlots();
-            }
+            (goal.Awarded, goal.AwardedLevel) = RaiseRandomEmployeeRating(member);
             member.Career.GoalsCompleted++;
             member.Career.LastCompleted = goal;
             goal = default;
+        }
+
+        private (EmployeeRating Rating, int Level) RaiseRandomEmployeeRating(Member member)
+        {
+            var eligible = Ratings.Where(r => member.Attributes.Level(r) < 5).ToArray();
+            if (eligible.Length == 0) return default;
+            var rating = eligible[employeeRandom.Next(eligible.Length)];
+            member.Attributes.TryRaise(rating, out int level);
+            if (level == 5 && rating == EmployeeRating.Loyalty && member.Health > 0) member.Health += 3;
+            if (level == 5 && rating == EmployeeRating.PlayingTime && activeBattle == null) RefreshEquipmentSlots();
+            return (rating, level);
         }
 
         private static readonly EmployeeRating[] Ratings = { EmployeeRating.Loyalty, EmployeeRating.Obedience,

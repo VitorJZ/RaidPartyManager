@@ -14,13 +14,13 @@ namespace RaidPartyManager.Domain
         Bagua, Megaphone, TreeRoot, Shortbow, ExecutionMask, ThunderEye, ElementalQuartz, StaticPrism, PanaceaBottle,
         LionGoldStatue, ArcaneCrystal, InsulatingOrb, CoinDevourer, MoneyTreeBranch, EchoChalice, WindChime,
         HarborWhistle, SunkenFrostChain, FacelessCrown, ColdSoulReliquary, StoneArmor, PressureGovernor, CelestialGyro, CrucibleHeart,
-        ZuixianGourd, StrangeSeed
+        ZuixianGourd, StrangeSeed, WolfEye, ThornPaw, SilkSac, MoonFang, HeadlessCrown, TwinSeal, CrimsonHourglass
     }
 
     public enum StatusKind
     {
         Vigor, Swift, Resolve, Undying, Greed, Purity, Ember, Poison, Exposed, Weakened,
-        Thorns, Stunned, Injured, Cursed, Chill, Frozen, Wet, Evaporation, ForestMark
+        Thorns, Stunned, Injured, Cursed, Chill, Frozen, Wet, Evaporation, ForestMark, Doom, Invincible
     }
 
     public static class EquipmentFormation
@@ -54,25 +54,25 @@ namespace RaidPartyManager.Domain
                     {
                         case EquipmentEffect.GreedyHand:
                             var team = living.Where(ally => ally.Side == unit.Side).Select(ally => stats[ally.Id]).ToArray();
-                            stats[unit.Id] = new Stats(team.Max(value => value.Attack), team.Max(value => value.Defense),
-                                team.Max(value => value.SpecialDefense), current.Health);
+                            stats[unit.Id] = new Stats(item.Scale(team.Max(value => value.Attack)), item.Scale(team.Max(value => value.Defense)),
+                                item.Scale(team.Max(value => value.SpecialDefense)), current.Health);
                             break;
                         case EquipmentEffect.ScarletRose:
-                            stats[unit.Id] = new Stats(StatValue((long)current.Attack + current.Defense + current.SpecialDefense),
+                            stats[unit.Id] = new Stats(StatValue((long)current.Attack + ((long)current.Defense + current.SpecialDefense) * item.Multiplier),
                                 0, 0, current.Health);
                             break;
                         case EquipmentEffect.GuardianBanner:
                             foreach (var ally in living.Where(ally => ally.Side == unit.Side && ally.Position > unit.Position))
                             {
                                 var rear = stats[ally.Id];
-                                stats[ally.Id] = new Stats(rear.Attack, StatValue((long)rear.Defense + current.Defense),
+                                stats[ally.Id] = new Stats(rear.Attack, StatValue((long)rear.Defense + (long)current.Defense * item.Multiplier),
                                     rear.SpecialDefense, rear.Health);
                             }
                             break;
                         case EquipmentEffect.ImperialSeal:
                             long attack = living.Where(other => other.Character.Profession == unit.Character.Profession)
                                 .Sum(other => (long)stats[other.Id].Attack);
-                            stats[unit.Id] = new Stats(StatValue(attack), current.Defense, current.SpecialDefense, current.Health);
+                            stats[unit.Id] = new Stats(StatValue(attack * item.Multiplier), current.Defense, current.SpecialDefense, current.Health);
                             break;
                     }
                 }

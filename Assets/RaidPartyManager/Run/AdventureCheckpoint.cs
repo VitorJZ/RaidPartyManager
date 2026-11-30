@@ -10,6 +10,7 @@ namespace RaidPartyManager.Run
 
         public int Version = CurrentVersion;
         public PartyCheckpoint Party;
+        public string[] AudienceSeats;
         public int Seed;
         public int Floor;
         public int Stage;
@@ -39,6 +40,8 @@ namespace RaidPartyManager.Run
         public bool HasPrevious;
         public int Choice = -1;
         public bool FinishVisit;
+        // Mid-visit autosaves can also carry the checkpoint from before entering the visit.
+        public string BeforeVisitJson;
         public bool HasBattleReward;
         // Legacy final boss saves already advanced the day before taking the snapshot.
         public bool HasFinalBossPreparation;
@@ -96,6 +99,7 @@ namespace RaidPartyManager.Run
         public ShopOfferCheckpoint[] Stock;
         public TownService[] UsedServices;
         public string[] TownRecruits;
+        public bool HasTerminalRecruitOffers;
         public int[] TownRecruitPricePercents;
         public string PendingRecruit;
         public int BrokerRefusals, BrokerCounter, BrokerLastAsk;
@@ -127,6 +131,9 @@ namespace RaidPartyManager.Run
         public int Gold;
         public string[] Items;
         public string[] Choices;
+        public string[] GrantedEquipment; // Legacy saves already awarded these items.
+        public string[] RegularChoices;
+        public int RegularPicksRemaining;
     }
 
     [Serializable]
@@ -174,6 +181,7 @@ namespace RaidPartyManager.Run
     [Serializable]
     public sealed class PartyCheckpoint
     {
+        public bool HasStageBasedEnergy;
         public GravePromises GravePromises;
         public int Gold;
         public int Day, TalentSeed;
@@ -192,7 +200,9 @@ namespace RaidPartyManager.Run
     public sealed class CheckpointMember
     {
         public string Id;
-        public PlayerTrait Trait;
+        public PlayerTrait Trait, SecondTrait;
+        public bool Super;
+        public int SuperAttack, SuperDefense, SuperSpecialDefense, SuperHealth, InheritedEnergy;
         public EmployeeAttributes EmployeeAttributes;
         public EmployeeCareer EmployeeCareer;
         public CrewContract Contract;

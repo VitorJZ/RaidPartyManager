@@ -40,7 +40,7 @@ namespace RaidPartyManager.Presentation
                 AddNumber(healed, "healing", new Color32(116, 255, 125, 255), healing: true);
             else
             {
-                foreach (var (type, amount) in entry.DamageTaken)
+                foreach (var (type, amount) in entry.DamageForDisplay)
                 {
                     var (kind, color) = entry.PoisonDamage ? ("poison", new Color32(188, 230, 62, 255)) : type switch
                     {

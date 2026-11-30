@@ -34,7 +34,7 @@ namespace RaidPartyManager.Presentation
             public int Frame = -1;
         }
 
-        internal MainMenuMarch(Texture2D backdrop, EncounterData content, IEnumerable<string> characterIds)
+        internal MainMenuMarch(Texture2D backdrop, EncounterData content, IEnumerable<string> characterIds, bool[] super = null)
         {
             this.backdrop = backdrop;
             name = "menu-march";
@@ -55,12 +55,19 @@ namespace RaidPartyManager.Presentation
                 }
 
             if (content != null)
-                foreach (string id in characterIds) AddWalker(content, id);
+            {
+                int index = 0;
+                foreach (string id in characterIds)
+                {
+                    AddWalker(content, id, super != null && index < super.Length && super[index]);
+                    index++;
+                }
+            }
             RegisterCallback<GeometryChangedEvent>(_ => LayoutMarch());
             schedule.Execute(Animate).Every(16);
         }
 
-        private void AddWalker(EncounterData content, string id)
+        private void AddWalker(EncounterData content, string id, bool super)
         {
             var character = content.CharacterCatalog.FirstOrDefault(definition => definition.Id == id);
             if (character == null) return;
@@ -84,6 +91,7 @@ namespace RaidPartyManager.Presentation
             figure.style.position = Position.Absolute;
             PrototypeStyle.Fill(artwork);
             figure.Add(artwork);
+            if (super) SuperAura.Overlay(figure, id);
             var shadow = new VisualElement { pickingMode = PickingMode.Ignore };
             shadow.style.position = Position.Absolute;
             shadow.style.backgroundColor = new Color(.035f, .045f, .06f, .58f);

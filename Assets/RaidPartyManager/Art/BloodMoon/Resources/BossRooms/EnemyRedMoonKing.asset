@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cb2409f7638047119eb89974ed723517, type: 3}
+  m_Name: EnemyRedMoonKing
+  m_EditorClassIdentifier: 
+  roomName: 赤月王座
+  backdrop:
+  - {fileID: 2800000, guid: 61c357bf7be143939c49401172625225, type: 3}
+  - {fileID: 2800000, guid: deab21034c8c41a49f2ab45bc6deb995, type: 3}
+  - {fileID: 2800000, guid: 0d1335da95d24cfbb95d9172e7da2423, type: 3}
+  - {fileID: 2800000, guid: 5865601808454e3c9d07d679f682f30d, type: 3}
+  - {fileID: 2800000, guid: e1943257466046efa0f89d893a6b0175, type: 3}
+  - {fileID: 2800000, guid: 0fcc234516c644f39bf8c164f744a03d, type: 3}
+  - {fileID: 2800000, guid: df5930d60fdb4970816ebc81855b8410, type: 3}
+  - {fileID: 2800000, guid: 6c05d3b4e3f94f63b1a96815c910fb67, type: 3}
+  floor: {fileID: 2800000, guid: 46e1026e3786558b9d1c556d332b6656, type: 3}
+  leftWing: {fileID: 0}
+  rightWing: {fileID: 0}
+  leftMark: {x: 0.19, y: 0.65, z: 2.85}
+  rightMark: {x: 0.78, y: 0.82, z: 2.35}
+  floorTile: {x: 3.1, y: 3.1}
+  keyLight: {x: 1.08, y: 0.9, z: .89, w: -3.6}
+  rimLight: {x: 0.9, y: 0.73, z: 1.05, w: -0.8}
+  mist: {x: 0.36, y: 0.43, z: 0.46, w: 0.069}
+  mistHeight: 1.3
+  loopSeconds: 3.8

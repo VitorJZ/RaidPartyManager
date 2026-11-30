@@ -83,7 +83,9 @@ namespace RaidPartyManager.Presentation
         {
             RecruitReplacement(parent, run.Current.PendingRecruit, run.Party, content, id =>
             {
-                if (run.CompleteRecruit(id)) GameAudio.Play(SoundCue.CompanionJoin);
+                var name = run.Current.PendingRecruit?.Name;
+                if (TheatreAudience.ReactIf(run.CompleteRecruit(id), AudienceDecision.Trade, $"腾出队位招募{name}"))
+                    GameAudio.Play(SoundCue.CompanionJoin);
                 refresh();
             }, revealRecruit: run.Current.Event != AdventureEventKind.LostTraveler);
         }
@@ -172,6 +174,7 @@ namespace RaidPartyManager.Presentation
                     {
                         if (evolve(memberId, form.Id))
                         {
+                            TheatreAudience.React(AudienceDecision.Prepare, $"让{selected.Character.Name}升阶为{form.Name}");
                             GameAudio.Play(SoundCue.CharacterEvolve);
                             completed();
                         }

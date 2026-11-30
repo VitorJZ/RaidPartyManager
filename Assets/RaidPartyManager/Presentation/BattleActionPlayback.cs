@@ -273,9 +273,9 @@ namespace RaidPartyManager.Presentation
 
         private StageActorImage MakeActor(string name)
         {
-            var view = new StageActorImage(sprite.Stage, inMotion: true, keepsStageFocus: sprite.Figure.KeepsStageFocus)
+            var view = new StageActorImage(sprite.Stage, inMotion: true)
             {
-                name = name, pickingMode = PickingMode.Ignore, scaleMode = ScaleMode.StretchToFill
+                name = name, AuraId = sprite.Figure.AuraId, pickingMode = PickingMode.Ignore, scaleMode = ScaleMode.StretchToFill
             };
             view.style.position = Position.Absolute;
             view.style.transformOrigin = BattleSpriteView.FootOrigin;

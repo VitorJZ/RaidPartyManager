@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cb2409f7638047119eb89974ed723517, type: 3}
+  m_Name: EnemyBloodProphet
+  m_EditorClassIdentifier: 
+  roomName: 食相星台
+  backdrop:
+  - {fileID: 2800000, guid: 320429aa27bc4545a761c0983b84ae8e, type: 3}
+  - {fileID: 2800000, guid: 49629ee552c444eda4dfb8db99443674, type: 3}
+  - {fileID: 2800000, guid: 0f78e831093f4bfa97793ded157ff7ff, type: 3}
+  - {fileID: 2800000, guid: 260fe95cb8ac4669a82800dd3fd8b9da, type: 3}
+  - {fileID: 2800000, guid: b29a6dede9814563a43efbc66947cd99, type: 3}
+  - {fileID: 2800000, guid: 2cbe119f8ba54221b579f76eec5df73d, type: 3}
+  - {fileID: 2800000, guid: 7641a8fa6aad490a8869e64550836556, type: 3}
+  - {fileID: 2800000, guid: ab3bd2556bff4845ad0a4141ad821d6a, type: 3}
+  floor: {fileID: 2800000, guid: 46e1026e3786558b9d1c556d332b6656, type: 3}
+  leftWing: {fileID: 0}
+  rightWing: {fileID: 0}
+  leftMark: {x: 0.19, y: 0.65, z: 2.85}
+  rightMark: {x: 0.78, y: 0.82, z: 2.35}
+  floorTile: {x: 3.1, y: 3.1}
+  keyLight: {x: 1.08, y: 0.89, z: .89, w: -3.6}
+  rimLight: {x: 0.9, y: 0.73, z: 1.05, w: -0.8}
+  mist: {x: 0.36, y: 0.43, z: 0.46, w: 0.069}
+  mistHeight: 1.3
+  loopSeconds: 3.8

@@ -8,12 +8,13 @@ namespace RaidPartyManager.Presentation
     internal sealed partial class ShopStage : ServiceStage
     {
         internal enum Expression { Idle, Happy, Delighted, Laugh }
+        internal enum Counter { Equipment, Books, Fusion }
 
-        private const float EquipmentDesk = -2.30f, BookDesk = 2.10f;
+        private const float EquipmentDesk = -2.98f, BookDesk = 2.64f;
         private static readonly Vector3 CounterEye = new(0, 2.86f, -9.20f);
         private static readonly Vector3 CounterAim = new(0, 1.26f, -2.7f);
         private static readonly Quaternion CounterAngle = Quaternion.LookRotation(CounterAim - CounterEye);
-        private const float EquipmentWidth = 4.16f, BookWidth = 3.20f;
+        private const float EquipmentWidth = 4.16f, BookWidth = 3.20f, FusionWidth = 1.54f;
         private const int StockCapacity = AdventureShopOffer.EquipmentSlots + AdventureShopOffer.BookSlots;
         private readonly Texture2D storytellerIdle;
         private const int CounterPortraitPixels = 330;
@@ -34,23 +35,35 @@ namespace RaidPartyManager.Presentation
         private Matrix4x4 wideProjection;
         private float wideAspect;
         private float counterFocus;
+        private MeshRenderer fusionArtwork;
+        private Texture2D fusionSheet;
+        private int fusionFrame = -1;
+        private double fusionStarted = double.NegativeInfinity;
         internal bool CounterFocused { get; set; }
-        internal bool BooksFocused => deskX == BookDesk;
+        internal Counter FocusedCounter { get; private set; }
+        private bool BooksFocused => FocusedCounter == Counter.Books;
         internal bool CounterReady => CounterFocused && counterFocus >= 1f && focus <= 0 && counterX == deskX && merchantX == deskX;
-        internal bool CounterAvailable(bool books) =>
-            !RecruitmentFocused && focus <= 0 && (CounterFocused ? BooksFocused != books : counterFocus <= 0);
+        internal bool CounterAvailable(Counter counter) =>
+            !RecruitmentFocused && focus <= 0 && (CounterFocused ? FocusedCounter != counter : counterFocus <= 0);
 
-        internal void FocusCounter(bool books)
+        private static (float X, float Width) CounterLocation(Counter counter) => counter switch
         {
-            deskX = books ? BookDesk : EquipmentDesk;
+            Counter.Books => (BookDesk, BookWidth),
+            Counter.Fusion => (0, FusionWidth),
+            _ => (EquipmentDesk, EquipmentWidth)
+        };
+
+        internal void FocusCounter(Counter counter)
+        {
+            FocusedCounter = counter;
+            deskX = CounterLocation(counter).X;
             CounterFocused = true;
         }
         internal bool WideView => !CounterFocused && !RecruitmentFocused && counterFocus <= 0 && focus <= 0;
 
         public ShopStage(Transform owner, VisualElement panel, ServiceStageArt art, Texture2D interior, Texture2D reactions,
             AdventureRun run, StageVenue venue) : base(owner, panel, art, run?.InCapital == true
-                ? StageLighting.Clockwork(venue) : StageLighting.For(run?.InGraveyard == true, venue),
-                venue == StageVenue.Interior ? StageTiltShift.FacilityStrength : 1f)
+                ? StageLighting.Clockwork(venue) : StageLighting.For(run?.InGraveyard == true, venue))
         {
             bool graveyard = run?.InGraveyard == true;
             bool capital = run?.InCapital == true;
@@ -102,8 +115,31 @@ namespace RaidPartyManager.Presentation
             {
                 BuildCounter(EquipmentDesk, EquipmentWidth);
                 BuildCounter(BookDesk, BookWidth);
+                BuildCounter(0, FusionWidth);
+                BuildFusionPress();
             }
             CaptureWideView();
+        }
+
+        private void BuildFusionPress()
+        {
+            fusionSheet = Resources.Load<Texture2D>("FusionPress");
+            if (fusionSheet == null) return;
+            fusionArtwork = Flat("Fusion press", new Vector3(0, 1.68f, -2.66f), 1.61f, 1.61f, fusionSheet, Surface.ScenicFlat);
+            Dressing.Hinges[fusionArtwork] = new Vector2(0, -2.6f);
+            SetFusionFrame(0);
+        }
+
+        internal void PlayFusion() => fusionStarted = Time.unscaledTimeAsDouble;
+
+        private void SetFusionFrame(int frame)
+        {
+            if (fusionArtwork == null || fusionFrame == frame) return;
+            fusionFrame = frame;
+            fusionArtwork.GetPropertyBlock(properties);
+            properties.SetTexture("_MainTex", fusionSheet);
+            properties.SetVector("_MainTex_ST", new Vector4(.5f, .5f, (frame % 2) * .5f, (1 - frame / 2) * .5f));
+            fusionArtwork.SetPropertyBlock(properties);
         }
 
         private void BuildCounter(float x, float width)
@@ -219,22 +255,6 @@ namespace RaidPartyManager.Presentation
                 : idle ? 0 : Mathf.Sin(time * (expression == Expression.Laugh ? 18 : 4)) * (expression == Expression.Laugh ? 3 : .9f));
         }
 
-        protected override Bounds FocusBounds()
-        {
-            var bounds = base.FocusBounds();
-            foreach (var actor in recruitCast.Values) IncludeActor(ref bounds, actor.Body);
-            if (counterFocus > 0)
-            {
-                var stock = new Bounds(CounterAim + Vector3.right * counterX, new Vector3(EquipmentWidth, .94f, 1.03f));
-                bounds = StageTiltShift.BlendFocus(bounds, stock, Mathf.SmoothStep(0, 1, counterFocus));
-            }
-            if (focus > 0)
-            {
-                var wheelBounds = new Bounds(wheelFixture.position, new Vector3(2.04f, 2.36f, .38f));
-                bounds = StageTiltShift.BlendFocus(bounds, wheelBounds, Mathf.SmoothStep(0, 1, focus));
-            }
-            return bounds;
-        }
 
         private void CaptureWideView()
         {
@@ -246,6 +266,9 @@ namespace RaidPartyManager.Presentation
 
         public void UpdateCamera(float elapsed)
         {
+            double time = Time.unscaledTimeAsDouble;
+            double pressing = time - fusionStarted;
+            SetFusionFrame(pressing < .56 ? Mathf.Min(3, (int)(pressing / .14)) : (int)(time * 2.5) % 4);
             if (wideAspect != camera.aspect) CaptureWideView();
             float previousX = merchantX;
             merchantX = Mathf.MoveTowards(merchantX, deskX, elapsed * (BooksFocused ? 3.7f : 6.8f));
@@ -292,11 +315,11 @@ namespace RaidPartyManager.Presentation
             if (panelHeight > 0) price.style.fontSize = Mathf.Clamp(panelHeight * height * .55f, 8f, 22f);
         }
 
-        public void PlaceCounterVisit(VisualElement target, bool books)
+        public void PlaceCounterVisit(VisualElement target, Counter counter)
         {
-            float x = books ? BookDesk : EquipmentDesk;
-            float halfWidth = (books ? BookWidth : EquipmentWidth) * .5f;
-            var left = camera.WorldToViewportPoint(new Vector3(x - halfWidth, 1.52f, -2.58f));
+            var (x, width) = CounterLocation(counter);
+            float halfWidth = width * .5f;
+            var left = camera.WorldToViewportPoint(new Vector3(x - halfWidth, counter == Counter.Fusion ? 1.94f : 1.52f, -2.58f));
             var right = camera.WorldToViewportPoint(new Vector3(x + halfWidth, .04f, -3.13f));
             float start = Mathf.Clamp01(left.x), end = Mathf.Clamp01(right.x);
             target.style.position = Position.Absolute;

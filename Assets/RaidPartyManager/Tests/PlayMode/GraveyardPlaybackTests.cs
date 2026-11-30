@@ -44,8 +44,9 @@ namespace RaidPartyManager.Tests
             yield return SceneManager.LoadSceneAsync("MainMenu");
             yield return null;
             var menu = Object.FindAnyObjectByType<UIDocument>().rootVisualElement;
-            foreach (string shortcut in new[] { "open-graveyard", "open-shop", "open-camp" })
+            foreach (string shortcut in new[] { "open-graveyard", "open-shop", "open-camp", "open-events", "open-battle" })
                 Assert.That(menu.Q<Button>(shortcut), Is.Null);
+            Assert.That(menu.Q<Button>("open-route"), Is.Not.Null);
             yield return SceneManager.LoadSceneAsync("WhisperingGraveyard");
             yield return null;
             var scene = Object.FindAnyObjectByType<BattlePrototype>();

@@ -19,9 +19,17 @@ namespace RaidPartyManager.Presentation
         public TellerMood Mood { get; private set; }
         public double PoseStart { get; private set; }
 
+        private string huntBoss;
         public void Opening(string boss, double now)
         {
-            if (boss == null)
+            huntBoss = HuntDialogue.For(boss) != null ? boss : null;
+            if (huntBoss != null)
+            {
+                var cue = HuntDialogue.For(huntBoss);
+                Offer(huntBoss, cue.Mood, 7, now, cue.Commentary);
+                TheatreAudience.Discuss(AudienceTopic.HuntArrival, huntBoss);
+            }
+            else if (boss == null)
                 Offer("opening", TellerMood.Rally, 4, now, "讨伐队，上场！让我看看谁先拿下第一击。", "我站这儿看得清！讨伐队，打出个漂亮的开场！", "讨伐队就位！前排一接上，后面可就热闹了。", "好戏开场！我的掌声可都给讨伐队留着呢。");
             else
                 Offer("boss", TellerMood.Rally, 5, now, $"是{boss}！讨伐队，盯紧它的起手。", $"{boss}上场了。今天的主角，我押讨伐队！", $"认准了，{boss}！讨伐队，稳住头一阵！");
@@ -65,10 +73,27 @@ namespace RaidPartyManager.Presentation
             }
         }
 
+        public string HuntVictoryCue => huntBoss switch
+        {
+            "赤月猎王" => "猎王谢幕",
+            "噬月蝠皇" => "第四猎后",
+            "血月先知" => "先知之后",
+            null => null,
+            _ => "猎场休整"
+        };
+
         public void Result(BattleOutcome outcome, double now)
         {
             pending = default;
             Text = null;
+            if (outcome == BattleOutcome.Victory && huntBoss != null)
+            {
+                string key = HuntVictoryCue;
+                var cue = HuntDialogue.For(key);
+                Offer(key, cue.Mood, 10, now, cue.Commentary);
+                Advance(now);
+                return;
+            }
             switch (outcome)
             {
                 case BattleOutcome.Victory:
@@ -90,6 +115,11 @@ namespace RaidPartyManager.Presentation
             void Say(string key, TellerMood mood, int rank, params string[] choices) =>
                 Offer(key + (ally ? "/party" : "/enemy"), mood, rank, now, choices);
             var name = e.ActionName;
+            if (HuntDialogue.For(e) is { } hunt)
+            {
+                Offer("hunt/" + name, hunt.Mood, name == "血月狂猎" ? 9 : 7, now, hunt.Commentary);
+                return;
+            }
             if (e.VisualCue == BattleVisualCue.Rebirth)
             {
                 Say("rebirth", ally ? TellerMood.Cheer : TellerMood.Warn, 8,
@@ -253,6 +283,12 @@ namespace RaidPartyManager.Presentation
 
         private static string SkillTip(SkillEffect skill) => skill switch
         {
+            SkillEffect.BloodHunt => "下一击打掉多少血，这场就能给自己添多少生命和上限。",
+            SkillEffect.FuryRiposte => "反扑姿态摆好了。下次有人打中它，就得吃一记真伤！",
+            SkillEffect.ScarletWeb => "能量全换成蛛丝了！花得越多，眩晕越久。",
+            SkillEffect.ReturnFromDeath => "倒下的队友能再站起来，这次出手力气更大！",
+            SkillEffect.TwinHunt => "阵里有空位！分身可以帮忙打到这场结束。",
+            SkillEffect.DoomProphecy => "记住那个印。每次回合开头，目标都要掉一截血。",
             SkillEffect.WarCry => "这一声是在攒劲，下一次攻击的伤害翻倍！",
             SkillEffect.BlazingFire => "这一把火烧的是对面全队！",
             SkillEffect.AbsoluteZero => "寒气能冻住最多两个目标。盯紧接下来的那一击！",
@@ -261,7 +297,7 @@ namespace RaidPartyManager.Presentation
             SkillEffect.HealingHands => "这是一次单人急救，看看血条实际补上多少。",
             SkillEffect.SweepNextAttack => "先看起手！等下一次攻击，打的就是整个敌阵。",
             SkillEffect.LightningWhip => "敌人站着的越多，这束雷在同一目标上抽得越多！",
-            SkillEffect.ToxicMist => "攻击力越高，这一口毒叠得越厚。带巫医玩偶的人可巴不得分一口。",
+            SkillEffect.ToxicMist => "攻击力越高，这一口毒叠得越厚。场上毒伤结算时，巫医玩偶就能给佩戴者回血。",
             SkillEffect.VenomSurge => "把剩下的能量一口气用光！敌阵都沾了毒，施法的人也吞下了一份。",
             SkillEffect.FleshFeast => "吃掉倒下的敌人，既能回血，生命上限还永久多1点。",
             SkillEffect.Sidestep => "这一转身，既添闪避的机会，又能打得更疼。",
@@ -309,7 +345,7 @@ namespace RaidPartyManager.Presentation
                 StatusKind.Cursed => "中了诅咒，治疗暂时补不进去。",
                 StatusKind.Exposed => "露了破绽，下一次挨打会多吃一半伤害。",
                 StatusKind.Stunned => "被震晕了，一时出不了手。",
-                StatusKind.Thorns => "披上了荆棘，出手攻击的人也会吃反伤。",
+                StatusKind.Thorns => "披上了荆棘，谁打中它，谁就吃3点真实伤害。",
                 StatusKind.Purity => "身上只留纯净，别的状态都挂不住了。",
                 StatusKind.Undying => "有不灭护身，生命最低还能留1点。",
                 StatusKind.Resolve => "有坚毅护身，现在挨打只受一半伤害。",

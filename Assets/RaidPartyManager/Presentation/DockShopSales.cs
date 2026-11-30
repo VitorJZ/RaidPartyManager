@@ -40,7 +40,7 @@ namespace RaidPartyManager.Presentation
             var balance = PrototypeStyle.Text("", 15, PrototypeStyle.Accent);
             header.Add(balance);
             panel.Add(header);
-            panel.Add(PrototypeStyle.Text($"普通装备和技能书按原价的 {party.ResalePercent}% 回收，Boss 专属物品每件 100 金币。", 13, PrototypeStyle.Muted));
+            panel.Add(PrototypeStyle.Text($"普通装备和技能书按原价的 {party.ResalePercent}% 回收，Boss 专属物品按普通、高级、终极品质分别回收 100、300、800 金币。", 13, PrototypeStyle.Muted));
             var stock = new ScrollView(ScrollViewMode.Vertical) { name = "shop-sale-list" };
             stock.style.flexGrow = 1;
             stock.style.minHeight = 0;
@@ -129,6 +129,7 @@ namespace RaidPartyManager.Presentation
                     party.TryTakeItemsForSale(ids, int.MaxValue - coins, out price);
                 if (!sold) { RefreshStock("出售未完成，请重新选择物品。"); return; }
                 if (adventure == null) coins += price;
+                TheatreAudience.React(AudienceDecision.Gain, $"卖掉 {ids.Length} 件物品，换回 {price} 金币");
                 GameAudio.Play(SoundCue.ShopCheckout);
                 celebrationUntil = Time.unscaledTimeAsDouble + CelebrationDuration;
                 RefreshGold();

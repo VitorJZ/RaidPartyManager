@@ -11,8 +11,16 @@ namespace RaidPartyManager.Presentation
         public static int Loop(double time, double seconds) => (int)(time / seconds * Count) % Count;
 
         // UI Toolkit uses a top-left source rectangle; shader UVs start at the bottom left.
+        internal static bool EightFrames(Texture sheet) => sheet != null &&
+            sheet.name.EndsWith("-8f", System.StringComparison.Ordinal);
+
         public static Rect RectFor(Texture texture, int frame, int columns = 4, int rows = 4)
         {
+            if (rows == 4 && columns == 4 && EightFrames(texture))
+            {
+                rows = 2;
+                frame /= 2;
+            }
             float w = (float)texture.width / columns, h = (float)texture.height / rows;
             return new Rect(frame % columns * w, frame / columns * h, w, h);
         }

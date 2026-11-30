@@ -23,7 +23,12 @@ namespace RaidPartyManager.Presentation
         private readonly float[] strides;
         private readonly Departure[] departures;
         private static readonly Vector3 BrokerFoot = new(-4.25f, .02f, -3.35f);
-        private readonly MeshRenderer broker, brokerShadow;
+        private readonly MeshRenderer broker, brokerShadow, trainer;
+        private readonly Texture2D trainerSheet;
+        private static readonly Vector3 TrainerFoot = new(5.60f, .02f, -3.55f);
+
+        internal void PlaceTrainer(Button button) => Pin(button,
+            TrainerFoot + new Vector3(-.60f, 1.21f, 0), TrainerFoot + new Vector3(.60f, -.12f, 0));
         internal Vector2 BrokerHead => camera.WorldToViewportPoint(BrokerFoot + Vector3.up * 2.12f);
         private Mesh walkMesh;
         private int lastFrame = -1;
@@ -36,14 +41,11 @@ namespace RaidPartyManager.Presentation
             internal int WalkCel = -1;
         }
 
-        protected override Bounds UnoccupiedMarks() =>
-            new(stage.TransformPoint(new Vector3(0, .01f + StandingHeight * .5f, Depth)), new Vector3(1, StandingHeight, 0));
 
         internal bool HasDepartures => Array.Exists(departures, departure => departure != null);
 
         internal TalentMarketStage(Transform owner, VisualElement panel, ServiceStageArt art,
-            IReadOnlyList<CharacterDefinition> candidates, EncounterData content, bool graveyard, bool capital = false) : base(owner, panel, art, capital ? StageLighting.Clockwork(StageVenue.Interior) : StageLighting.For(graveyard, StageVenue.Interior),
-                StageTiltShift.FacilityStrength)
+            IReadOnlyList<CharacterDefinition> candidates, EncounterData content, bool graveyard, bool capital = false) : base(owner, panel, art, capital ? StageLighting.Clockwork(StageVenue.Interior) : StageLighting.For(graveyard, StageVenue.Interior))
         {
             if (capital) DressCapital(2);
             else if (graveyard)
@@ -65,6 +67,9 @@ namespace RaidPartyManager.Presentation
             var idle = Resources.Load<Texture2D>("StoryEvents/Cast/BrokerIdle");
             broker = Flat("Market storyteller", BrokerFoot + Vector3.up * 1.05f, 1.68f, 2.10f, idle);
             brokerShadow = Shadow(BrokerFoot, .88f, .40f);
+            trainerSheet = Resources.Load<Texture2D>("SuperTraining/Apparatus");
+            trainer = Flat("终极训练装置", TrainerFoot + Vector3.up * .60f, 1.20f, 1.20f, trainerSheet);
+            Shadow(TrainerFoot, 1.05f, .35f);
             var placardArt = Resources.Load<Texture2D>("MarketPricePlacard");
             const float placardWidth = .88f;
             float placardHeight = placardWidth * placardArt.height / placardArt.width;
@@ -100,6 +105,7 @@ namespace RaidPartyManager.Presentation
 
         internal void Animate(float time)
         {
+            SetFrame(trainer, trainerSheet, 4, (int)(time * 4) % 4);
             int frame = AnimationCels.Loop(time, 1.2);
             if (frame != lastFrame)
             {

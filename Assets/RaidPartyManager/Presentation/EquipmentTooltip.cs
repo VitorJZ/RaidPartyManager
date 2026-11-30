@@ -49,17 +49,18 @@ namespace RaidPartyManager.Presentation
                 rules.name = "skill-book-requirements";
                 rules.style.marginTop = 6;
                 Add(rules);
-                if (book.Cost > Rules.DefaultEnergy) Add(PrototypeStyle.Text("从第 2 回合起，每回合能量和上限各增加 1 点，直到达到所学技能的最高费用，最多 8 点。", 12, PrototypeStyle.Accent));
+                if (book.Cost > Rules.DefaultEnergy) Add(PrototypeStyle.Text("从第 2 回合起，若能量上限低于已学技能的最高费用，每回合增加 1 点能量和上限，最多 8 点。", 12, PrototypeStyle.Accent));
             }
         }
 
         internal static string SkillRules(SkillBookDefinition book)
         {
+            if (book.Requirement == SkillRequirement.Unlearnable) return "合成专用";
             var requirement = book.Requirement switch
             {
                 SkillRequirement.Mage => "法师", SkillRequirement.Support => "后勤",
                 SkillRequirement.Archer => "射手", SkillRequirement.Melee => "近战",
-                SkillRequirement.Warrior => "战士", _ => "不限职业"
+                SkillRequirement.NonSupport => "后勤以外", SkillRequirement.Warrior => "战士", _ => "不限职业"
             };
             string cost = book.SpendsAllEnergy ? "消耗全部剩余能量" : $"消耗 {book.Cost} 点能量";
             return $"{requirement} · {cost}";

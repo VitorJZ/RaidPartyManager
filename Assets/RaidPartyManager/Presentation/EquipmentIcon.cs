@@ -8,6 +8,8 @@ namespace RaidPartyManager.Presentation
     {
         private const float SkillArtworkScale = 0.61f;
         private static Texture2D skillBookScroll;
+        private static Texture2D goldBackground;
+        private static Texture2D diamondBackground;
 
         public EquipmentIcon(EquipmentDefinition item, Texture2D artwork = null, bool showScroll = true, bool disabled = false)
         {
@@ -21,10 +23,9 @@ namespace RaidPartyManager.Presentation
                 style.filter = new System.Collections.Generic.List<FilterFunction> { grayscale };
                 style.opacity = .72f;
             }
-            if (artwork == null)
-                generateVisualContent += context => Paint(context.painter2D, contentRect, item);
-            else
-                Add(CreateArtwork(item, artwork, showScroll));
+            var image = CreateArtwork(item, artwork, showScroll);
+            PrototypeStyle.Fill(image);
+            Add(image);
         }
 
         internal static Image CreateArtwork(EquipmentDefinition item, Texture2D artwork, bool showScroll = true)
@@ -34,7 +35,24 @@ namespace RaidPartyManager.Presentation
                 image = artwork, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore
             };
             image.style.flexGrow = 1;
-            if (!showScroll || item is not SkillBookDefinition || artwork == null)
+            if (item != null && item.Quality != ItemQuality.Standard)
+            {
+                bool diamond = item.Quality == ItemQuality.Diamond;
+                image.AddToClassList(diamond ? "item-quality-diamond" : "item-quality-gold");
+                image.style.backgroundImage = diamond
+                    ? (diamondBackground ??= Resources.Load<Texture2D>("EquipmentQualityDiamond"))
+                    : (goldBackground ??= Resources.Load<Texture2D>("EquipmentQualityGold"));
+                image.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+                image.style.backgroundPositionX = image.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Center);
+                image.style.backgroundRepeat = new BackgroundRepeat(Repeat.NoRepeat, Repeat.NoRepeat);
+            }
+            if (artwork == null)
+            {
+                if (item != null)
+                    image.generateVisualContent += context => Paint(context.painter2D, image.contentRect, item);
+                return image;
+            }
+            if (!showScroll || item is not SkillBookDefinition)
                 return image;
 
             skillBookScroll ??= Resources.Load<Texture2D>("SkillBookScroll");

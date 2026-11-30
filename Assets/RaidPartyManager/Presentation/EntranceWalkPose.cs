@@ -16,7 +16,7 @@ namespace RaidPartyManager.Presentation
         private int frame = -1;
         private readonly StageActorImage paper;
 
-        public EntranceWalkPose(Texture2D sheet, Profession profession, bool facesLeft, BattleStage stage)
+        public EntranceWalkPose(Texture2D sheet, Profession profession, bool facesLeft, BattleStage stage, string auraId = null)
         {
             this.sheet = sheet;
             this.facesLeft = facesLeft;
@@ -26,9 +26,9 @@ namespace RaidPartyManager.Presentation
                 generateVisualContent += Draw;
             else
             {
-                paper = new StageActorImage(stage, inMotion: true, keepsStageFocus: facesLeft)
+                paper = new StageActorImage(stage, inMotion: true)
                 {
-                    name = "walking-paper",
+                    name = "walking-paper", AuraId = auraId,
                     image = sheet,
                     sourceRect = new Rect(0, 0, sheet.width / AnimationCels.Count, sheet.height / 4),
                     scaleMode = ScaleMode.StretchToFill,

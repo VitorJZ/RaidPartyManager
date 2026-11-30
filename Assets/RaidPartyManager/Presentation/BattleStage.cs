@@ -29,7 +29,6 @@ namespace RaidPartyManager.Presentation
         private readonly MeshRenderer haze, leftShadow, rightShadow;
         private readonly Vector3[] hazeVertices;
         private readonly Camera camera;
-        private readonly StageTiltShift tiltShift;
         private readonly BattleStageArt.Set set;
         private readonly GameObject stage;
         private readonly VisualElement panel;
@@ -52,18 +51,11 @@ namespace RaidPartyManager.Presentation
         private VisualElement shotSubject, shotProp;
         private BossEntranceCue.Shot shot;
         private Matrix4x4 restingLens, shotLens;
-        private Bounds shotFocus;
         private readonly AudienceForeground audience;
         private readonly DockPlayhouse house;
         private readonly Transform lantern;
         private readonly Light moonLamp;
         private float castDistance;
-        internal bool IsActive => !disposed;
-        internal Bounds FormationBounds { get; private set; }
-        internal Bounds FocusBounds => shotApplied
-            ? StageTiltShift.BlendFocus(FormationBounds, shotFocus, shot.Weight)
-            : FormationBounds;
-        internal float PartyViewportHeight { private get; set; }
         internal bool HasDockHouse => house != null;
         private readonly Texture2D printedSurf;
         private readonly MeshRenderer surf, derrickFooting, mooring, creel, leftDressing, rightDressing;
@@ -178,9 +170,8 @@ namespace RaidPartyManager.Presentation
             else
             {
                 StageLighting.Rehearsal.Apply(paper);
-                audience = new AudienceForeground(stage.transform, art.paperShader, art.seatBack, art.apronWood);
+                audience = new AudienceForeground(stage.transform, art.paperShader, art.seatBack, art.apronWood, panel, camera);
             }
-            tiltShift = new StageTiltShift(camera, () => house != null ? house.FocusOn(FocusBounds) : FocusBounds);
             if (moonlit)
             {
                 if (right != null)
@@ -261,13 +252,6 @@ namespace RaidPartyManager.Presentation
                 audience.Frame(camera, x);
             }
 
-            // Use the same standing marks as the battle layout, before any boss camera zoom.
-            float distance = house != null ? castDistance : CameraDistance;
-            var rankFoot = camera.ViewportToWorldPoint(new Vector3(.5f, baseline, distance));
-            float height = PartyViewportHeight > 0
-                ? camera.ViewportToWorldPoint(new Vector3(.5f, baseline + PartyViewportHeight, distance)).y - rankFoot.y
-                : 1.62f;
-            FormationBounds = new Bounds(rankFoot + Vector3.up * (height * .5f), Vector3.up * height);
             if (castOnly) { DrawActors(); return; }
 
             var backdrop = set.backcloth != null ? set.backcloth : set.region;
@@ -498,13 +482,11 @@ namespace RaidPartyManager.Presentation
             if (disposed || actors.ContainsKey(image))
                 return;
             var actor = spare.Count == 0 ? new Actor { body = Sheet("Actor", 0), shadow = Sheet("Foot shadow", -10) } : spare.Pop();
-            actor.body.renderingLayerMask = image.KeepsStageFocus
-                ? actor.body.renderingLayerMask | StageTiltShift.SharpLayer
-                : actor.body.renderingLayerMask & ~StageTiltShift.SharpLayer;
             actor.body.name = image.name;
             actor.body.sortingOrder = image.SceneryOrder ?? (image.InMotion ? 5 : 1);
             var mesh = image.Walk.z != 0 ? walkMesh : quad;
             actor.body.GetComponent<MeshFilter>().sharedMesh = mesh;
+            SuperAura.Set(actor.body, image.AuraId);
             if (house != null)
             {
                 actor.castShadow ??= MakeCastShadow(actor.body);
@@ -564,10 +546,6 @@ namespace RaidPartyManager.Presentation
                 body = new Rect(Vector2.Lerp(body.position, prop.position, shot.PropFocus),
                     Vector2.Lerp(body.size, prop.size, shot.PropFocus));
             }
-            // Keep the lens on the same subject (or entrance prop) as the camera crop.
-            var first = Project(body.min, screen);
-            var last = Project(body.max, screen);
-            shotFocus.SetMinMax(Vector3.Min(first, last), Vector3.Max(first, last));
             float fullZoom = Mathf.Clamp(Mathf.Min(screen.height * shot.Coverage / body.height,
                 screen.width * .88f / body.width), 1.25f, 2.55f);
             float zoom = Mathf.Lerp(1, fullZoom, shot.Weight);
@@ -678,7 +656,6 @@ namespace RaidPartyManager.Presentation
         public void Dispose()
         {
             disposed = true;
-            tiltShift?.Dispose();
             RestoreShot(camera);
             RenderPipelineManager.beginCameraRendering -= BeforeCamera;
             RenderPipelineManager.endCameraRendering -= AfterCamera;

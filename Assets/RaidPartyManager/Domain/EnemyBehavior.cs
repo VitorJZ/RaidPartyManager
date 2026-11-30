@@ -53,19 +53,22 @@ namespace RaidPartyManager.Domain
         public int OpeningShield { get; }
         public int PhaseThresholdPercent { get; }
         public int PhaseAttackBonus { get; }
+        public CharacterDefinition Reinforcement { get; }
 
         public EnemyBehaviorDefinition(IEnumerable<EnemyActionDefinition> actions, int openingShield = 0,
-            int phaseThresholdPercent = 0, int phaseAttackBonus = 0)
+            int phaseThresholdPercent = 0, int phaseAttackBonus = 0, CharacterDefinition reinforcement = null)
         {
             var entries = actions?.ToArray() ?? Array.Empty<EnemyActionDefinition>();
             if (entries.Length == 0 || entries.Any(action => action == null) || openingShield < 0 ||
                 phaseThresholdPercent < 0 || phaseThresholdPercent > 100 || phaseAttackBonus < 0 ||
-                entries.Sum(action => (long)action.Weight) > int.MaxValue)
+                entries.Sum(action => (long)action.Weight) > int.MaxValue ||
+                reinforcement != null && (reinforcement.PositionSlots != 1 || reinforcement.EnemyBehavior?.Reinforcement != null))
                 throw new ArgumentException("Invalid enemy behavior profile.");
             Actions = Array.AsReadOnly(entries);
             OpeningShield = openingShield;
             PhaseThresholdPercent = phaseThresholdPercent;
             PhaseAttackBonus = phaseAttackBonus;
+            Reinforcement = reinforcement;
         }
     }
 }

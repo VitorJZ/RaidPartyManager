@@ -31,7 +31,7 @@ namespace RaidPartyManager.Domain
     public enum TargetRule { AnyEnemy, FrontEnemy, RearEnemy, WoundedAlly, Self }
     public enum BattleOutcome { Victory, PartyDefeated, MutualDefeat, Timeout }
     public enum DecisionReason { Default, HighestDamage = 1, SelfProtection = 2, WoundedAlly = 4, UseSkill = 10 }
-    public enum BattleEventKind { Action, Defeated, Finished, Effect, FormChanged, SkillVisual, Retreated, EnemyVisual, RoundStarted, Countdown, EquipmentVisual }
+    public enum BattleEventKind { Action, Defeated, Finished, Effect, FormChanged, SkillVisual, Retreated, EnemyVisual, RoundStarted, Countdown, EquipmentVisual, Summoned }
     public enum BattleCountdownKind { CalamityChant, ScavengerEscape, AdmiralBroadside, GoldenBell, EnemyCharge, StoneGuard }
 
     public readonly struct BattleCountdown
@@ -64,10 +64,13 @@ namespace RaidPartyManager.Domain
     {
         public const int Positions = 4;
         public const int EquipmentSlots = 3;
-        public static int PersonalEquipmentSlots(PlayerTrait talent, bool extraSlot = false) =>
-            EquipmentSlots + (talent == PlayerTrait.Warehouse ? 1 : 0) + (extraSlot ? 1 : 0);
-        public static bool ValidEquipmentSlots(int count, PlayerTrait talent, bool extraSlot = false) =>
-            count == PersonalEquipmentSlots(talent, extraSlot) || count == PersonalEquipmentSlots(talent, extraSlot) + 1;
+        public static int PersonalEquipmentSlots(PlayerTrait talent, bool extraSlot = false, bool super = false, PlayerTrait second = PlayerTrait.None) =>
+            EquipmentSlots + (super ? 1 : 0) + PlayerMarket.Count(PlayerTrait.Warehouse, talent, second) + (extraSlot ? 1 : 0);
+        public static bool ValidEquipmentSlots(int count, PlayerTrait talent, bool extraSlot = false, bool super = false, PlayerTrait second = PlayerTrait.None)
+        {
+            int personal = PersonalEquipmentSlots(talent, extraSlot, super, second);
+            return count >= personal && count <= personal + 2;
+        }
         public const int DefaultEnergy = 2;
         public const int MaximumEnergy = 8;
 
@@ -88,9 +91,10 @@ namespace RaidPartyManager.Domain
             Remaining = Math.Clamp(remaining, 0, Capacity);
         }
 
-        public static BattleEnergy Full(IEnumerable<EquipmentDefinition> equipment, int bonusEnergy = 0)
+        public static BattleEnergy Full(IEnumerable<EquipmentDefinition> equipment, int bonusEnergy = 0, CharacterDefinition character = null)
         {
-            int capacity = Rules.DefaultEnergy + bonusEnergy + 2 * equipment.Count(item => item.Effect == EquipmentEffect.EchoChalice);
+            int capacity = (character?.BaseEnergyCapacity ?? Rules.DefaultEnergy) + bonusEnergy + 2 * equipment.Where(item => item.Effect == EquipmentEffect.EchoChalice)
+                .Sum(item => item.Multiplier);
             return new BattleEnergy(capacity, capacity);
         }
     }
@@ -181,6 +185,10 @@ namespace RaidPartyManager.Domain
         public ActionDefinition Skill { get; }
         public int RosterNumber { get; }
         public int Stage { get; }
+        public int BaseEnergyCapacity => Stage == 3 ? 4 : Rules.DefaultEnergy;
+        public bool IsSuper => Stage == 3 && RosterNumber > 0;
+        public bool CanSuperTrain => Stage is 1 or 2 && RosterNumber > 0 && EvolutionIds.Count == 0;
+        public int PassiveMultiplier => IsSuper ? 2 : 1;
         public AttackReach Reach { get; }
         public CharacterTrait Trait { get; }
         public int TraitPower { get; }
@@ -229,19 +237,29 @@ namespace RaidPartyManager.Domain
         }
     }
 
+    public enum ItemQuality { Standard, Gold, Diamond }
+
     public class EquipmentDefinition
     {
+        private readonly EquipmentDefinition original;
         public string Id { get; }
         public string Name { get; }
         public Stats Bonus { get; }
         public string Description { get; }
+        public ItemQuality Quality { get; }
+        public string CatalogId => original?.Id ?? Id;
+        public int Multiplier => 1 << (int)Quality;
+        public int PriceMultiplier => Quality switch { ItemQuality.Gold => 3, ItemQuality.Diamond => 8, _ => 1 };
+        public bool CanFuse => FusionEffects.CanUpgrade(this);
+        public int Scale(int value) => (int)Math.Clamp((long)value * Multiplier, int.MinValue, int.MaxValue);
         public EquipmentEffect Effect { get; }
         public int Tier { get; }
         public int Price { get; }
         public bool CanDropInBattle { get; }
         public string RewardBossId { get; }
         public bool BossExclusive => !string.IsNullOrEmpty(RewardBossId);
-        public bool AvailableInRegularPool => !BossExclusive && Effect is not (EquipmentEffect.CoinDevourer or EquipmentEffect.StrangeSeed);
+        public bool AvailableInRegularPool => Quality == ItemQuality.Standard && !BossExclusive &&
+            Effect is not (EquipmentEffect.CoinDevourer or EquipmentEffect.StrangeSeed);
         public bool IsPotion => Effect is EquipmentEffect.VigorPotion or EquipmentEffect.SwiftPotion or
             EquipmentEffect.ResolvePotion or EquipmentEffect.GreedPotion or EquipmentEffect.ThornsPotion or
             EquipmentEffect.PurityPotion;
@@ -262,9 +280,43 @@ namespace RaidPartyManager.Domain
             RewardBossId = rewardBossId;
             CanDropInBattle = canDropInBattle && AvailableInRegularPool && tier is >= 0 and <= 3;
         }
+
+        protected EquipmentDefinition(EquipmentDefinition item, ItemQuality quality)
+        {
+            original = item;
+            Quality = quality;
+            Id = item.Id + (quality == ItemQuality.Gold ? "~g" : "~d");
+            Name = (quality == ItemQuality.Gold ? "高级" : "终极") + item.Name;
+            var bonus = item.Bonus;
+            Bonus = new Stats(Scale(bonus.Attack), Scale(bonus.Defense), Scale(bonus.SpecialDefense), Scale(bonus.Health));
+            Description = FusionEffects.Describe(item, Multiplier, Bonus);
+            Effect = item.Effect;
+            Tier = item.Tier;
+            Price = (int)Math.Clamp((long)item.Price * PriceMultiplier, 0, int.MaxValue);
+            RewardBossId = item.RewardBossId;
+        }
+
+        public EquipmentDefinition WithQuality(ItemQuality quality)
+        {
+            if (quality == Quality) return this;
+            var standard = original ?? this;
+            if (quality == ItemQuality.Standard) return standard;
+            if (quality is not (ItemQuality.Gold or ItemQuality.Diamond)) throw new ArgumentOutOfRangeException(nameof(quality));
+            return standard is SkillBookDefinition book ? new SkillBookDefinition(book, quality) : new EquipmentDefinition(standard, quality);
+        }
+
+        public static string ArtworkId(string id) => QualityOfId(id) == ItemQuality.Standard ? id : id[..^2];
+
+        public bool SatisfiesItemGoal(string id) => CatalogId == ArtworkId(id) && Quality >= QualityOfId(id);
+
+        private static ItemQuality QualityOfId(string id) => id?.EndsWith("~g", StringComparison.Ordinal) == true
+            ? ItemQuality.Gold : id?.EndsWith("~d", StringComparison.Ordinal) == true ? ItemQuality.Diamond : ItemQuality.Standard;
+
+        public static EquipmentDefinition Restore(IReadOnlyDictionary<string, EquipmentDefinition> catalog, string id) =>
+            catalog.TryGetValue(id, out var item) ? item : catalog[ArtworkId(id)].WithQuality(QualityOfId(id));
     }
 
-    public enum SkillRequirement { None, Mage, Support, Archer, Melee, Warrior }
+    public enum SkillRequirement { None, Mage, Support, Archer, Melee, Warrior, NonSupport, Unlearnable }
     public enum SkillEffect
     {
         None, WarCry, BlazingFire, AbsoluteZero, Sunshine, StoneGuard, HealingHands, SweepNextAttack,
@@ -272,7 +324,7 @@ namespace RaidPartyManager.Domain
         HeroicAnthem, Intimidate, Earthquake, CloudPiercer,
         HookArrow, TwinCover, FieldMedic, ColdTide, BronzeMirror, NightWatch, SiegeBolt, Intercept, BackPay, ThunderVerdict,
         BlockadeSalvo, DeepwaterSurge, BurialEdict, LongNightPrayer, ExpressClearance, MeridianTransit, AnnealingOrder,
-        VenomSurge
+        VenomSurge, BloodHunt, FuryRiposte, ScarletWeb, MoonKiss, ReturnFromDeath, TwinHunt, DoomProphecy
     }
 
     public sealed class SkillBookDefinition : EquipmentDefinition
@@ -280,7 +332,7 @@ namespace RaidPartyManager.Domain
         public SkillRequirement Requirement { get; }
         public int Cost { get; }
         public SkillEffect SkillEffect { get; }
-        public bool SpendsAllEnergy => SkillEffect == SkillEffect.VenomSurge;
+        public bool SpendsAllEnergy => SkillEffect is SkillEffect.VenomSurge or SkillEffect.ScarletWeb;
 
         public int EnergyCost(int remaining) => SpendsAllEnergy ? Math.Max(Cost, remaining) : Cost;
 
@@ -295,9 +347,17 @@ namespace RaidPartyManager.Domain
             SkillEffect = skillEffect;
         }
 
+        internal SkillBookDefinition(SkillBookDefinition book, ItemQuality quality) : base(book, quality)
+        {
+            Requirement = book.Requirement;
+            Cost = book.Cost;
+            SkillEffect = book.SkillEffect;
+        }
+
         public bool CanLearn(CharacterDefinition character) => Requirement switch
         {
             SkillRequirement.None => true,
+            SkillRequirement.NonSupport => character.Profession != Profession.Support,
             SkillRequirement.Mage => character.Profession == Profession.Mage,
             SkillRequirement.Support => character.Profession == Profession.Support,
             SkillRequirement.Archer => character.Profession == Profession.Archer,
@@ -310,6 +370,8 @@ namespace RaidPartyManager.Domain
     public sealed class Combatant
     {
         public PlayerTrait Talent { get; }
+        public PlayerTrait SecondTalent { get; }
+        public int TraitCount(PlayerTrait trait) => PlayerMarket.Count(trait, Talent, SecondTalent);
         public string Id { get; }
         public CharacterDefinition Character { get; }
         public Side Side { get; }
@@ -327,11 +389,12 @@ namespace RaidPartyManager.Domain
         public Combatant(string id, CharacterDefinition character, Side side, int position, Stats stats, int health,
             IEnumerable<EquipmentDefinition> equipment = null,
             IReadOnlyDictionary<StatusKind, int> startingStatuses = null, IEnumerable<string> equipmentSlots = null,
-            IEnumerable<SkillBookDefinition> learnedSkills = null, PlayerTrait talent = PlayerTrait.None, int bonusEnergy = 0, bool extraEquipmentSlot = false)
+            IEnumerable<SkillBookDefinition> learnedSkills = null, PlayerTrait talent = PlayerTrait.None, int bonusEnergy = 0, bool extraEquipmentSlot = false, PlayerTrait secondTalent = PlayerTrait.None)
         {
             BonusEnergy = bonusEnergy;
             ExtraEquipmentSlot = extraEquipmentSlot;
             Talent = talent;
+            SecondTalent = secondTalent;
             Character = character ?? throw new ArgumentNullException(nameof(character));
             if (string.IsNullOrWhiteSpace(id) || !Rules.Fits(position, Character.PositionSlots) ||
                 stats.Health <= 0 || health < 0 || health > stats.Health)
@@ -344,7 +407,7 @@ namespace RaidPartyManager.Domain
             Equipment = Array.AsReadOnly(equipment?.ToArray() ?? Array.Empty<EquipmentDefinition>());
             EquipmentSlots = Array.AsReadOnly(equipmentSlots?.ToArray() ?? Array.Empty<string>());
             LearnedSkills = Array.AsReadOnly(learnedSkills?.Where(skill => skill != null).ToArray() ?? Array.Empty<SkillBookDefinition>());
-            if (EquipmentSlots.Count != 0 && (!Rules.ValidEquipmentSlots(EquipmentSlots.Count, talent, extraEquipmentSlot) ||
+            if (EquipmentSlots.Count != 0 && (!Rules.ValidEquipmentSlots(EquipmentSlots.Count, talent, extraEquipmentSlot, character.IsSuper, secondTalent) ||
                 EquipmentSlots.Count(slot => slot != null) != Equipment.Count))
                 throw new ArgumentException("Combat equipment slots must match the supplied equipped instances.", nameof(equipmentSlots));
             var initial = startingStatuses?.Where(status => status.Value > 0).ToDictionary(status => status.Key, status => status.Value)
@@ -467,6 +530,10 @@ namespace RaidPartyManager.Domain
         public CharacterDefinition CopiedTraitSource { get; }
         private readonly DamageBreakdown damageTaken;
         public IReadOnlyList<(DamageType Type, int Amount)> DamageTaken => damageTaken.Parts;
+        // Floating numbers can exceed the target's available or missing health.
+        private readonly DamageBreakdown damageForDisplay;
+        public IReadOnlyList<(DamageType Type, int Amount)> DamageForDisplay => damageForDisplay.Parts;
+        public int HealingForDisplay { get; }
         public bool PoisonDamage { get; }
         public bool CharmTriggered { get; }
         public bool Intercepted { get; }
@@ -483,7 +550,8 @@ namespace RaidPartyManager.Domain
             BattleVisualCue visualCue = BattleVisualCue.None, BattleEnergy? actorEnergy = null, string skillBookId = null,
             BattleEnergy? targetEnergy = null, IReadOnlyList<(DamageType Type, int Amount)> damageTaken = null,
             bool poisonDamage = false, BattleCountdown? countdown = null, int shieldAbsorbed = 0, CharacterDefinition copiedTraitSource = null,
-            bool charmTriggered = false, EquipmentEffect equipment = EquipmentEffect.None, bool intercepted = false)
+            bool charmTriggered = false, EquipmentEffect equipment = EquipmentEffect.None, bool intercepted = false,
+            IReadOnlyList<(DamageType Type, int Amount)> damageForDisplay = null, int? healingForDisplay = null)
         {
             Tick = tick;
             Kind = kind;
@@ -508,6 +576,8 @@ namespace RaidPartyManager.Domain
             SkillBookId = skillBookId;
             TargetEnergy = targetEnergy;
             this.damageTaken = new DamageBreakdown(damageTaken);
+            this.damageForDisplay = new DamageBreakdown(damageForDisplay ?? damageTaken);
+            HealingForDisplay = actionKind == ActionKind.Heal ? healingForDisplay ?? amount : 0;
             PoisonDamage = poisonDamage;
             ShieldAbsorbed = shieldAbsorbed;
             CharmTriggered = charmTriggered;

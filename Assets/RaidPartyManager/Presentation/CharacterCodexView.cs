@@ -642,7 +642,7 @@ namespace RaidPartyManager.Presentation
             Section("codex-biography", "背景介绍", entry.Biography);
             Section("codex-trait", "固有特性", string.IsNullOrWhiteSpace(character.TraitText) ? "无固有特性" : character.TraitText);
             if (company.FirstOrDefault(member => member.Character.Id == character.Id) is { Trait: not PlayerTrait.None } live)
-                Section("codex-member-trait", "当前队员特性", PlayerMarket.Describe(live.Trait));
+                Section("codex-member-trait", "当前队员特性", live.TraitDescription);
             string actions = character.EnemyBehavior is { } behavior
                 ? string.Join("、", behavior.Actions.Select(action => action.Name))
                 : string.Join("、", new[] { character.BasicAttack.Name, character.Skill?.Name }.Where(text => !string.IsNullOrWhiteSpace(text)));

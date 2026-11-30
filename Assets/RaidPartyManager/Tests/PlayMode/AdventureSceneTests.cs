@@ -74,8 +74,14 @@ namespace RaidPartyManager.Tests
         private IEnumerator OpenMenu()
         {
             yield return SceneManager.LoadSceneAsync("MainMenu"); yield return null;
-            Press(Root<PrototypeSceneMenu>(), "open-events"); yield return WaitScene("EventSelect");
+            yield return OpenInspectionHub();
             run = (AdventureRun)typeof(AdventureEventHub).GetField("run", Private).GetValue(Object.FindAnyObjectByType<AdventureEventHub>());
+        }
+
+        private static IEnumerator OpenInspectionHub()
+        {
+            Flow.GetMethod("OpenHub", PrivateStatic, null, System.Type.EmptyTypes, null).Invoke(null, null);
+            yield return WaitScene("EventSelect");
         }
 
         [UnityTest]
@@ -302,6 +308,58 @@ namespace RaidPartyManager.Tests
         }
 
         [UnityTest]
+        public IEnumerator TalentMarketTrainerFusesTwoTerminalPerformersForFiftyGold()
+        {
+            yield return OpenMenu();
+            Press(Root<AdventureEventHub>(), "inspect-node-Town");
+            yield return WaitScene("Town");
+            var shape = UnityEngine.Resources.Load<Texture2D>("SuperTraining/Apparatus");
+            Assert.That(shape.width, Is.EqualTo(shape.height * 4));
+            var pair = run.Party.Members.Take(2).ToArray();
+            var terminal = run.Current.Recruits.First(c => c.CanSuperTrain && c.Stage == 2);
+            foreach (var member in pair) Assert.That(run.Party.TryChangeForm(member.Id, terminal), Is.True);
+            run.Party.AddGold(50);
+            var books = Enumerable.Range(0, 3).Select(i => new SkillBookDefinition("test-super-" + i, "测试技能" + i,
+                "", SkillRequirement.None, 1, 3)).ToArray();
+            for (int i = 0; i < books.Length; i++)
+                Assert.That(run.Party.TryLearnSkill(pair[i / 2].Id, i % 2, run.Party.AddEquipment(books[i]).Id), Is.True);
+            int balance = run.Party.Gold;
+            Press(Root<DockTown>(), "town-service-Recruit");
+            yield return CheckMarketTurn(false);
+            var root = Root<TalentMarket>();
+            var trainer = root.Q<Button>("market-super-trainer");
+            float deadline = Time.realtimeSinceStartup + 5f;
+            while (root.Q("curtain-input-shield") != null && Time.realtimeSinceStartup < deadline) yield return null;
+            yield return null;
+            var hit = root.panel.Pick(trainer.worldBound.center);
+            Assert.That(hit == trainer || trainer.Contains(hit), Is.True, $"Trainer {trainer.worldBound} was covered by {hit?.name} at {hit?.worldBound}.");
+            Press(root, "market-super-trainer");
+            Press(root, "training-pair-0");
+            Assert.That(root.Q<Button>("confirm-super-training").enabledSelf, Is.False);
+            root.Q<Toggle>("keep-" + books[0].Id).value = true;
+            Assert.That(root.Q<Button>("confirm-super-training").enabledSelf, Is.False);
+            root.Q<Toggle>("keep-" + books[2].Id).value = true;
+            Assert.That(root.Q<Button>("confirm-super-training").enabledSelf, Is.True);
+            Press(root, "confirm-super-training");
+            Assert.That(run.Party.Gold, Is.EqualTo(balance - 50));
+            Assert.That(run.Party.Members.Single(m => m.Id == pair[0].Id).Character.IsSuper, Is.True);
+            Assert.That(root.Q("confirm-super-training"), Is.Null);
+            Press(root, "dismiss-paper");
+            Press(root, "close-town-recruit");
+            yield return CheckMarketTurn(true);
+            Press(Root<DockTown>(), "town-service-Camp");
+            yield return WaitScene("Camp");
+            yield return null;
+            var motes = Object.FindObjectsByType<SpriteRenderer>(FindObjectsSortMode.None)
+                .Where(mote => mote.name.StartsWith("超级粒子") && mote.enabled).ToArray();
+            Assert.That(motes.Length, Is.EqualTo(4));
+            Assert.That(motes.All(mote => mote.sprite.texture.name == terminal.Id), Is.True);
+            var position = motes[0].transform.localPosition;
+            yield return null;
+            Assert.That(motes[0].transform.localPosition, Is.Not.EqualTo(position));
+        }
+
+        [UnityTest]
         public IEnumerator TalentMarketWithContractsHiddenChargesOnlyTheRecruitmentPrice()
         {
             yield return OpenMenu();
@@ -325,7 +383,118 @@ namespace RaidPartyManager.Tests
         }
 
         [UnityTest]
-        public IEnumerator StageTiltShiftFollowsThePartyStandingLine()
+        public IEnumerator EightSpectatorsDiscussThenLeaveViaTheLeftAisle()
+        {
+            yield return OpenMenu();
+            Press(Root<AdventureEventHub>(), "inspect-node-Town");
+            yield return WaitScene("Town");
+            yield return WaitForShow();
+            var house = Object.FindAnyObjectByType<DockPlayhouse>();
+            var stalls = house.transform.Find("Stalls");
+            var crowd = stalls.GetComponent("TheatreAudience");
+            var seats = stalls.GetComponentsInChildren<MeshRenderer>().Where(r => r.name.StartsWith("Seat ")).ToArray();
+            var original = Resources.Load<GameObject>("MistDockPlayhouse").transform.Find("Stalls");
+            Assert.That(seats.Length, Is.EqualTo(original.GetComponentsInChildren<MeshRenderer>().Length));
+            foreach (var chair in seats)
+            {
+                var mark = original.Find(chair.transform.parent.name + "/" + chair.name);
+                Assert.That(chair.transform.localPosition, Is.EqualTo(mark.localPosition));
+                Assert.That(chair.transform.localRotation, Is.EqualTo(mark.localRotation));
+                Assert.That(chair.transform.localScale, Is.EqualTo(mark.localScale));
+            }
+            var occupied = seats.Where(r => r.transform.childCount > 0).ToArray();
+            Assert.That(occupied, Has.Length.EqualTo(8));
+            Assert.That(occupied.All(r => r.transform.parent.name == "Front row"), Is.True);
+            Assert.That(occupied.Select(r => r.name), Is.EquivalentTo(new[]
+            {
+                "Seat L4", "Seat L3", "Seat L2", "Seat L1", "Seat R1", "Seat R2", "Seat R3", "Seat R4"
+            }));
+            var cast = (string[])crowd.GetType().GetField("occupants", Private).GetValue(crowd);
+            foreach (var (side, saveSlot) in new[] { ("L4", 2), ("R4", 5) })
+            {
+                var sitter = stalls.Find("Front row/Seat " + side).GetChild(0).GetComponent<MeshRenderer>();
+                var paint = new MaterialPropertyBlock();
+                sitter.GetPropertyBlock(paint);
+                Assert.That(paint.GetTexture("_MainTex").name, Is.EqualTo(cast[saveSlot]));
+            }
+            string[] Names() => occupied.Select(r => r.transform.GetChild(0).name).ToArray();
+            Assert.That(Names().Distinct().Count(), Is.EqualTo(8));
+            Assert.That(Resources.LoadAll<Texture2D>("Audience"), Has.Length.EqualTo(20));
+            var type = crowd.GetType();
+            var now = Time.unscaledTimeAsDouble;
+            type.GetMethod("StartFarewell", Private).Invoke(crowd, new object[] { now });
+            var before = Names();
+            yield return null;
+            var bubble = (VisualElement)type.GetField("bubble", Private).GetValue(crowd);
+            Assert.That(bubble.Query<Label>().ToList().Last().text, Is.Not.Empty);
+            Assert.That(bubble.pickingMode, Is.EqualTo(PickingMode.Ignore));
+            string speaker = bubble.Q<Label>().text;
+            var figure = occupied.Select(r => r.transform.GetChild(0)).Single(f => f.name == speaker);
+            var head = Camera.main.WorldToViewportPoint(figure.TransformPoint(Vector3.up * .49f));
+            bool inView = head.z > 0 && new Rect(0, 0, 1, 1).Contains(head);
+            Assert.That(Root<DockTown>().Q("audience-speech"), Is.EqualTo(inView ? bubble : null));
+            float backOfChair = figure.parent.GetComponent<MeshFilter>().sharedMesh.bounds.max.z;
+            var advance = type.GetMethod("AdvanceConversation", Private);
+            advance.Invoke(crowd, new object[] { now });
+            if (type.GetField("exchange", Private).GetValue(crowd).ToString() == "Argument")
+                advance.Invoke(crowd, new object[] { now });
+            var walk = type.GetMethod("Walk", Private);
+            float from = Camera.main.WorldToViewportPoint(figure.position).x;
+            walk.Invoke(crowd, new object[] { now + .3 });
+            Assert.That(Camera.main.WorldToViewportPoint(figure.position).x, Is.LessThan(from));
+            Assert.That(figure.localPosition.z, Is.GreaterThan(backOfChair), "Depart along the stage side of the seat backs.");
+            var ink = new MaterialPropertyBlock();
+            figure.GetComponent<MeshRenderer>().GetPropertyBlock(ink);
+            Assert.That(ink.GetVector("_MainTex_ST").w, Is.Zero, "The fourth row contains the walking cycle.");
+            walk.Invoke(crowd, new object[] { now + 6 });
+            Assert.That(Camera.main.WorldToViewportPoint(figure.position).x, Is.LessThan(0));
+            walk.Invoke(crowd, new object[] { now + 6.25 });
+            Assert.That(figure.localPosition.z, Is.GreaterThan(backOfChair), "Incoming spectators use the same aisle.");
+            walk.Invoke(crowd, new object[] { now + 12 });
+            Assert.That(Names().Except(before).Count(), Is.EqualTo(1));
+            Assert.That(Names().Distinct().Count(), Is.EqualTo(8));
+            Assert.That(figure.localPosition.x, Is.Zero.Within(.001f));
+        }
+
+        [UnityTest]
+        public IEnumerator AudienceKeepsWalkingAndIdlingAsTheTownTurnsIntoTheMarket()
+        {
+            yield return OpenMenu();
+            Press(Root<AdventureEventHub>(), "inspect-node-Town");
+            yield return WaitScene("Town");
+            yield return WaitForShow();
+            var stalls = Object.FindAnyObjectByType<DockPlayhouse>().transform.Find("Stalls");
+            var crowd = stalls.GetComponent("TheatreAudience");
+            var type = crowd.GetType();
+            var now = Time.unscaledTimeAsDouble;
+            type.GetMethod("StartFarewell", Private).Invoke(crowd, new object[] { now });
+            var advance = type.GetMethod("AdvanceConversation", Private);
+            advance.Invoke(crowd, new object[] { now });
+            if (type.GetField("exchange", Private).GetValue(crowd).ToString() == "Argument")
+                advance.Invoke(crowd, new object[] { now });
+            var figures = stalls.GetComponentsInChildren<MeshRenderer>().Where(r => r.transform.parent.name.StartsWith("Seat ")).ToArray();
+            var walker = figures.Single(r => r.transform.localPosition.z > .5f);
+            var seated = figures.Where(r => r != walker).ToArray();
+            var paint = new MaterialPropertyBlock();
+            float Frame(MeshRenderer r) { r.GetPropertyBlock(paint); return paint.GetVector("_MainTex_ST").z; }
+            var initial = seated.Select(Frame).ToArray();
+            Press(Root<DockTown>(), "town-service-Recruit");
+            var moving = typeof(DockPlayhouse).GetProperty("Moving", PrivateStatic);
+            bool animated = false, advanced = false;
+            var deadline = Time.realtimeSinceStartup + 8;
+            while ((bool)moving.GetValue(null) && Time.realtimeSinceStartup < deadline)
+            {
+                animated |= seated.Where((r, i) => Frame(r) != initial[i]).Any();
+                advanced |= walker.transform.localPosition.x < -.1f;
+                yield return null;
+            }
+            yield return WaitScene("TalentMarket");
+            Assert.That(animated && advanced, Is.True, "Both seated and walking spectators must animate during the turn.");
+            Assert.That(walker.transform.localPosition.z, Is.GreaterThan(.5f), "Rebinding the new stage must not reseat the walker.");
+        }
+
+        [UnityTest]
+        public IEnumerator TownRemainsSharpAcrossTheStageAndDuringCloseups()
         {
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) Assert.Ignore("Requires a graphics device.");
             yield return OpenMenu();
@@ -364,8 +533,8 @@ namespace RaidPartyManager.Tests
                     }
                     if (shot == 0)
                     {
-                        Assert.That(Detail(stage, .82f, .98f) / Detail(sharp, .82f, .98f), Is.InRange(.65, .98), "Distant scenery");
-                        Assert.That(Detail(stage, .02f, .12f) / Detail(sharp, .02f, .12f), Is.InRange(.65, .98), "Near seating");
+                        Assert.That(Detail(stage, .82f, .98f) / Detail(sharp, .82f, .98f), Is.EqualTo(1).Within(.05), "Distant scenery");
+                        Assert.That(Detail(stage, .02f, .12f) / Detail(sharp, .02f, .12f), Is.EqualTo(1).Within(.05), "Near seating");
                         for (int i = 0; i < 4; i++)
                         {
                             var sign = GameObject.Find($"Hanging placard {i}/Carved walnut face").GetComponent<MeshRenderer>().bounds;
@@ -422,83 +591,6 @@ namespace RaidPartyManager.Tests
             }
         }
 
-        [UnityTest]
-        public IEnumerator StageLensFollowsShopStockAndEventPropsDuringCloseups()
-        {
-            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) Assert.Ignore("Requires a graphics device.");
-            yield return OpenMenu();
-            yield return OpenShopFromInspection();
-            var shop = Object.FindAnyObjectByType<DockShop>();
-            var root = Root<DockShop>();
-            var wide = PhotographLens(shop);
-
-            Press(root, "shop-counter");
-            float deadline = Time.realtimeSinceStartup + 5;
-            while (root.Q("shop-counter-hint").style.display.value != DisplayStyle.Flex && Time.realtimeSinceStartup < deadline)
-                yield return null;
-            var close = PhotographLens(shop);
-            var theatre = shop.transform.Find("Service theatre");
-            for (int i = 0; i < AdventureShopOffer.EquipmentSlots; i++)
-            {
-                AssertInFocus(close, theatre.Find($"Table stock {i}/Stock artwork").GetComponent<Renderer>());
-                AssertInFocus(close, theatre.Find($"Table stock {i}/Counter price paper").GetComponent<Renderer>());
-            }
-            Assert.That(Vector4.Distance(close.axis, wide.axis), Is.GreaterThan(.05f));
-
-            Down(root.Q("shop-counter-background"));
-            deadline = Time.realtimeSinceStartup + 5;
-            while (root.Q("shop-counter").style.display.value != DisplayStyle.Flex && Time.realtimeSinceStartup < deadline)
-                yield return null;
-            var returned = PhotographLens(shop);
-            Assert.That(Vector4.Distance(returned.axis, wide.axis), Is.LessThan(.001f));
-            Assert.That(Vector4.Distance(returned.band, wide.band), Is.LessThan(.001f));
-
-            ResetAdventureFlow();
-            yield return OpenMenu();
-            var eventRoot = Root<AdventureEventHub>();
-            Press(eventRoot, "inspect-event-Alchemist");
-            deadline = Time.realtimeSinceStartup + 6;
-            while (!eventRoot.Q<Button>("event-potion-1").enabledInHierarchy && Time.realtimeSinceStartup < deadline)
-                yield return null;
-            var hub = Object.FindAnyObjectByType<AdventureEventHub>();
-            var table = hub.transform.Find("Service theatre");
-            var tableLens = PhotographLens(hub);
-            for (int i = 0; i < 3; i++)
-                AssertInFocus(tableLens, table.Find("Apothecary bottle " + i).GetComponent<Renderer>());
-
-            static (Vector4 axis, Vector4 band) PhotographLens(MonoBehaviour scene)
-            {
-                var stage = scene.GetType().GetField("stage", Private).GetValue(scene);
-                var effect = stage.GetType().BaseType.GetField("tiltShift", Private).GetValue(stage);
-                var lens = (Material)effect.GetType().GetField("lens", Private).GetValue(effect);
-                var camera = Camera.main;
-                var previous = camera.targetTexture;
-                var target = RenderTexture.GetTemporary(Mathf.RoundToInt(540 * camera.aspect), 540, 24);
-                try
-                {
-                    camera.targetTexture = target;
-                    camera.Render();
-                    return (lens.GetVector("_FocusAxis"), lens.GetVector("_SharpBand"));
-                }
-                finally
-                {
-                    camera.targetTexture = previous;
-                    RenderTexture.ReleaseTemporary(target);
-                }
-            }
-
-            static void AssertInFocus((Vector4 axis, Vector4 band) lens, Renderer subject)
-            {
-                var bounds = subject.bounds;
-                var camera = Camera.main;
-                foreach (var edge in new[] { bounds.min, bounds.max })
-                {
-                    var point = camera.WorldToViewportPoint(edge);
-                    float offset = Vector2.Dot(lens.axis, point) + lens.axis.z;
-                    Assert.That(offset, Is.InRange(lens.band.x, lens.band.y), subject.name);
-                }
-            }
-        }
 
         [UnityTest]
         public IEnumerator TownFlyBeamStaysAboveTheFrameAsTheAspectChanges()
@@ -988,6 +1080,26 @@ namespace RaidPartyManager.Tests
         }
 
         [UnityTest]
+        public IEnumerator AudienceCommentsOnTheChosenCapitalEventAndAnotherSpectatorAnswers()
+        {
+            yield return OpenMenu();
+            var root = Root<AdventureEventHub>();
+            Press(root, "inspect-event-ElectionPress");
+            yield return WaitForShow();
+            Press(root, "capital-1");
+            Label Words() => root.Q("audience-speech")?.Query<Label>().ToList().Last();
+            float deadline = Time.realtimeSinceStartup + 4;
+            while (Time.realtimeSinceStartup < deadline && Words()?.text.Contains("投给公共诊所") != true) yield return null;
+            Assert.That(Words()?.text, Does.Contain("投给公共诊所"));
+            var first = root.Q("audience-speech").Q<Label>().text;
+            deadline = Time.realtimeSinceStartup + 6;
+            while (Time.realtimeSinceStartup < deadline && root.Q("audience-speech")?.Q<Label>().text == first) yield return null;
+            Assert.That(Words(), Is.Not.Null);
+            Assert.That(root.Q("audience-speech").Q<Label>().text, Is.Not.EqualTo(first));
+            Assert.That(Words().text.Contains("带着伤") || Words().text.Contains("诊所"), Is.True, "The reply should discuss the clinic vote.");
+        }
+
+        [UnityTest]
         public IEnumerator MatureGraveSeedPlaysTheRecruitmentSceneBeforeVictoryRewards()
         {
             yield return OpenMenu();
@@ -1214,9 +1326,11 @@ namespace RaidPartyManager.Tests
             Assert.That(Root<DockShop>().Q<Label>("shop-gold").text, Is.EqualTo($"金币  {gold}"));
             var shopRoot = Root<DockShop>();
             Assert.That(shopRoot.Q("shop-recruit-open"), Is.Null);
-            Press(shopRoot, "shop-counter");
-            yield return new WaitForSecondsRealtime(.56f);
+            Press(shopRoot, stock[chosen].Item is SkillBookDefinition ? "shop-books-counter" : "shop-counter");
             var offerView = shopRoot.Q("shop-offer-" + chosen);
+            float readyBy = Time.realtimeSinceStartup + 5;
+            while (offerView.pickingMode != PickingMode.Position && Time.realtimeSinceStartup < readyBy) yield return null;
+            Assert.That(offerView.pickingMode, Is.EqualTo(PickingMode.Position));
             Vector2 offerPosition = offerView.worldBound.center;
             Down(offerView);
             yield return new WaitForSecondsRealtime(.65f);
@@ -1398,7 +1512,7 @@ namespace RaidPartyManager.Tests
             Assert.That(root.Q("character-choice-preview"), Is.Null);
             var evolved = run.Party.Members.Single(member => member.Id == candidate.Id);
             Assert.That(evolved.Character.Id, Is.EqualTo(form.Id));
-            Assert.That(evolved.Health, Is.EqualTo(Mathf.Min(candidate.Health, evolved.EffectiveStats.Health)));
+            Assert.That(evolved.Health, Is.EqualTo(evolved.EffectiveStats.Health), "Evolution restores the member to full health.");
             Assert.That(run.Current.Resolved, Is.True);
             Assert.That(actions.All(id => !root.Q<Button>(id).enabledInHierarchy), Is.True);
         }
@@ -1465,8 +1579,9 @@ namespace RaidPartyManager.Tests
             string candidate = run.Current.ShopRecruitment.Candidates.Single().Id;
             Assert.That(paid.WheelLanded && paid.WheelVisit.Candidates.Single() == candidate, Is.True);
             Assert.That(run.Party.Gold, Is.EqualTo(gold - 15));
-            SaveAndExit(root);
-            yield return WaitScene("MainMenu");
+            Assert.That(paid.BeforeVisitJson, Is.Not.Empty);
+            yield return SceneManager.LoadSceneAsync("MainMenu");
+            yield return null;
             ResetAdventureFlow();
             Press(Root<PrototypeSceneMenu>(), "open-route");
             yield return WaitScene("DockShop");
@@ -2201,30 +2316,107 @@ namespace RaidPartyManager.Tests
         }
 
         [UnityTest]
-        public IEnumerator SaveDuringBattleReopensTheSameNodeWithoutKeepingSpentPotions()
+        public IEnumerator MainMenuOffersContinueAndNewForASavedExpedition() => ContinueOrStartNew(saveToDisk: true);
+
+        [UnityTest]
+        public IEnumerator MainMenuOffersContinueAndNewForAnActiveExpedition() => ContinueOrStartNew(saveToDisk: false);
+
+        private IEnumerator ContinueOrStartNew(bool saveToDisk)
+        {
+            yield return SceneManager.LoadSceneAsync("MainMenu");
+            yield return null;
+            var menu = Root<PrototypeSceneMenu>();
+            Assert.That(menu.Q<Button>("open-route").text, Is.EqualTo("开始讨伐"));
+            Assert.That(menu.Q("new-route"), Is.Null);
+            Assert.That(menu.Q("open-battle"), Is.Null);
+            Assert.That(menu.Q("open-events"), Is.Null);
+            Press(menu, "open-route");
+            yield return WaitScene("EventSelect");
+            ConfirmFirstPair(Root<AdventureEventHub>());
+            var original = CurrentRoute();
+            original.Party.AddGold(47);
+            var members = original.Party.Members.Select(member => member.Character.Id).ToArray();
+            if (saveToDisk)
+                SaveAndExit(Root<AdventureEventHub>());
+            else
+            {
+                Press(Root<AdventureEventHub>(), "open-settings");
+                Press(Root<AdventureEventHub>(), "return-main-menu");
+            }
+            yield return WaitScene("MainMenu");
+            Assert.That(File.Exists(savePath), Is.EqualTo(saveToDisk));
+            string saved = saveToDisk ? File.ReadAllText(savePath) : null;
+            if (saveToDisk) ResetAdventureFlow();
+
+            menu = Root<PrototypeSceneMenu>();
+            Assert.That(menu.Q<Button>("open-route").text, Is.EqualTo("继续讨伐"));
+            Assert.That(menu.Q<Button>("new-route").text, Is.EqualTo("开始新讨伐"));
+            Press(menu, "new-route");
+            Assert.That(menu.Q("new-route-confirmation"), Is.Not.Null);
+            Press(menu, "cancel-new-route");
+            Assert.That(menu.Q("new-route-confirmation"), Is.Null);
+            Assert.That(menu.Q("main-menu").enabledInHierarchy, Is.True);
+            if (saveToDisk) Assert.That(File.ReadAllText(savePath), Is.EqualTo(saved));
+            Press(menu, "open-route");
+            yield return WaitScene("EventSelect");
+            Assert.That(Root<AdventureEventHub>().Q("starter-draft"), Is.Null);
+            Assert.That(CurrentRoute().Party.Gold, Is.EqualTo(147));
+            Assert.That(CurrentRoute().Party.Members.Select(member => member.Character.Id), Is.EqualTo(members));
+
+            SaveAndExit(Root<AdventureEventHub>());
+            yield return WaitScene("MainMenu");
+            File.WriteAllText(savePath + ".tmp", "interrupted save");
+            menu = Root<PrototypeSceneMenu>();
+            Press(menu, "new-route");
+            Press(menu, "confirm-new-route");
+            yield return WaitScene("EventSelect");
+            Assert.That(Root<AdventureEventHub>().Q("starter-draft"), Is.Not.Null);
+            Assert.That(File.Exists(savePath), Is.False);
+            Assert.That(File.Exists(savePath + ".tmp"), Is.False);
+            ConfirmFirstPair(Root<AdventureEventHub>());
+            var fresh = CurrentRoute();
+            Assert.That(fresh, Is.Not.SameAs(original));
+            Assert.That(fresh.Party.Gold, Is.EqualTo(100));
+            Assert.That(fresh.Floor, Is.EqualTo(1));
+            Assert.That(fresh.CompletedNodes, Is.Zero);
+        }
+
+        [UnityTest]
+        public IEnumerator SaveDuringBattleRestoresThePreviousStopAndLetsThePlayerChangeBranches()
         {
             yield return SceneManager.LoadSceneAsync("MainMenu");
             yield return null;
             Press(Root<PrototypeSceneMenu>(), "open-route");
             yield return WaitScene("EventSelect");
             ConfirmFirstPair(Root<AdventureEventHub>());
-            run = CurrentRoute();
-            Assert.That(run.RouteOptions, Is.EqualTo(new[] { NodeKind.NormalBattle }));
-
             var assets = (AdventureContentAsset)typeof(AdventureEventHub).GetField("assets", Private)
                 .GetValue(Object.FindAnyObjectByType<AdventureEventHub>());
+            var fork = CurrentRoute().CaptureProgressCheckpoint();
+            fork.Stage = 2;
+            fork.CompletedNodes = 1;
+            fork.Current = new CheckpointStop { Number = 1, Kind = NodeKind.NormalBattle };
+            fork.Party.Day++;
+            fork.Options = new[] { NodeKind.NormalBattle, NodeKind.Camp };
+            File.WriteAllText(savePath, JsonUtility.ToJson(fork));
+            yield return SceneManager.LoadSceneAsync("MainMenu");
+            yield return null;
+            ResetAdventureFlow();
+            Press(Root<PrototypeSceneMenu>(), "open-route");
+            yield return WaitScene("EventSelect");
+            run = CurrentRoute();
+
             var holder = run.Party.Members.First();
             var potion = run.Party.AddEquipment(assets.Encounter.StartingEquipment.First(item => item.IsPotion));
             Assert.That(run.Party.TryEquip(holder.Id, 0, potion.Id), Is.True);
-            var target = run.RouteChoice(0);
+            var previous = run.RouteCurrent;
             int completed = run.CompletedNodes;
             int gold = run.Party.Gold;
+            int day = run.Party.Day;
             yield return WaitForRoadstone(Root<AdventureEventHub>());
             Press(Root<AdventureEventHub>(), "route-choice-0");
             yield return WaitScene("BattlePrototype");
             var battle = Root<BattlePrototype>();
             Assert.That(battle.Q("start"), Is.Null);
-            var enemies = run.Current.Battle.Enemies.Select(enemy => enemy.Character.Id).ToArray();
             float deadline = Time.realtimeSinceStartup + 8;
             while (run.Party.Inventory.Any(item => item.Id == potion.Id) && Time.realtimeSinceStartup < deadline)
                 yield return null;
@@ -2241,16 +2433,18 @@ namespace RaidPartyManager.Tests
             var map = Root<AdventureEventHub>().Q("dock-route-signs");
             Assert.That(run.CompletedNodes, Is.EqualTo(completed));
             Assert.That(run.Current, Is.Null);
+            Assert.That(run.RouteCurrent, Is.EqualTo(previous));
+            Assert.That(run.Party.Day, Is.EqualTo(day));
             Assert.That(run.Party.Gold, Is.EqualTo(gold));
             Assert.That(run.Party.Members.First().EquipmentIds[0], Is.EqualTo(potion.Id));
             Assert.That(run.Party.Inventory.Any(item => item.Id == potion.Id), Is.True);
-            Assert.That(((RouteStop)map.Q<Button>("route-node-current").userData).Number, Is.EqualTo(target.Number));
-            Assert.That(map.Q("route-choice-0"), Is.Null);
+            Assert.That(map.Q<Button>("route-choice-0"), Is.Not.Null);
+            Assert.That(map.Q<Button>("route-choice-1"), Is.Not.Null);
             yield return WaitForRoadstone(map);
-            Press(map, "route-node-current");
-            yield return WaitScene("BattlePrototype");
-            Assert.That(Root<BattlePrototype>().Q("start"), Is.Null);
-            Assert.That(run.Current.Battle.Enemies.Select(enemy => enemy.Character.Id), Is.EqualTo(enemies));
+            Press(map, "route-choice-1");
+            yield return WaitScene("Camp");
+            Assert.That(run.Current.Kind, Is.EqualTo(NodeKind.Camp));
+            Assert.That(run.Party.Day, Is.EqualTo(day + 1));
         }
 
         [UnityTest]
@@ -2272,7 +2466,7 @@ namespace RaidPartyManager.Tests
             yield return WaitScene("MainMenu");
 
             var saved = JsonUtility.FromJson<AdventureCheckpoint>(File.ReadAllText(savePath));
-            saved.Floor = 3;
+            saved.Floor = 4;
             saved.Stage = DockRoute.Stages;
             saved.Current = new CheckpointStop { Number = saved.Stage - 1, Kind = NodeKind.Camp };
             saved.CompletedNodes = (saved.Floor - 1) * DockRoute.Stages + saved.Stage - 1;
@@ -2297,7 +2491,7 @@ namespace RaidPartyManager.Tests
             Assert.That(run.Party.TryEquip(holder.Id, 0, potion.Id), Is.True);
             yield return WaitForRoadstone(Root<AdventureEventHub>());
             Press(Root<AdventureEventHub>(), legacySave ? "route-node-current" : "route-choice-0");
-            yield return WaitScene("ClockworkCapital");
+            yield return WaitScene("BloodMoonHunt");
 
             var root = Root<BattlePrototype>();
             Assert.That(root.Q("start"), Is.Null);
@@ -2305,12 +2499,12 @@ namespace RaidPartyManager.Tests
             Assert.That(run.Party.Day, Is.EqualTo(bossDay));
             var bossId = run.Current.Battle.Enemies.Single(enemy => enemy.Character.Rank == EnemyRank.Boss).Character.Id;
             var music = GameObject.Find("Game audio").GetComponents<AudioSource>().Single(source => source.loop);
-            Assert.That(music.clip?.name, Is.EqualTo(bossId), "The Boss track should start with the entrance.");
+            Assert.That(music.clip?.name, Is.EqualTo("EnemyNamelessKing"), "The Boss track should start with the entrance.");
             float timeout = Time.realtimeSinceStartup + 12;
             while (run.Party.Inventory.Any(item => item.Id == potion.Id) && Time.realtimeSinceStartup < timeout)
                 yield return null;
             Assert.That(run.Party.Inventory.Any(item => item.Id == potion.Id), Is.False);
-            Assert.That(music.clip?.name, Is.EqualTo(bossId));
+            Assert.That(music.clip?.name, Is.EqualTo("EnemyNamelessKing"));
             Assert.That(music.isPlaying, Is.True);
             SaveAndExit(root);
             yield return WaitScene("MainMenu");
@@ -2330,13 +2524,13 @@ namespace RaidPartyManager.Tests
 
             var map = Root<AdventureEventHub>();
             yield return WaitForRoadstone(map);
-            Press(map, "route-node-current");
-            yield return WaitScene("ClockworkCapital");
+            Press(map, legacySave ? "route-node-current" : "route-choice-0");
+            yield return WaitScene("BloodMoonHunt");
             Assert.That(Root<BattlePrototype>().Q("start"), Is.Null);
             Assert.That(run.Current.Battle.RequestId, Is.Not.Null);
             Assert.That(run.Current.Battle.Enemies.Single(enemy => enemy.Character.Rank == EnemyRank.Boss).Character.Id, Is.EqualTo(bossId));
             Assert.That(run.Party.Day, Is.EqualTo(bossDay));
-            Assert.That(music.clip?.name, Is.EqualTo(bossId));
+            Assert.That(music.clip?.name, Is.EqualTo("EnemyNamelessKing"));
         }
 
         [UnityTest]
@@ -2470,7 +2664,8 @@ namespace RaidPartyManager.Tests
                 var party = new PartyRun(content.Party.Select(unit => new PartyMemberStart(unit.Id,
                     unit.Character, unit.Position, unit.Health)), gear.Take(1));
                 party.AddGold(30);
-                var seeded = new AdventureRun(party, content.CharacterCatalog, gear, false, new System.Random(seed));
+                var seeded = new AdventureRun(party, content.CharacterCatalog, gear, false, new System.Random(seed),
+                    foundingGrant: true);
                 seeded.EnterRoute(0);
                 var enemies = seeded.PrepareEnemies(content.EnemyRoster, content.EnemyFormations);
                 seeded.BindBattle("fixture");
@@ -2491,9 +2686,10 @@ namespace RaidPartyManager.Tests
 
             var root = Root<AdventureEventHub>();
             run = CurrentRoute();
-            var node = (RouteStop)root.Q<Button>("route-node-current").userData;
+            string eventSign = "route-choice-" + beforeEvent.Choice;
+            var node = (RouteStop)root.Q<Button>(eventSign).userData;
             yield return WaitForRoadstone(root);
-            Press(root, "route-node-current");
+            Press(root, eventSign);
             Assert.That(run.Current.Event, Is.EqualTo(AdventureEventKind.FoundCoins));
             yield return WaitForShow();
             root = Root<AdventureEventHub>();
@@ -2515,7 +2711,7 @@ namespace RaidPartyManager.Tests
             var audio = GameObject.Find("Game audio").GetComponent(
                 typeof(AdventureEventHub).Assembly.GetType("RaidPartyManager.Presentation.GameAudio"));
             var cues = (System.Collections.IDictionary)audio.GetType().GetField("lastPlayed", Private).GetValue(audio);
-            var cue = System.Enum.Parse(typeof(AdventureEventHub).Assembly.GetType("RaidPartyManager.Presentation.SoundCue"), "UiTurnAdvance");
+            var cue = System.Enum.Parse(typeof(AdventureEventHub).Assembly.GetType("RaidPartyManager.Presentation.SoundCue"), "UiContractExpiryWarning");
             Assert.That(cues.Contains(cue), Is.True);
             var played = cues[cue];
             root.Q("run-top-bar").GetType().GetMethod("Refresh").Invoke(root.Q("run-top-bar"), null);
@@ -2652,7 +2848,7 @@ namespace RaidPartyManager.Tests
         }
 
         [UnityTest]
-        public IEnumerator CapitalBossWaitsForPayrollAndDismissesOnlyTheUnpaidMember()
+        public IEnumerator HuntKingWaitsForPayrollAndDismissesOnlyTheUnpaidMember()
         {
             ContractsFeature.SetValue(null, true);
             yield return SceneManager.LoadSceneAsync("MainMenu");
@@ -2663,7 +2859,7 @@ namespace RaidPartyManager.Tests
             SaveAndExit(Root<AdventureEventHub>());
             yield return WaitScene("MainMenu");
             var saved = JsonUtility.FromJson<AdventureCheckpoint>(File.ReadAllText(savePath));
-            saved.Floor = 3;
+            saved.Floor = 4;
             saved.Stage = DockRoute.Stages;
             saved.Choice = 0;
             saved.Options = new[] { NodeKind.Boss };
@@ -2691,7 +2887,7 @@ namespace RaidPartyManager.Tests
             yield return WaitScene("EventSelect");
             yield return WaitForRoadstone(Root<AdventureEventHub>());
             Press(Root<AdventureEventHub>(), "route-node-current");
-            yield return WaitScene("ClockworkCapital");
+            yield return WaitScene("BloodMoonHunt");
             var scene = Object.FindAnyObjectByType<BattlePrototype>();
             var route = (AdventureRun)typeof(BattlePrototype).GetField("adventure", Private).GetValue(scene);
             Assert.That(route.Party.Day, Is.EqualTo(day));
@@ -2741,10 +2937,104 @@ namespace RaidPartyManager.Tests
             Assert.That(root.Q("run-payroll-deadline").style.display.value, Is.EqualTo(DisplayStyle.None));
         }
 
+        [UnityTest]
+        public IEnumerator SilkMotherPresentsNewSpidersAndReplacesAFallenOneInItsSlot()
+        {
+            yield return SceneManager.LoadSceneAsync("BloodMoonHunt");
+            yield return null;
+            yield return WaitForShow();
+            var scene = Object.FindAnyObjectByType<BattlePrototype>();
+            var type = typeof(BattlePrototype);
+            var content = (EncounterData)type.GetField("content", Private).GetValue(scene);
+            var mother = content.EnemyRoster.Single(character => character.Id == BloodMoonHunt.Spider);
+            var model = content.Party.First().Character;
+            var attack = new ActionDefinition("rear", "后排射击", ActionKind.Attack, TargetRule.RearEnemy, 0);
+            var archer = new CharacterDefinition(model.Id, model.Name, Profession.Archer, model.Personality,
+                new Stats(38, 30, 30, 200), 10, attack, reach: AttackReach.Ranged);
+            type.GetField("run", Private).SetValue(scene, new PartyRun(
+                new[] { new PartyMemberStart("hunter", archer, 1, 200) }, System.Array.Empty<EquipmentDefinition>()));
+            type.GetField("enemyRun", Private).SetValue(scene, new PartyRun(
+                new[] { new PartyMemberStart("mother", mother, 1, mother.BaseStats.Health) }, System.Array.Empty<EquipmentDefinition>()));
+            type.GetMethod("ResetDemo", Private).Invoke(scene, new object[] { false });
+            FastBattle();
+            var root = Root<BattlePrototype>();
+            Press(root, "start");
+
+            Image SpiderAt(int slot) => root.Q("enemy-position-" + slot)?.Q<Image>("battle-sprite");
+            Assert.That(SpiderAt(3), Is.Null);
+            Assert.That(SpiderAt(4), Is.Null);
+            float deadline = Time.realtimeSinceStartup + 12;
+            while ((SpiderAt(3) == null || SpiderAt(4) == null) && Time.realtimeSinceStartup < deadline)
+                yield return null;
+            var first = SpiderAt(4);
+            Assert.That(first?.image?.name, Is.EqualTo("BloodSilkGuard-Combat-8f"));
+            Assert.That(SpiderAt(3)?.image?.name, Is.EqualTo("BloodSilkGuard-Combat-8f"));
+
+            while (ReferenceEquals(first, SpiderAt(4)) && Time.realtimeSinceStartup < deadline)
+                yield return null;
+            Assert.That(SpiderAt(4), Is.Not.SameAs(first));
+            Assert.That(SpiderAt(4)?.image?.name, Is.EqualTo("BloodSilkGuard-Combat-8f"));
+            Assert.That(root.Q("enemy-position-4").Q<Label>("health-value").text, Is.EqualTo("28 / 28"));
+        }
+
+        [UnityTest]
+        public IEnumerator RestoredHuntRewardsLetThePlayerPickTwoRegularItemsAndOneExclusive()
+        {
+            yield return SceneManager.LoadSceneAsync("MainMenu");
+            yield return null;
+            Press(Root<PrototypeSceneMenu>(), "open-route");
+            yield return WaitScene("EventSelect");
+            ConfirmFirstPair(Root<AdventureEventHub>());
+            SaveAndExit(Root<AdventureEventHub>());
+            yield return WaitScene("MainMenu");
+
+            var saved = JsonUtility.FromJson<AdventureCheckpoint>(File.ReadAllText(savePath));
+            saved.Floor = 4;
+            saved.Stage = 4;
+            saved.Choice = 0;
+            saved.Options = new[] { NodeKind.Boss };
+            saved.Nodes[3] = new RouteCheckpointNode { Kind = NodeKind.Boss, Replaces = -1 };
+            saved.HasBattleReward = true;
+            saved.BattleReward = new BattleRewardCheckpoint
+            {
+                Kind = NodeKind.Boss, Gold = 43, Items = System.Array.Empty<string>(),
+                Choices = new[] { "hunt-moonbat", "skill-book-42" },
+                RegularChoices = new[] { "bludgeon", "counter-horn", "arcane-crystal" }
+            };
+            File.WriteAllText(savePath, JsonUtility.ToJson(saved));
+            ResetAdventureFlow();
+            Press(Root<PrototypeSceneMenu>(), "open-route");
+            yield return WaitScene("BloodMoonHunt");
+            yield return WaitForShow();
+
+            var root = Root<BattlePrototype>();
+            var run = CurrentBattleRoute();
+            var regular = run.Current.Battle.RegularEquipment;
+            int gearBefore = run.Party.Inventory.Count;
+            Assert.That(root.Q("regular-loot-choices").childCount, Is.EqualTo(3));
+            Assert.That(root.Q<Label>("regular-loot-choice-count").text, Does.Contain("3 选 2"));
+            Assert.That(regular.Options.Take(2).Select(item => item.Id), Is.EqualTo(saved.BattleReward.RegularChoices.Skip(1)));
+            Assert.That(regular.Options.Select(item => item.Tier), Is.All.LessThanOrEqualTo(2));
+            Assert.That(root.Q<Label>("loot-choice-count").text, Does.Contain("2 选 1"));
+            Assert.That(root.Q("claim-route-loot-2"), Is.Null);
+            int books = run.Party.SkillBooks.Count;
+            Press(root, "claim-route-loot-1");
+            Assert.That(run.Party.SkillBooks.Count, Is.EqualTo(books + 1));
+            Assert.That(root.Q("loot-choice-count"), Is.Null);
+            Assert.That(root.Q("regular-loot-choices").childCount, Is.EqualTo(3));
+            Press(root, "claim-regular-loot-2");
+            Assert.That(root.Q("regular-loot-choices").childCount, Is.EqualTo(2));
+            Assert.That(root.Q<Label>("regular-loot-choice-count").text, Does.Contain("还可选 1 件"));
+            Press(root, "claim-regular-loot-0");
+            Assert.That(root.Q("regular-loot-choices"), Is.Null);
+            Assert.That(run.Party.Inventory.Count, Is.EqualTo(gearBefore + 2));
+            Assert.That(root.Q("claim-gold"), Is.Not.Null);
+        }
+
         private static readonly bool[] FinaleContractModes = { false, true };
 
         [UnityTest]
-        public IEnumerator CapitalBossRewardsLeadToFiveSecondsBehindTheClosedCurtain(
+        public IEnumerator HuntKingRewardsLeadToFiveSecondsBehindTheClosedCurtain(
             [ValueSource(nameof(FinaleContractModes))] bool contracts)
         {
             ContractsFeature.SetValue(null, contracts);
@@ -2756,7 +3046,7 @@ namespace RaidPartyManager.Tests
             SaveAndExit(Root<AdventureEventHub>());
             yield return WaitScene("MainMenu");
             var saved = JsonUtility.FromJson<AdventureCheckpoint>(File.ReadAllText(savePath));
-            saved.Floor = 3;
+            saved.Floor = 4;
             saved.Stage = DockRoute.Stages;
             saved.Choice = 0;
             saved.Options = new[] { NodeKind.Boss };
@@ -2771,7 +3061,7 @@ namespace RaidPartyManager.Tests
             File.WriteAllText(savePath, JsonUtility.ToJson(saved));
             ResetAdventureFlow();
             Press(Root<PrototypeSceneMenu>(), "open-route");
-            yield return WaitScene("ClockworkCapital");
+            yield return WaitScene("BloodMoonHunt");
             var root = Root<BattlePrototype>();
             yield return WaitForShow();
             Assert.That(root.panel.visualTree.Q("campaign-finale"), Is.Null);
@@ -2809,7 +3099,7 @@ namespace RaidPartyManager.Tests
             Assert.That(title.worldBound.center.x, Is.EqualTo(finale.worldBound.center.x).Within(1f));
             while (Time.realtimeSinceStartup < showUntil)
             {
-                Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo("ClockworkCapital"));
+                Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo("BloodMoonHunt"));
                 yield return null;
             }
             yield return WaitScene("MainMenu");
@@ -2854,7 +3144,7 @@ namespace RaidPartyManager.Tests
         }
 
         [UnityTest]
-        public IEnumerator ContinuingAfterMarketExitRestoresTheMarketAndSupportsOlderTownSaves()
+        public IEnumerator MarketExitReturnsToTheRouteAndLegacyTownSavesStillOpen()
         {
             yield return SceneManager.LoadSceneAsync("MainMenu");
             yield return null;
@@ -2873,6 +3163,7 @@ namespace RaidPartyManager.Tests
             File.WriteAllText(savePath, JsonUtility.ToJson(checkpoint));
             Press(Root<PrototypeSceneMenu>(), "open-route");
             yield return WaitScene("EventSelect");
+            var journey = CurrentRoute();
             yield return WaitForRoadstone(Root<AdventureEventHub>());
             Press(Root<AdventureEventHub>(), "route-choice-0");
             yield return WaitScene("Town");
@@ -2884,13 +3175,20 @@ namespace RaidPartyManager.Tests
                 .Select(label => label.name + "=" + label.text).ToArray();
             var offers = Offers();
             Assert.That(offers.Length, Is.GreaterThan(0));
+            var original = journey.CaptureProgressCheckpoint();
+            original.ShopVisit.InTalentMarket = true;
             SaveAndExit(root);
             yield return WaitScene("MainMenu");
-            string marketSave = File.ReadAllText(savePath);
-            var original = JsonUtility.FromJson<AdventureCheckpoint>(marketSave);
+            Press(Root<PrototypeSceneMenu>(), "open-route");
+            yield return WaitScene("EventSelect");
+            Assert.That(CurrentRoute().Current, Is.Null);
+            Assert.That(CurrentRoute().Party.Day, Is.EqualTo(checkpoint.Party.Day));
+            Assert.That(Root<AdventureEventHub>().Q<Button>("route-choice-0"), Is.Not.Null);
 
             // Older saves recorded the town visit but omitted the facility.
-            File.WriteAllText(savePath, marketSave.Replace("\"InTalentMarket\":true,", ""));
+            File.WriteAllText(savePath, JsonUtility.ToJson(original).Replace("\"InTalentMarket\":true,", ""));
+            yield return SceneManager.LoadSceneAsync("MainMenu");
+            yield return null;
             ResetAdventureFlow();
             Press(Root<PrototypeSceneMenu>(), "open-route");
             yield return WaitScene("Town");
@@ -3056,112 +3354,6 @@ namespace RaidPartyManager.Tests
             }
         }
 
-        [UnityTest]
-        public IEnumerator StageLensKeepsTheNextNodeRoadstoneAndEnemiesSharp()
-        {
-            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) Assert.Ignore("Requires a graphics device.");
-            yield return SceneManager.LoadSceneAsync("MainMenu");
-            yield return null;
-            Press(Root<PrototypeSceneMenu>(), "open-route");
-            yield return WaitScene("EventSelect");
-            var hub = Object.FindAnyObjectByType<AdventureEventHub>();
-            var map = Root<AdventureEventHub>();
-            ConfirmFirstPair(map);
-            yield return WaitForRoadstone(map);
-            yield return new WaitForSecondsRealtime(.35f);
-
-            var mapStage = typeof(AdventureEventHub).GetField("stage", Private).GetValue(hub);
-            AssertSharp(mapStage.GetType().BaseType.GetField("tiltShift", Private).GetValue(mapStage),
-                GameObject.Find("Right stone signpost").GetComponentsInChildren<MeshRenderer>()
-                    .Where(mesh => mesh.name != "Contact shadow").ToArray(), "Route stone");
-
-            Press(map, "route-choice-0");
-            yield return WaitScene("BattlePrototype");
-            var battle = Object.FindAnyObjectByType<BattlePrototype>();
-            var stage = typeof(BattlePrototype).GetField("stage", Private).GetValue(battle);
-            var root = Root<BattlePrototype>();
-            float deadline = Time.realtimeSinceStartup + 8;
-            var eye = Camera.main;
-            MeshRenderer[] enemies;
-            do
-            {
-                yield return null;
-                enemies = battle.GetComponentsInChildren<MeshRenderer>()
-                    .Where(mesh => mesh.enabled && !mesh.forceRenderingOff && mesh.name == "battle-sprite" &&
-                        eye.WorldToViewportPoint(mesh.bounds.center).x > .5f).ToArray();
-            }
-            while ((root.Q<Label>("battle-phase")?.text == "入场" || enemies.Length == 0) && Time.realtimeSinceStartup < deadline);
-            // Move the focus below the cast so sharp enemies cannot pass by sitting inside the focus band.
-            var lowMark = eye.ViewportToWorldPoint(new Vector3(.5f, -.15f, 16f));
-            stage.GetType().GetProperty("FormationBounds", Private).SetValue(stage, new Bounds(lowMark, Vector3.up * .1f));
-            AssertSharp(stage.GetType().GetField("tiltShift", Private).GetValue(stage), enemies, "Enemy sprites");
-
-            void AssertSharp(object effect, MeshRenderer[] subjects, string label)
-            {
-                Assert.That(subjects, Is.Not.Empty, label);
-                uint sharpLayer = RenderingLayerMask.GetMask("Stage Lens Sharp");
-                Assert.That(subjects.All(mesh => (mesh.renderingLayerMask & sharpLayer) != 0), Is.True, label);
-                var camera = Camera.main;
-                var lens = (Material)effect.GetType().GetField("lens", Private).GetValue(effect);
-                var strength = lens.GetFloat("_BlurStrength");
-                var layers = subjects.Select(subject => subject.renderingLayerMask).ToArray();
-                const int height = 540;
-                int width = Mathf.RoundToInt(height * camera.aspect);
-                var previous = camera.targetTexture;
-                var active = RenderTexture.active;
-                var target = RenderTexture.GetTemporary(width, height, 24);
-                var readback = new Texture2D(width, height, TextureFormat.RGB24, false);
-                try
-                {
-                    lens.SetFloat("_BlurStrength", 0);
-                    var reference = Photograph();
-                    foreach (var mesh in subjects) mesh.forceRenderingOff = true;
-                    var background = Photograph();
-                    foreach (var mesh in subjects) mesh.forceRenderingOff = false;
-
-                    lens.SetFloat("_BlurStrength", strength);
-                    var protectedImage = Photograph();
-                    foreach (var mesh in subjects) mesh.renderingLayerMask &= ~sharpLayer;
-                    var blurred = Photograph();
-                    int protectedError = 0, blurredError = 0, samples = 0;
-                    for (int i = 0; i < reference.Length; i++)
-                    {
-                        if (Difference(reference[i], background[i]) < 45) continue;
-                        protectedError += Difference(reference[i], protectedImage[i]);
-                        blurredError += Difference(reference[i], blurred[i]);
-                        samples++;
-                    }
-
-                    Assert.That(samples, Is.GreaterThan(100), label);
-                    Assert.That((double)blurredError / samples, Is.GreaterThan(2), label);
-                    Assert.That(protectedError, Is.LessThan(blurredError * .12), label);
-                }
-                finally
-                {
-                    for (int i = 0; i < subjects.Length; i++)
-                    {
-                        subjects[i].renderingLayerMask = layers[i];
-                        subjects[i].forceRenderingOff = false;
-                    }
-                    lens.SetFloat("_BlurStrength", strength);
-                    camera.targetTexture = previous;
-                    RenderTexture.active = active;
-                    RenderTexture.ReleaseTemporary(target);
-                    Object.Destroy(readback);
-                }
-
-                Color32[] Photograph()
-                {
-                    camera.targetTexture = target;
-                    camera.Render();
-                    RenderTexture.active = target;
-                    readback.ReadPixels(new Rect(0, 0, width, height), 0, 0);
-                    return readback.GetPixels32();
-                }
-
-                int Difference(Color32 a, Color32 b) => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b);
-            }
-        }
 
         [UnityTest]
         public IEnumerator RoadstoneFallsBeforeSelectionAndShakesTheRenderedViewOnImpact()
@@ -3504,8 +3696,7 @@ namespace RaidPartyManager.Tests
                         RemoveTestWeapons();
                         int pendingGold = run.Current.Battle.Reward.Gold;
                         var pendingChoices = run.Current.Rewards.Select(item => item.Id).ToArray();
-                        SaveAndExit(battle);
-                        yield return WaitScene("MainMenu");
+                        yield return OpenMenuWithLegacyProgress(run);
                         ResetAdventureFlow();
                         Press(Root<PrototypeSceneMenu>(), "open-route");
                         yield return WaitScene("BattlePrototype");
@@ -3530,8 +3721,7 @@ namespace RaidPartyManager.Tests
                         int unclaimedGold = run.Current.Battle.Reward.Gold;
                         var ratings = run.Current.Battle.Ratings.ToArray();
                         int itemsAfterClaim = run.Party.Inventory.Count + run.Party.SkillBooks.Count;
-                        SaveAndExit(battle);
-                        yield return WaitScene("MainMenu");
+                        yield return OpenMenuWithLegacyProgress(run);
                         ResetAdventureFlow();
                         Press(Root<PrototypeSceneMenu>(), "open-route");
                         yield return WaitScene("BattlePrototype");
@@ -3603,8 +3793,7 @@ namespace RaidPartyManager.Tests
             FastBattle();
             yield return WaitSettlement();
             RemoveTestWeapons();
-            SaveAndExit(Root<BattlePrototype>());
-            yield return WaitScene("MainMenu");
+            yield return OpenMenuWithLegacyProgress(run);
             ResetAdventureFlow();
             Press(Root<PrototypeSceneMenu>(), "open-route");
             yield return WaitScene("WhisperingGraveyard");
@@ -3631,6 +3820,58 @@ namespace RaidPartyManager.Tests
             Assert.That(routeRoot.Q("dock-route-signs").Q("route-choice-0"), Is.Not.Null);
         }
 
+        private IEnumerator OpenMenuWithLegacyProgress(AdventureRun run)
+        {
+            File.WriteAllText(savePath, JsonUtility.ToJson(run.CaptureProgressCheckpoint()));
+            yield return SceneManager.LoadSceneAsync("MainMenu");
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator NineEquipmentSlotsAndBothSkillSlotsAreVisibleAndPickableInFormation()
+        {
+            yield return OpenMenu();
+            var hub = Object.FindAnyObjectByType<AdventureEventHub>();
+            var content = ((AdventureContentAsset)typeof(AdventureEventHub).GetField("assets", Private).GetValue(hub)).Encounter;
+            var singer = content.CharacterCatalog.Single(c => c.Id == "Chant");
+            var party = new PartyRun(new[] { new PartyMemberStart("singer", singer, 1, singer.BaseStats.Health) },
+                System.Array.Empty<EquipmentDefinition>());
+            var saved = new AdventureRun(party, content.CharacterCatalog, content.StartingEquipment, false).CheckpointForExit();
+            var member = saved.Party.Members.Single();
+            member.Super = true;
+            member.SuperHealth = member.Health;
+            member.Trait = member.SecondTrait = PlayerTrait.Warehouse;
+            member.EmployeeAttributes.PlayingTime = 5;
+            member.Slots = new string[9];
+            File.WriteAllText(savePath, JsonUtility.ToJson(saved));
+            ResetAdventureFlow();
+            yield return SceneManager.LoadSceneAsync("MainMenu");
+            yield return null;
+            Press(Root<PrototypeSceneMenu>(), "open-route");
+            yield return WaitScene("EventSelect");
+            var root = Root<AdventureEventHub>();
+            Press(root, "event-party-editor");
+            Press(root, "edit-member-singer");
+            yield return null;
+
+            var profile = root.Q("character-profile");
+            var gear = Enumerable.Range(0, 9).Select(i => root.Q("edit-slot-" + i)).ToArray();
+            var skills = Enumerable.Range(0, 2).Select(i => root.Q("skill-slot-" + i)).ToArray();
+            Assert.That(gear[0].worldBound.yMin, Is.EqualTo(skills[0].worldBound.yMin).Within(1f));
+            Assert.That(gear.Max(slot => slot.worldBound.xMax), Is.LessThan(skills.Min(slot => slot.worldBound.xMin)));
+            foreach (var column in new[] { gear, skills })
+            {
+                float previousBottom = profile.worldBound.yMin;
+                foreach (var slot in column)
+                {
+                    Assert.That(slot.worldBound.yMin, Is.GreaterThan(previousBottom));
+                    Assert.That(slot.worldBound.yMax, Is.LessThanOrEqualTo(profile.worldBound.yMax));
+                    Assert.That(root.panel.Pick(slot.worldBound.center), Is.SameAs(slot));
+                    previousBottom = slot.worldBound.yMax;
+                }
+            }
+        }
+
         private static void ClaimBonusLoot(VisualElement battle)
         {
             foreach (string button in battle.Q("victory-rewards").Query<Button>().ToList()
@@ -3653,7 +3894,7 @@ namespace RaidPartyManager.Tests
         private void AddTestWeapons(bool forFullRoute = false)
         {
             // A route test must reach the next map even with two wounded starters facing a full formation.
-            var stats = forFullRoute ? new Stats(100, 100, 100, 100) : new Stats(100, 0, 0, 0);
+            var stats = forFullRoute ? new Stats(100, 100, 100, 0) : new Stats(100, 0, 0, 0);
             foreach (var member in run.Party.Members)
                 run.Party.TryEquip(member.Id, 0, run.Party.AddEquipment(new EquipmentDefinition("test-power", "测试武器", stats)).Id);
             if (forFullRoute) run.Party.Rest(1);
@@ -3678,7 +3919,7 @@ namespace RaidPartyManager.Tests
                 "Entering a route battle must not use the rehearsal's full-health reset.");
             Press(Root<BattlePrototype>(), "open-settings");
             Press(Root<BattlePrototype>(), "return-main-menu"); yield return WaitScene("MainMenu");
-            Press(Root<PrototypeSceneMenu>(), "open-events"); yield return WaitScene("EventSelect");
+            yield return OpenInspectionHub();
             Press(Root<AdventureEventHub>(), "finish-event");
             yield return WaitForEventExit(Root<AdventureEventHub>());
             Press(Root<AdventureEventHub>(), "inspect-node-Camp"); yield return WaitScene("Camp");

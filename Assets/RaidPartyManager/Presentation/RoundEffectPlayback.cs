@@ -95,8 +95,8 @@ namespace RaidPartyManager.Presentation
         {
             string value = entry.ActionKind switch
             {
-                ActionKind.Heal => $"+{entry.Amount} 生命",
-                ActionKind.Attack when entry.Amount > 0 => $"−{entry.Amount} 生命",
+                ActionKind.Heal => $"+{entry.HealingForDisplay} 生命",
+                ActionKind.Attack when entry.DamageForDisplay.Count > 0 => $"−{entry.DamageForDisplay.Sum(part => part.Amount)} 生命",
                 ActionKind.Attack when absorbed > 0 => $"−{absorbed} 护盾",
                 ActionKind.Attack => "已抵挡",
                 _ when entry.VisualCue == BattleVisualCue.RoundEndEmber =>

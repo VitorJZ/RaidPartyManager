@@ -53,7 +53,7 @@ namespace RaidPartyManager.Presentation
                 trait.style.marginTop = 5;
             }
             if (member != null && member.Trait != PlayerTrait.None)
-                AddText(this, "character-talent", PlayerMarket.Describe(member.Trait), 12, PrototypeStyle.Trait);
+                AddText(this, "character-talent", member.TraitDescription, 12, PrototypeStyle.Trait);
             IgnorePicking(this);
         }
 

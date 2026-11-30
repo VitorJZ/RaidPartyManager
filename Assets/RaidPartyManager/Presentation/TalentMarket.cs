@@ -10,7 +10,7 @@ using UnityEngine.UIElements;
 namespace RaidPartyManager.Presentation
 {
     [RequireComponent(typeof(UIDocument))]
-    public sealed class TalentMarket : MonoBehaviour
+    public sealed partial class TalentMarket : MonoBehaviour
     {
         private const string NoCandidates = "本次挂牌的队员已全部签约。";
         [SerializeField] private AdventureContentAsset assets;
@@ -32,7 +32,7 @@ namespace RaidPartyManager.Presentation
             root = GetComponent<UIDocument>().rootVisualElement;
             PrototypeStyle.ApplySystemFont(root, out font, out fontAsset);
             run = AdventureFlow.TalentMarketRun(assets);
-            var candidates = run.Current.Recruits.Where(c => run.Party.Members.All(m => m.Character.Id != c.Id)).ToArray();
+            var candidates = run.Current.Recruits.Where(c => c.CanSuperTrain || run.Party.Members.All(m => m.Character.Id != c.Id)).ToArray();
             CharacterCodexProgress.Record(candidates);
             stage = new TalentMarketStage(transform, root, stageArt, candidates, assets.Encounter, run.InGraveyard, run.InCapital);
             returnRequested = false;
@@ -47,6 +47,7 @@ namespace RaidPartyManager.Presentation
         {
             stage.FrameCamera();
             stage.Animate(Time.unscaledTime);
+            if (trainerButton != null) stage.PlaceTrainer(trainerButton);
             for (int i = 0; i < marketTargets.Length; i++)
             {
                 var (entry, price) = marketTargets[i];
@@ -161,6 +162,7 @@ namespace RaidPartyManager.Presentation
                     {
                         if (!run.ChooseTownRecruit(c.Id, days, terms, fee)) return false;
                         GameAudio.Play(SoundCue.CompanionJoin);
+                        TheatreAudience.Discuss(AudienceTopic.Recruit);
                         stage.BeginDeparture(index, Time.unscaledTime);
                         marketTargets[index].Entry.RemoveFromHierarchy();
                         marketTargets[index].Price.RemoveFromHierarchy();
@@ -231,6 +233,7 @@ namespace RaidPartyManager.Presentation
             brokerBubble.Add(tail);
             UpdateBrokerBubble();
             panel.Add(brokerBubble);
+            AddTrainerEntry(panel, overlay);
             AdventureFlow.AddTownReturnSign(panel, "close-town-recruit", Leave, () => dialogue == null);
             panel.Add(header);
             panel.Add(empty);

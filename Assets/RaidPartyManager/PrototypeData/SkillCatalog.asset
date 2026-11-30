@@ -365,3 +365,72 @@ MonoBehaviour:
     skillEffect: 36
     tier: 1
     description: "消耗全部剩余能量。每消耗1点，对每名敌人施加3层中毒，对自身施加1层中毒。至少需要1点能量。"
+  - number: 39
+    displayName: 嗜血追猎
+    icon: {fileID: 2800000, guid: fc1c48af8d075962b5f535efec86a5f3, type: 3}
+    battleEffect: {fileID: 2800000, guid: 03993c1a5ef958cf8b123580bd20ba50, type: 3}
+    requirement: 6
+    cost: 1
+    skillEffect: 37
+    tier: 0
+    rewardBossId: EnemyRedEyeWolf
+    description: 下次攻击造成伤害时，本场战斗增加等同于实际伤害的最大生命和当前生命。
+  - number: 40
+    displayName: 狂怒反扑
+    icon: {fileID: 2800000, guid: 3faf984015c35ab48ddc13393f13f2e1, type: 3}
+    battleEffect: {fileID: 2800000, guid: 487394f025795c51a0b7f8c57e30f5a8, type: 3}
+    requirement: 5
+    cost: 1
+    skillEffect: 38
+    tier: 0
+    rewardBossId: EnemyThornBear
+    description: 进入反扑姿态，下次受到攻击时，对攻击者造成自身攻击力3倍的真实伤害。
+  - number: 41
+    displayName: 猩红蛛网
+    icon: {fileID: 2800000, guid: 276e2fff7c9752cfbc1a519828b4632a, type: 3}
+    battleEffect: {fileID: 2800000, guid: 435ade4b737a50a98ce56aad8587ff39, type: 3}
+    requirement: 0
+    cost: 1
+    skillEffect: 39
+    tier: 0
+    rewardBossId: EnemySilkMother
+    description: 消耗所有剩余能量。对一名敌人施加等同于消耗能量的眩晕层数。
+  - number: 42
+    displayName: 噬月之吻
+    icon: {fileID: 2800000, guid: ce928dfc6b3853af80817bcd2f4eebb2, type: 3}
+    requirement: 7
+    cost: 1
+    skillEffect: 40
+    tier: 0
+    rewardBossId: EnemyMoonBat
+    description: 合成材料，无法学习。可将一本血月猎场首领技能书直接升至终极品质。
+  - number: 43
+    displayName: 亡者归途
+    icon: {fileID: 2800000, guid: 6ffec660673a50818d701c83b08ff687, type: 3}
+    battleEffect: {fileID: 2800000, guid: 5aa1013132da5e4cac3d0ad86b333d47, type: 3}
+    requirement: 2
+    cost: 2
+    skillEffect: 41
+    tier: 0
+    rewardBossId: EnemyHeadlessRider
+    description: 复活一名倒下的队友，恢复一半最大生命，本场攻击翻倍。
+  - number: 44
+    displayName: 双生共猎
+    icon: {fileID: 2800000, guid: a64e1751f1b25a37933a384997219699, type: 3}
+    battleEffect: {fileID: 2800000, guid: 8e48276bb7cb57d487548a6f6cafa62e, type: 3}
+    requirement: 0
+    cost: 1
+    skillEffect: 42
+    tier: 0
+    rewardBossId: EnemyTwinHunter
+    description: 若己方阵列有空位，召唤自身的战斗分身。分身战后消失。
+  - number: 45
+    displayName: 终焉预言
+    icon: {fileID: 2800000, guid: 3ac31f7a809b5a95b6ed159ffee82afc, type: 3}
+    battleEffect: {fileID: 2800000, guid: 8f374044e2765a5e969c1b9c1783be25, type: 3}
+    requirement: 1
+    cost: 3
+    skillEffect: 43
+    tier: 0
+    rewardBossId: EnemyBloodProphet
+    description: 对一名敌人施加终焉诅咒。每回合开始时受到最大生命值10%的真实伤害。

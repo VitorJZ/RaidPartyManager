@@ -18,7 +18,7 @@ namespace RaidPartyManager.Battle
 
         private static readonly StatusKind[] DecayingStatuses =
         {
-            Swift, Resolve, Purity, Poison, Weakened, Thorns, Stunned, Cursed
+            Swift, Resolve, Purity, Poison, Weakened, Thorns, Stunned, Cursed, Invincible
         };
 
         private BattleEvent EquipmentVisual(Unit actor, Unit target, EquipmentEffect equipment) =>
@@ -33,6 +33,8 @@ namespace RaidPartyManager.Battle
             SetOpeningEnemyShields();
             SetConfiguredEnemyOpeningShields();
             ApplyBattleStartTraits();
+            foreach (var bear in units.Where(u => u.Input.Character.Id == BloodMoonHunt.Bear && u.Health > 0))
+                GrantStatus(bear, bear, Thorns, 99, "荆棘披甲", kind: BattleEventKind.Effect);
             StartPlayerTraits();
             UpdateEquipment();
             var usedNotices = new HashSet<EquippedItem>();
@@ -58,22 +60,31 @@ namespace RaidPartyManager.Battle
             bool crownTriggered = false;
             foreach (var (_, item) in GearEntries(actor).ToArray())
             {
-                if (item.Definition.Effect == RecruitmentNotice && usedNotices != null && !usedNotices.Contains(item) && Summon(actor))
-                    usedNotices.Add(item);
+                if (item.Definition.Effect == RecruitmentNotice && usedNotices != null && !usedNotices.Contains(item))
+                {
+                    for (int recruit = 0; recruit < item.Definition.Multiplier && Summon(actor); recruit++)
+                        usedNotices.Add(item);
+                }
+                else if (item.Definition.Effect is ThornPaw or HeadlessCrown)
+                {
+                    bool crown = item.Definition.Effect == HeadlessCrown;
+                    GrantStatus(actor, actor, crown ? Invincible : Thorns, item.Definition.Scale(crown ? 3 : 10),
+                        item.Definition.Name, kind: BattleEventKind.Effect, equipment: item.Definition.Effect);
+                }
                 else if (item.Definition.Effect == SunkenFrostChain)
                 {
                     foreach (var enemy in Opponents(actor))
-                        GrantStatus(actor, enemy, Chill, 2, "沉灯霜链", kind: BattleEventKind.Effect, equipment: SunkenFrostChain);
+                        GrantStatus(actor, enemy, Chill, item.Definition.Scale(2), "沉灯霜链", kind: BattleEventKind.Effect, equipment: SunkenFrostChain);
                 }
                 else if (item.Definition.Effect == PressureGovernor)
                 {
-                    ShieldAlly(actor, actor, 10, "末班调压阀", equipment: PressureGovernor);
-                    GrantStatus(actor, actor, Vigor, 2, "末班调压阀");
+                    ShieldAlly(actor, actor, item.Definition.Scale(10), "末班调压阀", equipment: PressureGovernor);
+                    GrantStatus(actor, actor, Vigor, item.Definition.Scale(2), "末班调压阀");
                 }
                 else if (item.Definition.Effect == FacelessCrown)
                 {
-                    ShieldAlly(actor, actor, 5, "无面王冠", equipment: FacelessCrown);
-                    TriggerCrown(actor, ref crownTriggered);
+                    ShieldAlly(actor, actor, item.Definition.Scale(5), "无面王冠", equipment: FacelessCrown);
+                    TriggerCrown(actor, item.Definition.Multiplier, ref crownTriggered);
                 }
                 else if (item.Definition.Effect == ColdSoulReliquary)
                 {
@@ -81,8 +92,8 @@ namespace RaidPartyManager.Battle
                     {
                         if (ally != actor && ally.Input.Position + ally.Input.Character.PositionSlots != actor.Input.Position &&
                             actor.Input.Position + actor.Input.Character.PositionSlots != ally.Input.Position) continue;
-                        if (ShieldAlly(actor, ally, ally == actor ? 5 : 3, "冷魂圣匣", equipment: ColdSoulReliquary) > 0)
-                            ally.ReliquaryWard = true;
+                        if (ShieldAlly(actor, ally, item.Definition.Scale(ally == actor ? 5 : 3), "冷魂圣匣", equipment: ColdSoulReliquary) > 0)
+                            ally.ReliquaryWard = Math.Max(ally.ReliquaryWard, item.Definition.Multiplier);
                     }
                 }
             }
@@ -91,13 +102,13 @@ namespace RaidPartyManager.Battle
                 Report(BattleEventKind.Effect, actor, actor, "开战状态", ActionKind.Shield, detail: StatusText(actor));
         }
 
-        private void TriggerCrown(Unit unit, ref bool triggeredThisHit)
+        private void TriggerCrown(Unit unit, int power, ref bool triggeredThisHit)
         {
             if (unit.Health <= 0 || 2L * unit.Health >= unit.Stats.Health) return;
             if (unit.CrownTriggered && !triggeredThisHit) return;
             triggeredThisHit = unit.CrownTriggered = true;
-            ShieldAlly(unit, unit, 5, "无面王冠", equipment: FacelessCrown);
-            GrantStatus(unit, unit, Vigor, 2, "无面王冠", kind: BattleEventKind.Effect);
+            ShieldAlly(unit, unit, 5 * power, "无面王冠", equipment: FacelessCrown);
+            GrantStatus(unit, unit, Vigor, 2 * power, "无面王冠", kind: BattleEventKind.Effect);
         }
 
         private void RemoveOpeningNotices(HashSet<EquippedItem> usedNotices)
@@ -156,6 +167,9 @@ namespace RaidPartyManager.Battle
 
         private void StartRound()
         {
+            foreach (var doomed in InEquipmentOrder(units).Where(u => u.Health > 0 && u.Layers(Doom) > 0).ToArray())
+                Strike(null, doomed, (int)Math.Ceiling(doomed.Stats.Health * .1 * doomed.Layers(Doom)),
+                    DamageType.True, "终焉诅咒", BattleEventKind.Effect);
             ApplyRoundStartTraits();
             StartPlayerRound();
             var actors = InEquipmentOrder(units).Where(unit => unit.Health > 0).ToArray();
@@ -169,18 +183,18 @@ namespace RaidPartyManager.Battle
                     switch (item.Definition.Effect)
                     {
                         case InsightTotem when TargetableOpponents(actor).FirstOrDefault() is { } target:
-                            GrantStatus(actor, target, Exposed, 1, "洞察图腾",
+                            GrantStatus(actor, target, Exposed, item.Definition.Scale(1), "洞察图腾",
                                 BattleVisualCue.RoundStartExposed, BattleEventKind.Effect, equipment: InsightTotem);
                             break;
                         case CelestialGyro:
-                            GrantStatus(actor, actor, Vigor, 1, "摄政星仪");
-                            ShieldAlly(actor, actor, 3, "摄政星仪", equipment: CelestialGyro);
+                            GrantStatus(actor, actor, Vigor, item.Definition.Scale(1), "摄政星仪");
+                            ShieldAlly(actor, actor, item.Definition.Scale(3), "摄政星仪", equipment: CelestialGyro);
                             break;
                         case StoneArmor:
-                            ShieldAlly(actor, actor, 2, "岩石铠甲", equipment: StoneArmor);
+                            ShieldAlly(actor, actor, item.Definition.Scale(2), "岩石铠甲", equipment: StoneArmor);
                             break;
                         case Megaphone when owner == actor && item.Transfers > 0 && Opponents(actor).Any():
-                            ApplyMegaphoneBonus(actor, item.Transfers);
+                            ApplyMegaphoneBonus(actor, item.Definition.Scale(item.Transfers));
                             break;
                         case var _ when item.Definition.IsPotion && Opponents(actor).Any():
                             usedPotions.Add(item);
@@ -200,21 +214,24 @@ namespace RaidPartyManager.Battle
         private void DrinkRoundPotion(Unit drinker, EquipmentDefinition definition)
         {
             var potion = Potions[definition.Effect];
-            int uses = 1 + drinker.Count(MurkyWater);
+            int uses = 1 + drinker.EffectPower(MurkyWater);
             for (int use = 0; use < uses; use++)
             {
                 int dose = events.Count;
-                if (!GrantStatus(drinker, drinker, potion.Status, potion.Layers, definition.Name,
+                if (!GrantStatus(drinker, drinker, potion.Status, definition.Scale(potion.Layers), definition.Name,
                     BattleVisualCue.RoundStartBlessing, BattleEventKind.Effect, equipment: definition.Effect)) continue;
                 if (use > 0)
                     events.Insert(dose, EquipmentVisual(drinker, drinker, MurkyWater));
 
-                foreach (var wearer in Teammates(drinker).Where(unit => unit.Has(ZuixianGourd) && unit.GourdAttack < 6))
+                foreach (var wearer in Teammates(drinker))
                 {
-                    wearer.GourdAttack += 2;
+                    int power = wearer.StrongestEffect(ZuixianGourd);
+                    if (power == 0) continue;
+                    int gain = 2 * power;
+                    wearer.GourdAttack += gain;
                     UpdateEquipment();
                     Report(BattleEventKind.Effect, wearer, wearer, "醉仙葫芦", ActionKind.Shield,
-                        detail: $"攻击 +2 · 本场累计 +{wearer.GourdAttack}", visual: BattleVisualCue.RoundStartBonus, equipment: ZuixianGourd);
+                        detail: $"攻击 +{gain} · 本场累计 +{wearer.GourdAttack}", visual: BattleVisualCue.RoundStartBonus, equipment: ZuixianGourd);
                 }
             }
         }
@@ -223,7 +240,7 @@ namespace RaidPartyManager.Battle
         {
             int slot = Array.IndexOf(owner.Slots, potion);
             if (slot < 0) return;
-            int panacea = owner.Count(PanaceaBottle);
+            int panacea = owner.EffectPower(PanaceaBottle);
             if (panacea >= 2 || (panacea == 1 && random.NextDouble() < 0.5))
             {
                 Report(BattleEventKind.Effect, owner, owner, "万能药瓶", ActionKind.Shield, detail: $"保留 {potion.Definition.Name}", equipment: PanaceaBottle);
@@ -245,47 +262,56 @@ namespace RaidPartyManager.Battle
 
         private void EndRound(List<Unit> frozenTurns)
         {
+            ResolveRoundEndEffects(frozenTurns);
+
+            // Schedule each physical mask once. A shared mask or an echo cannot schedule another echo.
+            var masks = InEquipmentOrder(units).Where(unit => unit.Health > 0)
+                .SelectMany(unit => unit.Equipped.Where(item => item.Definition.Effect == RitualMask)
+                    .Select(item => (Wearer: unit, Item: item))).ToArray();
+            foreach (var (wearer, mask) in masks)
+            {
+                for (int echo = 0; echo < mask.Definition.Multiplier; echo++)
+                {
+                    if (!IsActiveGear(wearer, wearer, mask) || !Opponents(wearer).Any()) break;
+                    int firstEvent = events.Count;
+                    ResolveRoundEndEffects(frozenTurns);
+                    if (events.Count > firstEvent)
+                        events.Insert(firstEvent, EquipmentVisual(wearer, wearer, RitualMask));
+                }
+            }
+        }
+
+        private void ResolveRoundEndEffects(List<Unit> frozenTurns)
+        {
             ApplyRoundEndTraits();
             ResolveScavengerEscapes();
             var passed = new HashSet<EquippedItem>();
             foreach (var unit in InEquipmentOrder(units).ToArray())
             {
-                for (int repeat = 0; unit.Health > 0 && repeat <= unit.Count(RitualMask); repeat++)
+                if (unit.Health == 0) continue;
+                if (!Opponents(unit).Any()) return;
+                foreach (var (owner, item) in GearEntries(unit).ToArray())
                 {
-                    int passStart = events.Count;
-                    bool poisonSettled = false;
-                    foreach (var (owner, item) in GearEntries(unit).ToArray())
-                    {
-                        if (unit.Health == 0 || !Opponents(unit).Any())
-                            break;
-                        if (!IsActiveGear(unit, owner, item)) continue;
-                        var effect = item.Definition.Effect;
-                        if (effect == CrucibleHeart)
-                            Heal(unit, unit, 4, "余热炉心", BattleEventKind.Effect, visual: BattleVisualCue.RoundEndHeal, equipment: CrucibleHeart);
-                        else if (effect == LifePendant)
-                            Heal(unit, unit, 2, "生命吊坠", BattleEventKind.Effect, visual: BattleVisualCue.RoundEndHeal, equipment: LifePendant);
-                        else if (effect == FirstFire)
-                            GrantStatus(unit, unit, Ember, 1, "初始之火", BattleVisualCue.RoundEndEmber, BattleEventKind.Effect, equipment: FirstFire);
-                        else if (effect == WitchDoctorDoll && !poisonSettled && unit.Layers(Poison) > 0)
-                        {
-                            poisonSettled = true;
-                            Heal(unit, unit, unit.Layers(Poison), "巫医玩偶", BattleEventKind.Effect,
-                                visual: BattleVisualCue.RoundEndPoisonHeal, equipment: WitchDoctorDoll);
-                        }
-                        else if (effect == Megaphone && owner == unit && passed.Add(item))
-                            PassMegaphone(unit, item);
-                    }
-
-                    int poison = unit.Layers(Poison);
-                    if (unit.Health > 0 && !poisonSettled && poison > 0 && Opponents(unit).Any())
-                        Strike(null, unit, poison, DamageType.True, "中毒", BattleEventKind.Effect,
-                            visual: BattleVisualCue.RoundEndPoison);
-                    if (repeat > 0 && events.Count > passStart)
-                        events.Insert(passStart, EquipmentVisual(unit, unit, RitualMask));
-                    if (unit.Health == 0) break;
-                    if (!Opponents(unit).Any() || !units.Any(ally => ally.Input.Side == unit.Input.Side && ally.Health > 0))
-                        return;
+                    if (unit.Health == 0 || !Opponents(unit).Any()) break;
+                    if (!IsActiveGear(unit, owner, item)) continue;
+                    var effect = item.Definition.Effect;
+                    if (effect == CrimsonHourglass)
+                        TurnHourglass(unit, item.Definition);
+                    else if (effect == CrucibleHeart)
+                        Heal(unit, unit, item.Definition.Scale(4), "余热炉心", BattleEventKind.Effect, visual: BattleVisualCue.RoundEndHeal, equipment: CrucibleHeart);
+                    else if (effect == LifePendant)
+                        Heal(unit, unit, item.Definition.Scale(2), "生命吊坠", BattleEventKind.Effect, visual: BattleVisualCue.RoundEndHeal, equipment: LifePendant);
+                    else if (effect == FirstFire)
+                        GrantStatus(unit, unit, Ember, item.Definition.Scale(1), "初始之火", BattleVisualCue.RoundEndEmber, BattleEventKind.Effect, equipment: FirstFire);
+                    else if (effect == Megaphone && owner == unit && passed.Add(item))
+                        PassMegaphone(unit, item);
                 }
+
+                int poison = unit.Layers(Poison);
+                if (unit.Health > 0 && poison > 0 && Opponents(unit).Any())
+                    SettlePoison(unit, poison);
+                if (!Opponents(unit).Any() || (unit.Health == 0 && !units.Any(ally => ally.Input.Side == unit.Input.Side && ally.Health > 0)))
+                    return;
             }
 
             PlayThawedTurns(frozenTurns);
@@ -302,6 +328,26 @@ namespace RaidPartyManager.Battle
             }
         }
 
+        private void SettlePoison(Unit target, int layers)
+        {
+            int firstEvent = events.Count;
+            Strike(null, target, layers, DamageType.True, "中毒", BattleEventKind.Effect,
+                visual: BattleVisualCue.RoundEndPoison);
+
+            // Hit records include actual health lost through protection and equipment links.
+            int lost = SumDamage(events.Skip(firstEvent).Where(entry => entry.PoisonDamage).Select(entry => entry.Amount));
+            if (lost == 0) return;
+
+            foreach (var wearer in InEquipmentOrder(units).ToArray())
+                foreach (var (owner, item) in GearEntries(wearer).ToArray())
+                {
+                    if (wearer.Health == 0) break;
+                    if (item.Definition.Effect != WitchDoctorDoll || !IsActiveGear(wearer, owner, item)) continue;
+                    Heal(wearer, wearer, item.Definition.Scale(lost), "巫医玩偶", BattleEventKind.Effect, hostileTarget: target,
+                        visual: BattleVisualCue.RoundEndPoisonHeal, equipment: WitchDoctorDoll);
+                }
+        }
+
         private bool GrantStatus(Unit actor, Unit target, StatusKind status, int layers,
             string actionName = null, BattleVisualCue visual = BattleVisualCue.None, BattleEventKind? kind = null,
             string skillBookId = null, bool delayDecay = false, bool transfer = false, EquipmentEffect equipment = None)
@@ -315,7 +361,7 @@ namespace RaidPartyManager.Battle
                 return false;
             }
 
-            int recipeBonus = status == Poison && !transfer ? 2 * (actor?.Count(PoisonRecipe) ?? 0) : 0;
+            int recipeBonus = status == Poison && !transfer ? 2 * (actor?.EffectPower(PoisonRecipe) ?? 0) : 0;
             int bonus = recipeBonus + (status == Poison && !transfer && target.Layers(Wet) > 0 ? 1 : 0);
             if (StatusRules.For(status).Negative && target.FirstTrigger(PlayerTrait.Unshaken)) return false;
             if (status == Cursed && target.Energy.Remaining > 0 && target.FirstTrigger(PlayerTrait.CurseWard))
@@ -324,12 +370,12 @@ namespace RaidPartyManager.Battle
                 Report(BattleEventKind.Effect, target, target, "硬扛诅咒", ActionKind.Shield, targetEnergy: target.Energy);
                 return false;
             }
-            if (status == Chill && target.FirstTrigger(PlayerTrait.ColdSensitive)) layers++;
-            if (!transfer && status == Poison && target.FirstTrigger(PlayerTrait.IronGut)) layers--;
+            if (status == Chill && target.FirstTrigger(PlayerTrait.ColdSensitive)) layers += target.TalentCount(PlayerTrait.ColdSensitive);
+            if (!transfer && status == Poison && target.FirstTrigger(PlayerTrait.IronGut)) layers -= target.TalentCount(PlayerTrait.IronGut);
             int added = layers + bonus + (transfer || status == Greed ? 0 : target.Layers(Greed));
             if (added <= 0) return false;
             int previous = target.Layers(status);
-            int total = previous + added;
+            int total = status == Doom ? Math.Max(previous, layers) : previous + added;
             if (status == Purity)
             {
                 if (actor != null && actor.Input.Side == target.Input.Side)
@@ -388,14 +434,14 @@ namespace RaidPartyManager.Battle
         private static int EffectiveAttack(Unit unit, int attack)
         {
             int weakenedPenalty = unit.Health > 0 && unit.Layers(Weakened) > 0 ? 2 : 0;
-            return unit.StatAfterRebirth(Math.Max(0L, (long)attack + unit.Layers(Vigor) - weakenedPenalty));
+            return unit.StatAfterRebirth(Math.Max(0L, (long)attack + unit.Layers(Vigor) - weakenedPenalty) * unit.ReviveAttack);
         }
 
         private static int WeaponDamageMultiplier(Unit actor) =>
-            actor.Trait == CharacterTrait.BorrowAllyAttack ? 2 : 1;
+            actor.Trait == CharacterTrait.BorrowAllyAttack ? 2 * actor.PassiveMultiplier : 1;
 
         private static int BaseHealing(Unit actor, ActionDefinition action) =>
-            action.HealingScalesWithAttack ? CurrentAttack(actor) : action.Power;
+            action.HealingScalesWithAttack ? CurrentAttack(actor) * (actor.Trait == CharacterTrait.HealAlly ? actor.PassiveMultiplier : 1) : action.Power;
 
         private static EquipmentEffect ElementalRing(Unit actor) =>
             actor.Gear.FirstOrDefault(item => item.Effect is FireRing or LightningRing)?.Effect ?? None;
@@ -410,8 +456,8 @@ namespace RaidPartyManager.Battle
             if (actor.Trait == CharacterTrait.FirstDamageToTarget && !actor.DamagedTargets.Contains(target.Input.Id))
                 attack += actor.TraitPower;
             if (actor.Trait == CharacterTrait.MissingHealthDamage)
-                attack += actor.Stats.Health - actor.Health;
-            int eagleEyes = actor.Count(EagleEye);
+                attack += (actor.Stats.Health - actor.Health) * actor.PassiveMultiplier;
+            int eagleEyes = actor.EffectPower(EagleEye);
             if (eagleEyes > 0)
             {
                 int between = units.Count(unit => unit.Health > 0 &&
@@ -421,7 +467,8 @@ namespace RaidPartyManager.Battle
             }
 
             DamageType fallback = actor.Input.Character.Profession == Profession.Mage ? DamageType.Magic : DamageType.Physical;
-            DamageType? element = ElementalRing(actor) switch
+            var ring = actor.Gear.FirstOrDefault(item => item.Effect is FireRing or LightningRing);
+            DamageType? element = ring?.Effect switch
             {
                 FireRing => DamageType.Fire,
                 LightningRing => DamageType.Lightning,
@@ -429,23 +476,28 @@ namespace RaidPartyManager.Battle
             };
 
             DamageType ResolveType(DamageType type) => element ?? (type == DamageType.Default ? fallback : type);
-            components.Add((ResolveType(action.DamageType), attack + action.Power));
+            components.Add((ResolveType(action.DamageType), ring?.Scale(attack + action.Power) ?? attack + action.Power));
             foreach (var part in action.AdditionalDamage)
-                components.Add((ResolveType(part.Type), part.Power + (part.ScalesWithAttack ? attack : 0)));
+            {
+                int power = part.Power + (part.ScalesWithAttack ? attack : 0);
+                components.Add((ResolveType(part.Type), ring?.Scale(power) ?? power));
+            }
+            if (actor.Trait == CharacterTrait.PiercingArrow && actor.PassiveMultiplier > 1 && !UsesShortbow(actor))
+                components.AddRange(components.ToArray());
             if (actor.Trait == CharacterTrait.EnemyFogSignalGunner && target.Layers(Chill) > 0)
                 components.Add((DamageType.Fire, 2));
 
             int ember = actor.Layers(Ember);
             if (ember > 0)
                 components.Add((DamageType.Fire, 3 * ember));
-            int bagua = actor.Input.Position % 2 == 0 ? actor.Count(Bagua) : 0;
+            int bagua = actor.Input.Position % 2 == 0 ? actor.EffectPower(Bagua) : 0;
             if (bagua > 0)
                 components.Add((DamageType.Fire, 3 * bagua));
-            int sparks = actor.Count(StaticPrism) * (actor.Statuses.Values.Sum() + target.Statuses.Values.Sum());
+            int sparks = actor.EffectPower(StaticPrism) * (actor.Statuses.Values.Sum() + target.Statuses.Values.Sum());
             for (int spark = 0; spark < sparks; spark++)
                 components.Add((DamageType.Lightning, 1));
             if (actor.LastAttackRound != Round && actor.Has(ExecutionMask))
-                components.Add((DamageType.True, Math.Max(1, target.Stats.Health / 10)));
+                components.Add((DamageType.True, (int)Math.Max(1, (long)target.Stats.Health * actor.StrongestEffect(ExecutionMask) / 10)));
             return components;
         }
 
@@ -456,14 +508,14 @@ namespace RaidPartyManager.Battle
                 actor.HasAttacked = true;
                 foreach (var item in actor.Gear)
                     if (item.Effect == Bludgeon)
-                        GrantStatus(actor, target, Injured, 1, equipment: Bludgeon);
+                        GrantStatus(actor, target, Injured, item.Scale(1), equipment: Bludgeon);
             }
 
             bool evaporated = SpendEvaporation(actor);
             if (actor.SweepSkill is { } sweep)
             {
-                int multiplier = actor.DoubleNextAttack ? 2 : 1;
-                actor.DoubleNextAttack = false;
+                int multiplier = Math.Max(1, actor.NextAttackMultiplier) * sweep.Multiplier;
+                actor.NextAttackMultiplier = 0;
                 actor.SweepSkill = null;
                 var sweepKind = BattleEventKind.Action;
                 // All sweep hits belong to one release. Resolve retaliation and bonus attacks afterward.
@@ -513,7 +565,7 @@ namespace RaidPartyManager.Battle
                 int reserveArchers = actor.Input.Side == Side.Party ? request.ReserveArcherCount : 0;
                 int LivingArchers() => reserveArchers + units.Count(unit => unit != actor && unit.Health > 0 &&
                     unit.Input.Side == actor.Input.Side && unit.Input.Character.Profession == Profession.Archer);
-                for (int shot = 0; actor.Health > 0 && actor.Layers(Frozen) == 0 && shot < LivingArchers(); shot++)
+                for (int shot = 0; actor.Health > 0 && actor.Layers(Frozen) == 0 && shot < LivingArchers() * actor.PassiveMultiplier; shot++)
                 {
                     var visible = TargetableOpponents(actor);
                     var next = visible.Contains(target) ? target : visible.FirstOrDefault();
@@ -560,10 +612,10 @@ namespace RaidPartyManager.Battle
                 if (guard != null) { guard.Intercepts--; target = guard; intercepted = true; }
             }
             string name = equipmentName ?? action.Name;
-            if (actor.DoubleNextAttack)
+            if (actor.NextAttackMultiplier > 0)
             {
-                actor.DoubleNextAttack = false;
-                multiplier *= 2;
+                multiplier *= actor.NextAttackMultiplier;
+                actor.NextAttackMultiplier = 0;
             }
             bool missed = (actor.Layers(Injured) > 0 && random.NextDouble() < 0.20) ||
                 (target.Layers(Swift) > 0 && random.NextDouble() < 0.20);
@@ -589,10 +641,10 @@ namespace RaidPartyManager.Battle
                 if (intercepted) target.Rating.Interceptions++;
                 if (actor.Input.Side != target.Input.Side && action.Id == actor.Input.Character.BasicAttack.Id)
                 {
-                    int bonus = actor.FirstTrigger(PlayerTrait.Opener) ? 2 : 0;
-                    if (actor.Talent == PlayerTrait.Watchful && actor.WatchRound != Round && Opponents(actor).Last() == target)
-                    { actor.WatchRound = Round; bonus++; }
-                    if (actor.Talent == PlayerTrait.Finisher) bonus += target.Health * 2 <= target.Stats.Health ? 1 : -1;
+                    int bonus = actor.FirstTrigger(PlayerTrait.Opener) ? 2 * actor.TalentCount(PlayerTrait.Opener) : 0;
+                    if (actor.TalentCount(PlayerTrait.Watchful) > 0 && actor.WatchRound != Round && Opponents(actor).Last() == target)
+                    { actor.WatchRound = Round; bonus += actor.TalentCount(PlayerTrait.Watchful); }
+                    bonus += actor.TalentCount(PlayerTrait.Finisher) * (target.Health * 2 <= target.Stats.Health ? 1 : -1);
                     if (bonus != 0) parts[0] = (parts[0].Type, Math.Max(1, parts[0].Power + bonus));
                 }
                 ResolveStrike(actor, target, parts, name, kind, reason,
@@ -607,18 +659,22 @@ namespace RaidPartyManager.Battle
             {
                 if (!missed)
                 {
-                    if (countsAsAttack) onHit?.Invoke(defender);
+                    if (countsAsAttack)
+                    {
+                        onHit?.Invoke(defender);
+                        BloodMoonHit(actor, defender, dealt);
+                    }
                     if (element != None) events.Add(EquipmentVisual(actor, defender, element));
                     if (execution) events.Add(EquipmentVisual(actor, defender, ExecutionMask));
                     if (fireTrigram)
                         events.Add(EquipmentVisual(actor, defender, Bagua));
                     if (chargedPrism)
                         events.Add(EquipmentVisual(actor, defender, StaticPrism));
-                    if (countsAsAttack && thorns > 0 && dealt >= 2)
+                    if (countsAsAttack && thorns > 0)
                         React(() =>
                         {
                             if (actor.Health > 0)
-                                Strike(defender, actor, dealt / 2, DamageType.Physical, "荆棘", BattleEventKind.Effect);
+                                Strike(defender, actor, 3, DamageType.True, "荆棘", BattleEventKind.Effect);
                         });
                     if (actor.Health > 0 && ember > 0)
                     {
@@ -639,7 +695,7 @@ namespace RaidPartyManager.Battle
             {
                 // The reliquary ward belongs to its recipient, including an adjacent ally without a reliquary.
                 bool attackConnected = countsAsAttack && !missed;
-                bool ward = attackConnected && actor.ReliquaryWard && actor.Shield > 0;
+                int ward = attackConnected && actor.Shield > 0 ? actor.ReliquaryWard : 0;
                 foreach (var unit in InEquipmentOrder(wounded.Append(actor).Append(defender).Distinct()))
                 {
                     bool crownTriggered = false;
@@ -649,27 +705,27 @@ namespace RaidPartyManager.Battle
                         if (!IsActiveGear(unit, owner, item)) continue;
 
                         if (item.Definition.Effect == FacelessCrown && wounded.Contains(unit))
-                            TriggerCrown(unit, ref crownTriggered);
+                            TriggerCrown(unit, item.Definition.Multiplier, ref crownTriggered);
                         if (unit == defender && attackConnected && canCounter && item.Definition.Effect == CounterHorn)
-                            CounterHit(defender, actor);
+                            CounterHit(defender, actor, item.Definition.Multiplier);
                         if (unit != actor) continue;
                         switch (item.Definition.Effect)
                         {
                             case ArcaneCrystal:
-                                TriggerCrystal(actor, defender, magic);
+                                TriggerCrystal(actor, defender, item.Definition.Scale(magic));
                                 break;
-                            case RubyPendant when physical >= 2:
-                                Heal(actor, actor, physical / 2, "红水晶吊坠", BattleEventKind.Effect, hostileTarget: defender, equipment: RubyPendant);
+                            case RubyPendant when physical > 0:
+                                Heal(actor, actor, item.Definition.Scale(physical) / 2, "红水晶吊坠", BattleEventKind.Effect, hostileTarget: defender, equipment: RubyPendant);
                                 break;
-                            case ColdSoulReliquary when ward:
-                                ward = false;
-                                GrantStatus(actor, defender, Chill, 2, "冷魂圣匣", kind: BattleEventKind.Effect, equipment: ColdSoulReliquary);
+                            case ColdSoulReliquary when ward > 0:
+                                GrantStatus(actor, defender, Chill, 2 * ward, "冷魂圣匣", kind: BattleEventKind.Effect, equipment: ColdSoulReliquary);
+                                ward = 0;
                                 break;
                             case HarborWhistle when whistleTarget?.Health > 0:
-                                Strike(actor, whistleTarget, 4, DamageType.Lightning, "封港信笛", BattleEventKind.Effect, equipment: HarborWhistle);
+                                Strike(actor, whistleTarget, item.Definition.Scale(4), DamageType.Lightning, "封港信笛", BattleEventKind.Effect, equipment: HarborWhistle);
                                 break;
                             case MoneyTreeBranch when firstTarget && actor.Input.Side == Side.Party:
-                                int gain = Math.Min(2, int.MaxValue - request.PartyGold - equipmentGold);
+                                int gain = Math.Min(item.Definition.Scale(2), int.MaxValue - request.PartyGold - equipmentGold);
                                 if (gain > 0)
                                 {
                                     equipmentGold += gain;
@@ -677,18 +733,29 @@ namespace RaidPartyManager.Battle
                                 }
                                 break;
                             case IceRing when attackConnected:
-                                GrantStatus(actor, defender, Chill, 1, equipment: IceRing);
+                                GrantStatus(actor, defender, Chill, item.Definition.Scale(1), equipment: IceRing);
                                 foreach (var neighbor in units.Where(unit => unit.Input.Side == defender.Input.Side &&
                                     (unit.Input.Position + unit.Input.Character.PositionSlots == defender.Input.Position ||
                                      defender.Input.Position + defender.Input.Character.PositionSlots == unit.Input.Position)))
-                                    GrantStatus(actor, neighbor, Chill, 1, equipment: IceRing);
+                                    GrantStatus(actor, neighbor, Chill, item.Definition.Scale(1), equipment: IceRing);
                                 break;
                             case Bagua when attackConnected && actor.Input.Position % 2 != 0:
-                                GrantStatus(actor, defender, Chill, 1, equipment: Bagua);
+                                GrantStatus(actor, defender, Chill, item.Definition.Scale(1), equipment: Bagua);
+                                break;
+                            case WolfEye when countsAsAttack && equipment != WolfEye && !actor.RepeatingWolfEye:
+                                actor.RepeatingWolfEye = true;
+                                try
+                                {
+                                    for (int repeat = 0; repeat < item.Definition.Multiplier && actor.Health > 0 && defender.Health > 0; repeat++)
+                                        Hit(actor, defender, action, BattleEventKind.Effect, reason, item.Definition.Name,
+                                            falloff, canCounter, multiplier: multiplier, equipment: WolfEye);
+                                }
+                                finally { actor.RepeatingWolfEye = false; }
                                 break;
                             case WindGlove when kind == BattleEventKind.Action && actor.Layers(Frozen) == 0:
-                                if (random.NextDouble() < 0.30)
+                                for (double chance = .30 * item.Definition.Multiplier; chance > 0 && actor.Health > 0; chance -= 1)
                                 {
+                                    if (chance < 1 && random.NextDouble() >= chance) break;
                                     var targets = TargetableOpponents(actor);
                                     var next = targets.Contains(defender) ? defender :
                                         action.Target == TargetRule.RearEnemy ? targets.LastOrDefault() : targets.FirstOrDefault();
@@ -701,8 +768,8 @@ namespace RaidPartyManager.Battle
                                 break;
                         }
                     }
-                    if (unit == actor && ward && actor.Health > 0 && actor.Shield > 0)
-                        GrantStatus(actor, defender, Chill, 2, "冷魂圣匣", kind: BattleEventKind.Effect, equipment: ColdSoulReliquary);
+                    if (unit == actor && ward > 0 && actor.Health > 0 && actor.Shield > 0)
+                        GrantStatus(actor, defender, Chill, 2 * ward, "冷魂圣匣", kind: BattleEventKind.Effect, equipment: ColdSoulReliquary);
                 }
             }
 
@@ -717,12 +784,13 @@ namespace RaidPartyManager.Battle
         {
             foreach (var (owner, item) in GearEntries(defender).ToArray())
                 if (item.Definition.Effect == CounterHorn && IsActiveGear(defender, owner, item))
-                    CounterHit(defender, attacker);
+                    CounterHit(defender, attacker, item.Definition.Multiplier);
         }
 
-        private void CounterHit(Unit defender, Unit attacker)
+        private void CounterHit(Unit defender, Unit attacker, int strikes)
         {
-            if (defender.Health > 0 && attacker.Health > 0 && attacker.CanBeTargeted && defender.LastSkillRound != Round && defender.Layers(Frozen) == 0)
+            for (int i = 0; i < strikes && defender.Health > 0 && attacker.Health > 0 && attacker.CanBeTargeted &&
+                defender.LastSkillRound != Round && defender.Layers(Frozen) == 0; i++)
                 Hit(defender, attacker, defender.Input.Character.BasicAttack, BattleEventKind.Effect,
                     DecisionReason.Default, "反击的号角", canCounter: false, equipment: CounterHorn);
         }
@@ -749,7 +817,7 @@ namespace RaidPartyManager.Battle
         };
 
         private static bool BlocksDamageType(Unit target, DamageType type) =>
-            (type == DamageType.Fire && target.Trait == CharacterTrait.ImmuneToFire) ||
+            target.Layers(Invincible) > 0 || (type == DamageType.Fire && target.Trait == CharacterTrait.ImmuneToFire) ||
             (type != DamageType.Physical && target.Has(InsulatingOrb));
 
         private int UnscaledDamage(Unit actor, Unit target, int power, DamageType type, bool ignoreDefense)
@@ -757,20 +825,20 @@ namespace RaidPartyManager.Battle
             if (BlocksDamageType(target, type))
                 return 0;
             if (type == DamageType.Fixed)
-                return (int)Math.Min(int.MaxValue, (long)power + (actor?.Count(WindChime) ?? 0));
+                return (int)Math.Min(int.MaxValue, (long)power + (actor?.EffectPower(WindChime) ?? 0));
             int defense = ignoreDefense ? 0 : Resistance(actor, target, type);
             if (type == DamageType.Lightning && actor != null)
-                power += 2 * actor.Count(ThunderEye);
+                power += 2 * actor.EffectPower(ThunderEye);
             decimal amount = Math.Max(1, power - defense);
             if (actor != null)
             {
                 if (actor.Input.Side == Side.Party && (request.PartyGold > 0 || equipmentGold > 0))
                 {
                     int statues = units.Where(ally => ally.Health > 0 && ally.Input.Side == actor.Input.Side &&
-                        Math.Abs(ally.Input.Position - actor.Input.Position) == 1).Sum(ally => ally.Count(LionGoldStatue));
+                        Math.Abs(ally.Input.Position - actor.Input.Position) == 1).Sum(ally => ally.EffectPower(LionGoldStatue));
                     amount *= 1m + (request.PartyGold + equipmentGold) * (decimal)statues / 100;
                 }
-                int wolves = actor.Count(LoneWolf);
+                int wolves = actor.EffectPower(LoneWolf);
                 if (wolves > 0)
                 {
                     int open = Rules.Positions - units.Count(unit => unit.Input.Side == actor.Input.Side && unit.Health > 0);
@@ -782,10 +850,10 @@ namespace RaidPartyManager.Battle
             if (target.Layers(Exposed) > 0)
                 amount *= 1.5m;
             if (target.Layers(Frozen) > 0)
-                amount *= (type == DamageType.Fire ? 3 : 2) * (actor?.Talent == PlayerTrait.FrostAffinity ? 1.5m : 1m);
+                amount *= (type == DamageType.Fire ? 3 : 2) * (1m + .5m * (actor?.TalentCount(PlayerTrait.FrostAffinity) ?? 0));
             if (type == DamageType.Fire)
                 amount *= 1m + 0.5m * target.Layers(Chill);
-            return (int)Math.Clamp(decimal.Floor(amount) + (actor?.Count(WindChime) ?? 0) +
+            return (int)Math.Clamp(decimal.Floor(amount) + (actor?.EffectPower(WindChime) ?? 0) +
                 (type == DamageType.Lightning && target.Layers(Wet) > 0 ? 2 : 0), 1, int.MaxValue);
         }
 
@@ -805,11 +873,11 @@ namespace RaidPartyManager.Battle
             if (damage > 0 && IsForestMarkSource(actor, target))
             {
                 long bonus = target.Layers(ForestMark);
-                if (weaponAttack && target.Layers(Purity) == 0 && (target.Talent != PlayerTrait.Unshaken || target.TalentUsed))
+                if (weaponAttack && target.Layers(Purity) == 0 && !target.AvailableTalent(PlayerTrait.Unshaken))
                     bonus += (long)actor.TraitPower + target.Layers(Greed);
                 damage = (int)Math.Min(int.MaxValue, damage + bonus);
             }
-            int shield = actor?.Talent == PlayerTrait.ShieldPiercer && actor.Input.Side != target.Input.Side ? 0 : target.Shield;
+            int shield = actor?.TalentCount(PlayerTrait.ShieldPiercer) > 0 && actor.Input.Side != target.Input.Side ? 0 : target.Shield;
             int loss = LimitDamage(target, Math.Max(0, damage - shield));
             return AbyssGuardian(target, loss) != null ? 0 : loss;
         }
@@ -892,7 +960,7 @@ namespace RaidPartyManager.Battle
                 int first = Array.FindIndex(resolved, part => part.Amount > 0);
                 resolved[first].Amount -= total - guarded;
             }
-            bool belled = actor != null && actor.Input.Side != target.Input.Side && Round > 0 && target.ProtectedRound == Round;
+            bool belled = actor != null && actor.Input.Side != target.Input.Side && Round > 0 && target.ProtectedRound >= Round;
             if (belled && guarded > 0) target.BellCaster.Rating.SkillBlocks++;
             int damage = belled ? 0 : guarded;
             int resistancePrevented = belled ? 0 :
@@ -910,10 +978,10 @@ namespace RaidPartyManager.Battle
             }
 
             bool poisonDamage = visual == BattleVisualCue.RoundEndPoison;
-            int absorbed = poisonDamage || actor?.Talent == PlayerTrait.ShieldPiercer && actor.Input.Side != target.Input.Side
+            int absorbed = poisonDamage || actor?.TalentCount(PlayerTrait.ShieldPiercer) > 0 && actor.Input.Side != target.Input.Side
                 ? 0 : Math.Min(target.Shield, damage);
             target.Shield -= absorbed;
-            if (target.Shield == 0) target.ReliquaryWard = false;
+            if (target.Shield == 0) target.ReliquaryWard = 0;
             int reflected = Math.Min(target.MirrorShield, absorbed);
             target.MirrorShield -= reflected;
             int healthDamage = damage - absorbed;
@@ -930,7 +998,8 @@ namespace RaidPartyManager.Battle
                 fireImmune ? "免疫火焰伤害" : DamageDetail(resolved));
             Report(kind, actor, target, name, ActionKind.Attack, dealt, reason, detail, weaponAttack: weaponAttack,
                 loadout: loadout, visual: visual, skillBookId: skillBookId, damageTaken: lifeLost, poisonDamage: poisonDamage, shieldAbsorbed: absorbed,
-                charmTriggered: charmTriggered, equipment: equipment, intercepted: intercepted);
+                charmTriggered: charmTriggered, equipment: equipment, intercepted: intercepted,
+                damageForDisplay: OverkillByType(target, resolved, absorbed, incoming, dealt));
             if (guardian != null)
                 TakeAbyssDamage(actor, target, guardian, LifeLossByType(resolved, absorbed, incoming), poisonShares);
 
@@ -938,7 +1007,7 @@ namespace RaidPartyManager.Battle
             if (protection == StoneGuardBlocked)
             {
                 if (actor == null || actor.Input.Side != target.Input.Side) target.Rating.SkillBlocks++;
-                ReportCountdown(target, BattleCountdownKind.StoneGuard, 0);
+                ReportCountdown(target, BattleCountdownKind.StoneGuard, target.StoneGuardCharges);
             }
             if (transmuted) events.Add(EquipmentVisual(actor, target, ElementalQuartz));
             if (insulated) events.Add(EquipmentVisual(actor, target, InsulatingOrb));
@@ -956,7 +1025,7 @@ namespace RaidPartyManager.Battle
                 Strike(target, actor, reflected, DamageType.Fixed, "铜墙反震", BattleEventKind.Effect);
             if (target.Health > 0 && physicalLost > 0 && actor != null && target.Input.Side != actor.Input.Side && target.FirstTrigger(PlayerTrait.OldWound))
             {
-                int lost = target.Health > 1 ? 1 : 0;
+                int lost = Math.Min(target.Health - 1, target.TalentCount(PlayerTrait.OldWound));
                 target.Health -= lost;
                 Report(BattleEventKind.Effect, target, target, "旧伤复发", ActionKind.Attack, lost,
                     damageTaken: new[] { (DamageType.Fixed, lost) });
@@ -980,7 +1049,7 @@ namespace RaidPartyManager.Battle
                 bool physicalOnly = ally.Has(InsulatingOrb);
                 var mirroredParts = lifeLost.Where(part => !BlocksDamageType(ally, part.Type)).ToArray();
                 int linkedDamage = SumDamage(mirroredParts.Select(part => part.Amount));
-                if (actor != null && actor.Input.Side != ally.Input.Side && Round > 0 && ally.ProtectedRound == Round)
+                if (actor != null && actor.Input.Side != ally.Input.Side && Round > 0 && ally.ProtectedRound >= Round)
                 {
                     if (linkedDamage > 0) ally.BellCaster.Rating.SkillBlocks++;
                     continue;
@@ -993,18 +1062,19 @@ namespace RaidPartyManager.Battle
                 int mirrored = LoseHealth(ally, incomingMirror, out string allyProtection, out var allyLoadout,
                     out bool allyCharm, out var mirrorGuardian);
                 ScoreHit(actor, ally, mirrored, 0, poisonShares);
-                Report(BattleEventKind.Effect, target, ally, "红绳", ActionKind.Attack, mirrored,
+                Report(BattleEventKind.Effect, target, ally, AreHuntTwins(target, ally) ? "双生共命" : "红绳", ActionKind.Attack, mirrored,
                     detail: allyProtection, loadout: allyLoadout, damageTaken: LifeLossByType(mirroredParts, 0, mirrored),
-                    poisonDamage: poisonDamage, charmTriggered: allyCharm, equipment: RedCord);
+                    poisonDamage: poisonDamage, charmTriggered: allyCharm, equipment: AreHuntTwins(target, ally) ? None : RedCord,
+                    damageForDisplay: OverkillByType(ally, mirroredParts, 0, incomingMirror, mirrored));
                 if (mirrorGuardian != null)
                     TakeAbyssDamage(actor, ally, mirrorGuardian, LifeLossByType(mirroredParts, 0, incomingMirror), poisonShares);
                 if (allyProtection == StoneGuardBlocked)
                 {
                     if (actor == null || actor.Input.Side != ally.Input.Side) ally.Rating.SkillBlocks++;
-                    ReportCountdown(ally, BattleCountdownKind.StoneGuard, 0);
+                    ReportCountdown(ally, BattleCountdownKind.StoneGuard, ally.StoneGuardCharges);
                 }
                 if (ally.Health == 0)
-                    Report(BattleEventKind.Defeated, target, ally, "红绳", ActionKind.Attack);
+                    Report(BattleEventKind.Defeated, target, ally, AreHuntTwins(target, ally) ? "双生共命" : "红绳", ActionKind.Attack);
                 ReactToEnemyHealthLoss(ally, mirrored, physicalOnly ? mirrored : Math.Min(mirrored, physicalLost));
                 OnLifeLost(actor, ally, mirrored);
                 if (mirrored > 0 && ally.Health > 0) wounded.Add(ally);
@@ -1017,7 +1087,7 @@ namespace RaidPartyManager.Battle
                 afterPassives(target, dealt, physicalLost, magicLost, wounded);
             else
             {
-                var candidates = actor != null && magicLost >= 2 && !actor.ResolvingCrystalHeal
+                var candidates = actor != null && magicLost > 0 && !actor.ResolvingCrystalHeal
                     ? wounded.Append(actor).Distinct() : wounded;
                 foreach (var unit in InEquipmentOrder(candidates))
                 {
@@ -1027,9 +1097,9 @@ namespace RaidPartyManager.Battle
                         if (unit.Health == 0) break;
                         if (!IsActiveGear(unit, owner, item)) continue;
                         if (item.Definition.Effect == FacelessCrown && wounded.Contains(unit))
-                            TriggerCrown(unit, ref crownTriggered);
+                            TriggerCrown(unit, item.Definition.Multiplier, ref crownTriggered);
                         else if (item.Definition.Effect == ArcaneCrystal && unit == actor)
-                            TriggerCrystal(unit, target, magicLost);
+                            TriggerCrystal(unit, target, item.Definition.Scale(magicLost));
                     }
                 }
             }
@@ -1054,6 +1124,10 @@ namespace RaidPartyManager.Battle
         private static bool IsMeleeStrike(Unit actor) => UsesShortbow(actor) ||
             actor.Input.Character.Reach == AttackReach.Melee ||
             (actor.Input.Character.Reach == AttackReach.Unspecified && actor.Input.Character.Profession == Profession.Warrior);
+
+        private static IReadOnlyList<(DamageType Type, int Amount)> OverkillByType(Unit target,
+            IReadOnlyList<(DamageType Type, int Amount)> parts, int absorbed, int incoming, int lost) =>
+            target.Health == 0 && lost > 0 && incoming > lost ? LifeLossByType(parts, absorbed, incoming) : null;
 
         private static IReadOnlyList<(DamageType Type, int Amount)> LifeLossByType(
             IEnumerable<(DamageType Type, int Amount)> parts, int shield, int healthLoss)
@@ -1102,7 +1176,7 @@ namespace RaidPartyManager.Battle
             {
                 var unit = linked[index];
                 foreach (var ally in units.Where(ally => ally.Health > 0 &&
-                    (ally == unit.LinkedFront || ally.LinkedFront == unit)))
+                    (ally == unit.LinkedFront || ally.LinkedFront == unit || AreHuntTwins(unit, ally))))
                     if (!linked.Contains(ally))
                         linked.Add(ally);
             }
@@ -1125,23 +1199,24 @@ namespace RaidPartyManager.Battle
             IReadOnlyList<(DamageType Type, int Amount)> parts, (Unit Source, int Amount)[] poison = null)
         {
             // The original hit already applied its damage modifiers. Only the guardian's own protection can absorb it now.
-            int damage = SumDamage(parts.Select(part => part.Amount));
-            int absorbed = poison != null || source?.Talent == PlayerTrait.ShieldPiercer && source.Input.Side != guardian.Input.Side
+            int damage = guardian.Layers(Invincible) > 0 ? 0 : SumDamage(parts.Select(part => part.Amount));
+            int absorbed = poison != null || source?.TalentCount(PlayerTrait.ShieldPiercer) > 0 && source.Input.Side != guardian.Input.Side
                 ? 0 : Math.Min(guardian.Shield, damage);
             guardian.Shield -= absorbed;
             guardian.MirrorShield = Math.Max(0, guardian.MirrorShield - absorbed);
-            if (guardian.Shield == 0) guardian.ReliquaryWard = false;
+            if (guardian.Shield == 0) guardian.ReliquaryWard = 0;
             int lost = LoseHealth(guardian, damage - absorbed, out var protection, out var loadout, out var charm, out _);
             guardian.Rating.Saves++;
             ScoreHit(source, guardian, lost, absorbed, poison);
             var lifeLoss = LifeLossByType(parts, absorbed, lost);
             Report(BattleEventKind.Effect, source, guardian, AbyssProtection, ActionKind.Attack, lost,
                 detail: protection ?? $"替{protectedAlly.Input.Character.Name}挡下致命伤害", loadout: loadout,
-                damageTaken: lifeLoss, poisonDamage: poison != null, shieldAbsorbed: absorbed, charmTriggered: charm);
+                damageTaken: lifeLoss, poisonDamage: poison != null, shieldAbsorbed: absorbed, charmTriggered: charm,
+                damageForDisplay: OverkillByType(guardian, parts, absorbed, damage - absorbed, lost));
             if (protection == StoneGuardBlocked)
             {
                 if (source == null || source.Input.Side != guardian.Input.Side) guardian.Rating.SkillBlocks++;
-                ReportCountdown(guardian, BattleCountdownKind.StoneGuard, 0);
+                ReportCountdown(guardian, BattleCountdownKind.StoneGuard, guardian.StoneGuardCharges);
             }
             if (guardian.Health == 0)
             {
@@ -1161,9 +1236,9 @@ namespace RaidPartyManager.Battle
             if (damage <= 0)
                 return 0;
 
-            if (target.StoneGuard && damage > 7)
+            if (target.StoneGuardCharges > 0 && damage > 7)
             {
-                target.StoneGuard = false;
+                target.StoneGuardCharges--;
                 protection = StoneGuardBlocked;
                 return 0;
             }
@@ -1198,7 +1273,7 @@ namespace RaidPartyManager.Battle
                         consumedEquipment.Add(charm.Id);
                         loadout = currentLoadout = CaptureLoadout();
                     }
-                    target.Health = !target.CanReceiveHealing ? 1 : Math.Max(1, target.Stats.Health / 2);
+                    target.Health = !target.CanReceiveHealing ? 1 : Math.Max(1, (int)Math.Min(target.Stats.Health, (long)target.Stats.Health * charm.Definition.Multiplier / 2));
                     int restored = target.Health - before;
                     if (restored > 0)
                         Report(BattleEventKind.Effect, owner, target, "精灵护符", ActionKind.Heal, restored);
@@ -1209,12 +1284,17 @@ namespace RaidPartyManager.Battle
             }
 
             target.Health = remaining;
-            if (remaining == 0) target.ReliquaryWard = false;
+            if (remaining == 0) target.ReliquaryWard = 0;
             return before - remaining;
         }
 
-        private static int HealingPower(Unit target, int power) =>
-            (int)Math.Min(int.MaxValue, (long)power * (1 << target.Count(HealingRing)));
+        private static int HealingPower(Unit target, int power)
+        {
+            if (!target.CanReceiveHealing) return 0;
+            foreach (var ring in target.Gear.Where(item => item.Effect == HealingRing))
+                power = (int)Math.Min(int.MaxValue, (long)power * ring.Scale(2));
+            return power;
+        }
 
         private void Heal(Unit actor, Unit target, int power, string name, BattleEventKind kind,
             DecisionReason reason = DecisionReason.Default, Unit hostileTarget = null, BattleVisualCue visual = BattleVisualCue.None,
@@ -1228,7 +1308,7 @@ namespace RaidPartyManager.Battle
                     enemy = TargetableOpponents(actor).FirstOrDefault();
                 if (enemy != null && power > 0)
                 {
-                    Strike(actor, enemy, power, DamageType.Magic, name, kind, reason, visual, skillBookId, equipment);
+                    Strike(actor, enemy, (int)Math.Min(int.MaxValue, (long)power * actor.StrongestEffect(RebelEarring)), DamageType.Magic, name, kind, reason, visual, skillBookId, equipment);
                     events.Add(EquipmentVisual(actor, enemy, RebelEarring));
                     if (kind == BattleEventKind.Action)
                         CounterAttack(enemy, actor);
@@ -1237,17 +1317,23 @@ namespace RaidPartyManager.Battle
             }
 
             if (target.Health == 0) return;
-            if (actor.Talent == PlayerTrait.Selfless && (skillBookId != null || kind == BattleEventKind.Action))
-                power = Math.Max(0, power + (target == actor ? -1 : 1));
-            int amount = HealingGain(target, power);
-            if (amount > 0 && target.FirstTrigger(PlayerTrait.SlowHealing)) amount = Math.Max(0, amount - 2);
+            if (actor.TalentCount(PlayerTrait.Selfless) > 0 && (skillBookId != null || kind == BattleEventKind.Action))
+                power = Math.Max(0, power + actor.TalentCount(PlayerTrait.Selfless) * (target == actor ? -1 : 1));
+            int healingForDisplay = HealingPower(target, power);
+            int amount = Math.Min(healingForDisplay, target.Stats.Health - target.Health);
+            if (amount > 0 && target.FirstTrigger(PlayerTrait.SlowHealing))
+            {
+                int reduction = 2 * target.TalentCount(PlayerTrait.SlowHealing);
+                amount = Math.Max(0, amount - reduction);
+                healingForDisplay = Math.Max(0, healingForDisplay - reduction);
+            }
             target.Health += amount;
-            if (amount > 0 || kind == BattleEventKind.Action)
+            if (healingForDisplay > 0 || kind == BattleEventKind.Action)
                 Report(kind, actor, target, name, ActionKind.Heal, amount, reason, visual: visual,
-                    skillBookId: skillBookId, equipment: equipment);
+                    skillBookId: skillBookId, equipment: equipment, healingForDisplay: healingForDisplay);
             if (amount > power && target.Has(HealingRing))
                 events.Add(EquipmentVisual(target, target, HealingRing));
-            int roots = target.Count(TreeRoot);
+            int roots = target.EffectPower(TreeRoot);
             if (amount > 0 && roots > 0)
                 foreach (var enemy in Opponents(target).ToArray())
                     if (enemy.Health > 0)

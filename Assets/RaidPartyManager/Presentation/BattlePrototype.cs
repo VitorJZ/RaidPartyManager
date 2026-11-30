@@ -84,12 +84,14 @@ namespace RaidPartyManager.Presentation
         private PartyRun enemyRun;
         private AdventureRun adventure;
         private IReadOnlyList<Combatant> preparedEnemies;
+        private readonly Dictionary<int, Combatant> presentedEnemies = new();
         private Phase phase;
         private BattleSession battle;
         private BattleLoadout battleLoadout;
         private IReadOnlyList<BattleEvent> roundEvents;
         private BattleResult result;
         private BattleRewards victoryRewards;
+        private BattleEquipmentChoices standaloneRegularLoot;
         private EquipmentDefinition[] standaloneChoices = Array.Empty<EquipmentDefinition>();
         private RunTopBar topBar;
         private bool leavingVictory;
@@ -222,6 +224,7 @@ namespace RaidPartyManager.Presentation
                 run.ResetEncounter();
             if (reroll && randomizeLineups && !editedEnemyEncounters.Contains(encounter))
                 enemyRun.ResetRoster(RosterStart(Side.Enemy));
+            standaloneRegularLoot = null;
             standaloneChoices = Array.Empty<EquipmentDefinition>();
             victoryRewards = adventure?.Current?.Battle?.Reward;
             preparedEnemies = victoryRewards != null ? Array.Empty<Combatant>() :
@@ -357,12 +360,16 @@ namespace RaidPartyManager.Presentation
             adventure?.BindBattle(request.Id);
             GameAudio.Play(SoundCue.UiBattleStart);
             battle = new BattleSimulator().Start(request);
+            TheatreAudience.Battle(true);
             GameAudio.BeginBattleMusic(this, boss?.Character.Id);
             commentary.Opening(boss?.Character.Name, Time.unscaledTimeAsDouble);
             ReadPartyStats();
             ReadPartyEnergy();
+            presentedEnemies.Clear();
             foreach (var unit in battle.Formation)
             {
+                if (unit.Side == Side.Enemy)
+                    presentedEnemies.Add(unit.Position, unit);
                 sides[unit.Id] = unit.Side;
                 health[unit.Id] = unit.Health;
                 appearances[unit.Id] = (unit.Character, unit.Stats.Health);
@@ -398,7 +405,7 @@ namespace RaidPartyManager.Presentation
                 sides[unit.Id] = unit.Side;
                 health.TryAdd(unit.Id, unit.Health);
                 if (unit.Side == Side.Party)
-                    partyEnergy.TryAdd(unit.Id, BattleEnergy.Full(unit.Equipment, unit.BonusEnergy));
+                    partyEnergy.TryAdd(unit.Id, BattleEnergy.Full(unit.Equipment, unit.BonusEnergy, unit.Character));
                 appearances.TryAdd(unit.Id, (unit.Character, unit.Stats.Health));
             }
             eventIndex = 0;
@@ -508,21 +515,16 @@ namespace RaidPartyManager.Presentation
             float baseline = foot.height > 0 ? 1 - (foot.yMax - 3 - root.worldBound.yMin) / root.layout.height : .3f;
             float focus = actionPlayback != null && visualAction.ActorId != null && unitCards.TryGetValue(visualAction.ActorId, out var actor)
                 ? (actor.BodyBounds.center.x - root.worldBound.center.x) / (root.layout.width * .5f) : 0;
-            float totalHeight = 0, tallest = 0;
+            float totalHeight = 0;
             int count = 0;
             foreach (var card in unitCards.Values)
             {
                 float h = card.PartyBodyHeight;
                 if (!(h > 0)) continue;
                 totalHeight += h;
-                tallest = Mathf.Max(tallest, h);
                 count++;
             }
-            if (stage != null)
-            {
-                stage.PartyViewportHeight = tallest / root.layout.height;
-                stage.Update(PlaybackNow, baseline, focus, Time.unscaledDeltaTime * playbackSpeed);
-            }
+            stage?.Update(PlaybackNow, baseline, focus, Time.unscaledDeltaTime * playbackSpeed);
             if (tellerView?.panel == null || DockPlayhouse.Moving) return;
             double now = Time.unscaledTimeAsDouble;
             commentary.Advance(now);
@@ -540,6 +542,19 @@ namespace RaidPartyManager.Presentation
                 if (battleSprites.Values.Any(sprite => sprite.panel != null && sprite.IsRebirthingAt(now)))
                     return;
                 var entry = roundEvents[eventIndex];
+                if (entry.Kind == BattleEventKind.Summoned)
+                {
+                    if (HasActiveAnimation(now)) return;
+                    var reinforcement = battle.Formation.Single(unit => unit.Id == entry.TargetId);
+                    presentedEnemies[reinforcement.Position] = reinforcement;
+                    health[reinforcement.Id] = entry.TargetHealth;
+                    CharacterCodexProgress.Record(reinforcement.Character);
+                    Narrate(entry);
+                    Render();
+                    battleSprites.GetValueOrDefault(reinforcement.Id)?.PlayArrival(now, AnimationScale);
+                    eventIndex++;
+                    continue;
+                }
                 if (entry.Kind == BattleEventKind.RoundStarted)
                 {
                     if (HasActiveAnimation(now))
@@ -666,7 +681,7 @@ namespace RaidPartyManager.Presentation
 
                 if (entry.TargetId != null && appearances.TryGetValue(entry.TargetId, out var subject))
                 {
-                    if (entry.Kind == BattleEventKind.Effect && entry.SkillBookId == "skill-book-30" &&
+                    if (entry.Kind == BattleEventKind.Effect && EquipmentDefinition.ArtworkId(entry.SkillBookId) == "skill-book-30" &&
                         thunderReleased.Add(entry.ActorId)) GameAudio.Play(SoundCue.SkillThunderVerdictRelease);
                     if (entry.Kind == BattleEventKind.Defeated && !battleSprites.ContainsKey(entry.TargetId))
                         GameAudio.Play(BattleSounds.Fall(subject.Character));
@@ -703,9 +718,9 @@ namespace RaidPartyManager.Presentation
                         battleSprites.TryGetValue(entry.TargetId, out var targetSprite) && targetSprite.panel != null)
                         targetSprite.PlayHit(now);
 
-                    int healed = entry.ActionKind == ActionKind.Heal ? entry.Amount :
+                    int healed = entry.ActionKind == ActionKind.Heal ? entry.HealingForDisplay :
                         entry.TargetHealth - health.GetValueOrDefault(entry.TargetId, entry.TargetHealth);
-                    if (healed > 0 || entry.DamageTaken.Count > 0)
+                    if (healed > 0 || entry.DamageForDisplay.Count > 0)
                     {
                         float stackOffset = floatingNumbers
                             .Where(numbers => numbers.TargetId == entry.TargetId && numbers.RecentlyStarted(now))
@@ -805,7 +820,7 @@ namespace RaidPartyManager.Presentation
                 if (health[id] == current && appearances[id].MaximumHealth == maximum) continue;
                 health[id] = current;
                 appearances[id] = (appearances[id].Character, maximum);
-                unitCards[id].Refresh(current, shields.GetValueOrDefault(id), PlaybackNow, statuses.GetValueOrDefault(id),
+                unitCards.GetValueOrDefault(id)?.Refresh(current, shields.GetValueOrDefault(id), PlaybackNow, statuses.GetValueOrDefault(id),
                     countdowns.GetValueOrDefault(id), maximum);
             }
         }
@@ -860,6 +875,9 @@ namespace RaidPartyManager.Presentation
 
         private void SettleBattle()
         {
+            TheatreAudience.Battle(false);
+            if (battle.Result.Outcome == BattleOutcome.Victory && commentary.HuntVictoryCue is { } victoryCue)
+                TheatreAudience.Discuss(AudienceTopic.HuntResult, victoryCue);
             if (TeamWiped)
                 GameAudio.Play(SoundCue.ResultPartyWipe);
             else if (battle.Result.Outcome == BattleOutcome.Victory)
@@ -886,6 +904,7 @@ namespace RaidPartyManager.Presentation
                 {
                     "WhisperingGraveyard" => 2,
                     "ClockworkCapital" => 3,
+                    "BloodMoonHunt" => 4,
                     _ => 1
                 };
                 gold = AdventureRun.RollBattleGold(result.Outcome, kind, draftRandom, floor);
@@ -894,11 +913,16 @@ namespace RaidPartyManager.Presentation
                 throw new InvalidOperationException("The route encounter could not be settled.");
 
             int totalGold = (int)Math.Min(int.MaxValue - run.Gold, (long)result.GoldEarned + gold);
-            if (standaloneBoss != null)
+            if (standaloneBoss != null && standaloneBoss.Character.Id != BloodMoonHunt.King)
             {
                 var spoils = BossSpoils.Roll(standaloneBoss.Character.Id, content.StartingEquipment.Concat(content.SkillBooks), draftRandom);
                 standaloneChoices = spoils.Choices;
-                victoryRewards = new BattleRewards(totalGold, loot.Append(spoils.Equipment));
+                if (BloodMoonHunt.IsBoss(standaloneBoss.Character.Id))
+                {
+                    standaloneRegularLoot = new BattleEquipmentChoices(spoils.Equipment);
+                    victoryRewards = new BattleRewards(totalGold, loot);
+                }
+                else victoryRewards = new BattleRewards(totalGold, loot.Concat(spoils.Equipment));
             }
             else victoryRewards = adventure != null ? adventure.RecordBattleRewards(totalGold, loot) : new BattleRewards(totalGold, loot);
         }
@@ -914,6 +938,19 @@ namespace RaidPartyManager.Presentation
         private Texture2D EffectArt(BattleEvent entry) =>
             entry.VisualCue != BattleVisualCue.None && entry.ActorId != null && appearances.TryGetValue(entry.ActorId, out var actor)
                 ? content.BattleEffectFor(actor.Character.Id, entry.VisualCue) : null;
+
+        private Texture2D AttackPose(CharacterDefinition actor, BattleEvent entry)
+        {
+            if (BloodMoonHunt.IsBoss(actor.Id) && actor.EnemyBehavior?.Actions is { Count: >= 3 } moves)
+            {
+                if (entry.ActionName == moves[2].Name)
+                    return Resources.Load<Texture2D>("Hunt/" + actor.Id.Substring(5) + "-Finisher-8f");
+                if (entry.ActionName == moves[1].Name || entry.ActionName.EndsWith("·蓄力"))
+                    return content.BattleSpecialFor(actor.Id, BattleVisualCue.GraveyardSpecial);
+                return content.BattleAttackFor(actor.Id);
+            }
+            return content.BattleSpecialFor(actor.Id, entry.VisualCue);
+        }
 
         private Texture2D SignatureFor(BattleEvent entry) =>
             entry.SkillBookId == null && entry.AttackReach != AttackReach.Unspecified &&
@@ -952,7 +989,7 @@ namespace RaidPartyManager.Presentation
                 effect.TargetId == entry.TargetId && effect.ActiveAt(now)))
                 return;
             // The cloud gathers over the caster. The bolt hits the enemies on the following round.
-            if (entry.SkillBookId == "skill-book-30" && entry.Kind == BattleEventKind.SkillVisual)
+            if (EquipmentDefinition.ArtworkId(entry.SkillBookId) == "skill-book-30" && entry.Kind == BattleEventKind.SkillVisual)
                 atlas = Resources.Load<Texture2D>("ThunderGathering");
             impactEffects.Add(new BattleEffectPlayback(entry.TargetId, atlas, now, AnimationScale, entry.SkillBookId));
         }
@@ -971,7 +1008,7 @@ namespace RaidPartyManager.Presentation
             Texture2D fragments = null;
             IReadOnlyList<BattleEvent> projectileHits = null;
             Texture2D signatureProjectile = null;
-            bool isArrow = character.Profession == Profession.Archer || character.Id is "EnemyForkFisher" or "DeepSeaWhisper" ||
+            bool isArrow = character.Profession == Profession.Archer || character.Id is BloodMoonHunt.Twins or "EnemyForkFisher" or "DeepSeaWhisper" ||
                 character.Trait == CharacterTrait.EnemyDeckSailor;
             bool isSweep = entry.Kind == BattleEventKind.Action && entry.SkillBookId != null && entry.ActionKind == ActionKind.Attack;
             if (entry.ActionKind == ActionKind.Attack && entry.ActorId != entry.TargetId)
@@ -1010,7 +1047,7 @@ namespace RaidPartyManager.Presentation
             if (sprite == null && !hasProjectile)
                 return false;
 
-            var book = entry.ActorEnergy.HasValue ? content.SkillBooks.FirstOrDefault(skill => skill.Id == entry.SkillBookId) : null;
+            var book = entry.ActorEnergy.HasValue ? content.SkillBooks.FirstOrDefault(skill => skill.Id == EquipmentDefinition.ArtworkId(entry.SkillBookId)) : null;
             var pose = book?.SkillEffect switch
             {
                 SkillEffect.WarCry or SkillEffect.SweepNextAttack or SkillEffect.StoneGuard or SkillEffect.GoldenBell => ActionKind.Shield,
@@ -1018,7 +1055,7 @@ namespace RaidPartyManager.Presentation
                 _ => entry.ActionKind
             };
             actionPlayback = new BattleActionPlayback(sprite, pose, walking, projectile, fragments, isArrow, entry, projectileHits,
-                now, AnimationScale, content.BattleSpecialFor(character.Id, entry.VisualCue),
+                now, AnimationScale, AttackPose(character, entry),
                 DockEnemyEffectPlayback.Supports(entry.VisualCue) || EffectArt(entry) != null ||
                 entry.SkillBookId != null && book?.SkillEffect != SkillEffect.SweepNextAttack,
                 entry.VisualCue == BattleVisualCue.CrossbowCritical, cannon: character.Trait == CharacterTrait.EnemyBlockadeAdmiral,
@@ -1058,11 +1095,14 @@ namespace RaidPartyManager.Presentation
         {
             if (entry.TargetId == null || !appearances.TryGetValue(entry.TargetId, out var target)) return;
             string actor = entry.ActorId != null && appearances.TryGetValue(entry.ActorId, out var source) ? source.Character.Name : null;
+            TheatreAudience.Observe(entry, actor, target.Character.Name,
+                actor != null && sides.TryGetValue(entry.ActorId, out var side) && side == Side.Party,
+                sides[entry.TargetId] == Side.Party, target.MaximumHealth, statuses.GetValueOrDefault(entry.TargetId));
             commentary.Observe(entry, actor, target.Character.Name, sides[entry.TargetId] == Side.Party,
                 health.GetValueOrDefault(entry.TargetId), shields.GetValueOrDefault(entry.TargetId),
                 statuses.GetValueOrDefault(entry.TargetId), Time.unscaledTimeAsDouble,
                 entry.Kind == BattleEventKind.Action && entry.SkillBookId != null
-                    ? content.SkillBooks.FirstOrDefault(book => book.Id == entry.SkillBookId)?.SkillEffect ?? SkillEffect.None
+                    ? content.SkillBooks.FirstOrDefault(book => book.Id == EquipmentDefinition.ArtworkId(entry.SkillBookId))?.SkillEffect ?? SkillEffect.None
                     : SkillEffect.None);
         }
 
@@ -1255,7 +1295,7 @@ namespace RaidPartyManager.Presentation
                 HideEquipmentTooltip();
             }
             else if (phase == Phase.Settlement && victoryRewards != null && gardenBloom == null &&
-                !victoryRewards.HasUnclaimed && LootChoices.Count == 0 && root.Q("continue-after-ratings") == null)
+                !HasUnclaimedVictoryRewards && root.Q("continue-after-ratings") == null)
                 ContinueVictory();
         }
 
@@ -1359,8 +1399,10 @@ namespace RaidPartyManager.Presentation
             }
             else
             {
-                var units = preparing ? preparedEnemies : battle.Formation;
-                var unit = units.FirstOrDefault(candidate => candidate.Side == side && candidate.Position == position);
+                var unit = !preparing && side == Side.Enemy
+                    ? presentedEnemies.GetValueOrDefault(position)
+                    : (preparing ? preparedEnemies : battle.Formation)
+                        .FirstOrDefault(candidate => candidate.Side == side && candidate.Position == position);
                 id = unit?.Id;
                 var appearance = id != null && !preparing ? appearances[id] : (unit?.Character, unit?.Stats.Health ?? 0);
                 character = appearance.Item1;
@@ -1379,7 +1421,8 @@ namespace RaidPartyManager.Presentation
             {
                 if (!battleSprites.TryGetValue(id, out sprite) || sprite.Sheet != illustration)
                     battleSprites[id] = sprite = new BattleSpriteView(illustration, content.BattleAttackFor(character.Id),
-                        character.Profession, position, side == Side.Enemy, stage, usesPortrait: sheet == null, fallSound: BattleSounds.Fall(character));
+                        character.Profession, position, side == Side.Enemy, stage, usesPortrait: sheet == null, fallSound: BattleSounds.Fall(character),
+                        auraId: character.IsSuper ? character.Id : null);
                 sprite.Figure.Performer = new DockSet.Player(side == Side.Enemy, content.BattleWalkFor(character.Id), sheet);
                 sprite.style.top = 5 + portraitHeight - PortraitHeight(character.PositionSlots);
                 sprite.RemoveFromHierarchy();
@@ -1554,7 +1597,7 @@ namespace RaidPartyManager.Presentation
             });
 
             var energy = phase != Phase.Preparation && partyEnergy.TryGetValue(id, out var current)
-                ? current : BattleEnergy.Full(equippedItems.Where(item => item != null), bonusEnergy);
+                ? current : BattleEnergy.Full(equippedItems.Where(item => item != null), bonusEnergy, character);
             var lamps = new FootlightRow(energy, litFootlights.TryGetValue(id, out int lit) ? lit : -1);
             // The lamps stand on the lip in front of the riser, overlapping its foot for depth.
             lamps.style.marginTop = -8;
@@ -1734,7 +1777,7 @@ namespace RaidPartyManager.Presentation
                 inspectionPointer = pointer;
                 var member = run.Members.FirstOrDefault(m => m.Id == id);
                 var details = new BattleCharacterDetails(position, character, equipment, skills, content.IconFor,
-                    member?.Trait ?? PlayerTrait.None, member?.Personality ?? character.Personality, disabledSlots);
+                    member?.Trait ?? PlayerTrait.None, member?.Personality ?? character.Personality, disabledSlots, member?.SecondTrait ?? PlayerTrait.None);
                 characterDetails = details;
                 details.RegisterCallback<GeometryChangedEvent>(_ => details.PositionAt(root, portrait));
                 root.Add(details);
@@ -1764,11 +1807,16 @@ namespace RaidPartyManager.Presentation
         private IReadOnlyList<EquipmentDefinition> LootChoices =>
             adventure?.Current is { Resolved: false } visit ? visit.Rewards : standaloneChoices;
 
+        private BattleEquipmentChoices RegularLoot => adventure?.Current?.Battle?.RegularEquipment ?? standaloneRegularLoot;
+
+        private bool HasUnclaimedVictoryRewards => victoryRewards.HasUnclaimed || LootChoices.Count > 0 ||
+            RegularLoot is { PicksRemaining: > 0 };
+
         private void ContinueVictory()
         {
             if (gardenBloom != null) return;
             var overlay = root.Q("victory-rewards");
-            if (victoryRewards.HasUnclaimed || LootChoices.Count > 0)
+            if (HasUnclaimedVictoryRewards)
             {
                 if (overlay == null)
                     Render();
@@ -1845,21 +1893,29 @@ namespace RaidPartyManager.Presentation
                 row.Add(RewardButton($"{victoryRewards.Gold} 金币", null, "claim-gold", new GoldRewardIcon(),
                     button => Claim(button, () => victoryRewards.ClaimGold(run))));
             var choices = LootChoices;
-            CharacterCodexProgress.RecordItems(victoryRewards.Items.Concat(choices));
+            var regular = RegularLoot;
+            CharacterCodexProgress.RecordItems(victoryRewards.Items.Concat(choices)
+                .Concat(regular?.Options ?? Array.Empty<EquipmentDefinition>()));
             var choiceRow = choices.Count > 1 ? RewardRow() : row;
             for (int i = 0; i < choices.Count; i++)
             {
                 int index = i;
                 ItemButton(choiceRow, choices[index], "claim-route-loot-" + index,
                     () => {
-                        if (adventure != null) return adventure.ClaimReward(index);
+                        if (adventure != null)
+                        {
+                            bool claimed = adventure.ClaimReward(index);
+                            if (claimed && regular != null)
+                                TheatreAudience.Discuss(AudienceTopic.HuntResult, "专属收下");
+                            return claimed;
+                        }
                         if (index >= standaloneChoices.Length) return false;
                         run.AddEquipment(standaloneChoices[index]);
                         standaloneChoices = Array.Empty<EquipmentDefinition>();
                         return true;
                     });
             }
-            if (row.childCount == 0 && choices.Count == 0)
+            if (!HasUnclaimedVictoryRewards)
                 rewards.Add(SettlementArt.Note("战利品已全部收下", SettlementArt.InkSoft, 13));
             if (row.childCount > 0)
                 rewards.Add(row);
@@ -1873,7 +1929,23 @@ namespace RaidPartyManager.Presentation
                 rewards.Add(label);
                 rewards.Add(choiceRow);
             }
-            if (victoryRewards.HasUnclaimed || choices.Count > 0)
+            if (regular is { PicksRemaining: > 0 })
+            {
+                var label = SettlementArt.Note($"常规装备 · 3 选 2 · 还可选 {regular.PicksRemaining} 件", SettlementArt.Ochre, 13);
+                label.name = "regular-loot-choice-count";
+                label.style.unityFontStyleAndWeight = FontStyle.Bold;
+                rewards.Add(label);
+                var regularRow = RewardRow();
+                regularRow.name = "regular-loot-choices";
+                for (int i = 0; i < regular.Options.Count; i++)
+                {
+                    int index = i;
+                    if (regular.Options[index] is { } item)
+                        ItemButton(regularRow, item, "claim-regular-loot-" + index, () => regular.Claim(run, index));
+                }
+                rewards.Add(regularRow);
+            }
+            if (HasUnclaimedVictoryRewards)
             {
                 var hint = SettlementArt.Note("点选战利品，收入背包", SettlementArt.InkSoft, 12);
                 hint.name = "claim-hint";
@@ -1881,11 +1953,11 @@ namespace RaidPartyManager.Presentation
                 rewards.Add(hint);
             }
             if (adventure?.Current?.Battle?.Kind == NodeKind.Boss)
-                rewards.Add(SettlementArt.Note("首领已击败，全队恢复 50% 最大生命值。", SettlementArt.AllyInk, 13));
+                rewards.Add(SettlementArt.Note(adventure.InBloodMoon ? "血月猎场休整，全队已回满生命。" : "首领已击败，全队恢复 50% 最大生命值。", SettlementArt.AllyInk, 13));
             if (adventure?.Current?.Battle?.BloomWaitingForRoom == true)
                 rewards.Add(SettlementArt.Note("种子已经成熟。腾出一个队伍空位，再装备它赢一场即可招募花匠。", SettlementArt.Ink, 13));
 
-            if (!victoryRewards.HasUnclaimed && choices.Count == 0)
+            if (!HasUnclaimedVictoryRewards)
                 panel.Add(SettlementArt.Ribbon("继续", "continue-after-ratings", ContinueVictory));
             FinishSettlementPanel(panel);
             topBar.BringRewardFlightsToFront();

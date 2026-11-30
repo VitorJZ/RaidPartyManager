@@ -9,14 +9,23 @@ namespace RaidPartyManager.Presentation
     internal sealed partial class DockEventStage : ServiceStage
     {
         internal bool Cemetery { get; }
+        internal bool BloodMoon { get; }
         internal bool Capital { get; }
 
         public DockEventStage(Transform owner, VisualElement panel, ServiceStageArt art, bool treasure,
-            AdventureEventKind? play = null, bool graveyard = false, bool capital = false, int cityDistrict = 0)
+            AdventureEventKind? play = null, bool graveyard = false, bool capital = false, int cityDistrict = 0, bool bloodMoon = false)
             : base(owner, panel, art, capital || CapitalStories.Contains(play) ? StageLighting.Clockwork(VenueFor(play)) : StageLighting.For(graveyard || GraveStories.Contains(play) || play == AdventureEventKind.GraveSeed, VenueFor(play)))
         {
             Cemetery = graveyard || GraveStories.Contains(play) || play == AdventureEventKind.GraveSeed;
             Capital = capital || CapitalStories.Contains(play);
+            BloodMoon = bloodMoon;
+            if (bloodMoon)
+            {
+                HangBackdrop("血月林道", Resources.Load<Texture2D>("Hunt/HuntingGround"));
+                GraveyardFloor();
+                FloorProp("猎场荆丛", art.ferns, -4.6f, .5f, 2.4f, -9);
+                return;
+            }
             if (Capital)
             {
                 DressCapital(CapitalStories.Contains(play) ? CapitalStories.For(play.Value).District : cityDistrict);
@@ -222,26 +231,9 @@ namespace RaidPartyManager.Presentation
             resident.enabled = residentShadow.enabled = progress < 1;
         }
 
-        private BattleStage battleCast;
         internal BattleStage BattleCast(VisualElement panel, BattleStageArt battleArt, double now) =>
-            battleCast = new BattleStage(stage, camera, panel, battleArt, null, now, house);
+            new BattleStage(stage, camera, panel, battleArt, null, now, house);
 
-        protected override Bounds FocusBounds()
-        {
-            if (battleCast is { IsActive: true }) return battleCast.FocusBounds;
-
-            var wide = base.FocusBounds();
-            if (zoom <= 0) return wide;
-
-            var props = cases[0] != null ? cases : bottles[0] != null ? bottles : hats;
-            var subject = new Bounds();
-            foreach (var prop in props)
-                if (prop != null) IncludeActor(ref subject, prop);
-
-            return subject.size.y > 0
-                ? StageTiltShift.BlendFocus(wide, subject, Mathf.SmoothStep(0, 1, zoom))
-                : wide;
-        }
 
         private readonly MeshRenderer[] bottles = new MeshRenderer[3];
         private readonly MeshRenderer[] hats = new MeshRenderer[3];

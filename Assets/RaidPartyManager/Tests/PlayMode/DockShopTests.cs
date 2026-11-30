@@ -23,6 +23,75 @@ namespace RaidPartyManager.Tests
             .GetMethod("ResetPlaySession", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, null);
 
         [UnityTest]
+        public IEnumerator FusionCounterAnimatesFourFramesAndUpgradesBothItemTypes()
+        {
+            yield return SceneManager.LoadSceneAsync("DockShop");
+            yield return null;
+            var shop = Object.FindAnyObjectByType<DockShop>();
+            var root = shop.GetComponent<UIDocument>().rootVisualElement;
+            var party = (PartyRun)typeof(DockShop).GetField("party", Private).GetValue(shop);
+            var content = (EncounterData)typeof(DockShop).GetField("content", Private).GetValue(shop);
+            var armor = content.StartingEquipment.First(item => item.Effect == EquipmentEffect.StoneArmor);
+            var book = content.SkillBooks.First();
+            var ring = content.StartingEquipment.First(item => item.Effect == EquipmentEffect.LightningRing);
+            party.AddEquipment(ring);
+            party.AddEquipment(ring);
+            foreach (var item in new EquipmentDefinition[] { armor, book })
+                for (int i = party.BackpackItems.Count(copy => copy.Definition.Id == item.Id); i < 4; i++)
+                    party.AddEquipment(item);
+            var wearer = party.Members.First(member => !member.IsAway);
+            var wornCopy = party.Inventory.First(copy => copy.Definition.Id == armor.Id);
+            Assert.That(party.TryEquip(wearer.Id, 0, wornCopy.Id), Is.True);
+            var machine = shop.transform.Find("Service theatre/Fusion press").GetComponent<MeshRenderer>();
+            var properties = new MaterialPropertyBlock();
+            var frames = new System.Collections.Generic.HashSet<Vector4>();
+            Press(root, "shop-fusion-counter");
+            var panel = root.Q("shop-fusion-panel");
+            float deadline = Time.realtimeSinceStartup + 5;
+            while ((panel.resolvedStyle.display != DisplayStyle.Flex || frames.Count < 4) && Time.realtimeSinceStartup < deadline)
+            {
+                machine.GetPropertyBlock(properties);
+                frames.Add(properties.GetVector("_MainTex_ST"));
+                yield return null;
+            }
+            Assert.That(frames, Has.Count.EqualTo(4));
+            var sheet = Resources.Load<Texture2D>("FusionPress");
+            Assert.That(sheet, Is.Not.Null);
+            Assert.That(properties.GetTexture("_MainTex"), Is.SameAs(sheet));
+            Assert.That(panel.resolvedStyle.display, Is.EqualTo(DisplayStyle.Flex));
+            Assert.That(panel.Q("fuse-item-" + ring.Id), Is.Null);
+            Assert.That(OfferViews(root).All(offer => offer.pickingMode == PickingMode.Ignore), Is.True);
+            var armorRow = panel.Q<Button>("fuse-item-" + armor.Id);
+            Enter(armorRow);
+            var tooltip = root.Q("equipment-tooltip");
+            Assert.That(tooltip.Q<Label>("equipment-tooltip-name").text, Is.EqualTo("高级" + armor.Name));
+            Assert.That(tooltip.Q<Label>("equipment-tooltip-description").text, Does.Contain("4点护甲"));
+            foreach (var item in new EquipmentDefinition[] { armor, book })
+            {
+                Press(panel, "fuse-item-" + item.Id);
+                Assert.That(panel.Q<Button>("shop-confirm-fusion").text, Does.Contain("20"));
+                Press(panel, "shop-confirm-fusion");
+                Assert.That(panel.Q("shop-fusion-preview").Q(className: "item-quality-gold"), Is.Not.Null);
+                Press(panel, "fuse-item-" + item.Id);
+                Press(panel, "shop-confirm-fusion");
+                Press(panel, "fuse-item-" + item.WithQuality(ItemQuality.Gold).Id);
+                Assert.That(panel.Q<Button>("shop-confirm-fusion").text, Does.Contain("50"));
+                Press(panel, "shop-confirm-fusion");
+                Assert.That(panel.Q("shop-fusion-preview").Q(className: "item-quality-diamond"), Is.Not.Null);
+                string product = item.WithQuality(ItemQuality.Diamond).Id;
+                if (item == armor)
+                {
+                    var kept = party.Inventory.Single(copy => copy.Definition.Id == product);
+                    Assert.That(party.Members.Single(member => member.Id == wearer.Id).EquipmentIds[0], Is.EqualTo(kept.Id));
+                }
+                else Assert.That(party.BackpackItems.Count(copy => copy.Definition.Id == product), Is.EqualTo(1));
+            }
+            Assert.That(root.Q<Label>("shop-gold").text, Is.EqualTo("金币  819"));
+            Press(panel, "shop-close-fusion");
+            Assert.That(root.Q("shop-fusion-panel"), Is.Null);
+        }
+
+        [UnityTest]
         public IEnumerator SellingEquipmentAndBooksAtTheCounterPaysTheDisplayedPriceOnce()
         {
             yield return SceneManager.LoadSceneAsync("DockShop");
@@ -67,7 +136,7 @@ namespace RaidPartyManager.Tests
         {
             yield return SceneManager.LoadSceneAsync("MainMenu");
             yield return null;
-            Press(MenuRoot(), "open-battle");
+            yield return SceneManager.LoadSceneAsync("BattlePrototype");
             yield return WaitForScene("BattlePrototype");
             int startingItems = InventoryCount();
             var battleRoot = Object.FindAnyObjectByType<BattlePrototype>().GetComponent<UIDocument>().rootVisualElement;
@@ -195,7 +264,7 @@ namespace RaidPartyManager.Tests
             Press(root, "open-settings");
             Press(root, "return-main-menu");
             yield return WaitForScene("MainMenu");
-            Press(MenuRoot(), "open-battle");
+            yield return SceneManager.LoadSceneAsync("BattlePrototype");
             yield return WaitForScene("BattlePrototype");
             Assert.That(InventoryCount(), Is.EqualTo(startingItems + 2));
         }
@@ -325,9 +394,18 @@ namespace RaidPartyManager.Tests
             Assert.That(offers.Skip(5).Select(offer => OfferItem(shop, offer)).ToArray(), Has.Length.EqualTo(3).And.All.InstanceOf<SkillBookDefinition>());
             Assert.That(merchant.position.x, Is.LessThan(0));
 
+            var chair = GameObject.Find("Stalls/Front row/Seat L1").transform;
+            var spectator = chair.GetChild(0);
+            var seatPosition = chair.position;
+            var spectatorPosition = spectator.position;
+            var wideMark = Camera.main.WorldToViewportPoint(spectatorPosition);
+
             Press(root, "shop-books-counter");
             yield return null;
             yield return WaitForCounter(root);
+            Assert.That(chair.position, Is.EqualTo(seatPosition));
+            Assert.That(spectator.position, Is.EqualTo(spectatorPosition));
+            Assert.That(Vector3.Distance(Camera.main.WorldToViewportPoint(spectator.position), wideMark), Is.GreaterThan(.05f));
             Assert.That(merchant.position.x, Is.GreaterThan(0));
             Assert.That(offers[0].pickingMode, Is.EqualTo(PickingMode.Ignore));
             Assert.That(offers[5].pickingMode, Is.EqualTo(PickingMode.Position));
@@ -461,9 +539,6 @@ namespace RaidPartyManager.Tests
             var inventory = (IEnumerable)run.GetType().GetProperty("Inventory").GetValue(run);
             return inventory.Cast<object>().Count();
         }
-
-        private static VisualElement MenuRoot() =>
-            Object.FindAnyObjectByType<PrototypeSceneMenu>().GetComponent<UIDocument>().rootVisualElement;
 
         private static IEnumerator WaitForScene(string name)
         {

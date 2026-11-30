@@ -179,13 +179,19 @@ namespace RaidPartyManager.Presentation
         private void RenderRoute()
         {
             if (run.Current != null) return;
-            if (stage != null && (stage.Cemetery != run.InGraveyard || stage.Capital != run.InCapital))
+            if (stage != null && (stage.Cemetery != run.InGraveyard || stage.Capital != run.InCapital || stage.BloodMoon != run.InBloodMoon))
             {
                 stage.Dispose();
                 stage = null;
             }
-            stage ??= new DockEventStage(transform, root, stageArt, false, graveyard: run.InGraveyard, capital: run.InCapital, cityDistrict: Mathf.Clamp((run.Stage - 1) / 3, 0, 2));
-            if (run.Stage == 1 && (run.InGraveyard || run.InCapital || !DockPlayhouse.HoldingSet))
+            if (stage == null)
+            {
+                stage = new DockEventStage(transform, root, stageArt, false, graveyard: run.InGraveyard, capital: run.InCapital,
+                    cityDistrict: Mathf.Clamp((run.Stage - 1) / 3, 0, 2), bloodMoon: run.InBloodMoon);
+                if (run.InBloodMoon && run.Stage == 1)
+                    TheatreAudience.Discuss(AudienceTopic.HuntArrival, "林口");
+            }
+            if (run.Stage == 1 && (run.InGraveyard || run.InCapital || run.InBloodMoon || !DockPlayhouse.HoldingSet))
                 stage.ShowCompany(run.Party, assets.Encounter);
             HideBackdrop();
             root.style.backgroundColor = Color.clear;

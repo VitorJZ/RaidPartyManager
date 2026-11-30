@@ -66,7 +66,7 @@ namespace RaidPartyManager.Tests
         [Test, Explicit("Manual full-campaign economy audit")]
         public void SampleCampaigns()
         {
-            var scenes = new[] { "Roadside", "WhisperingGraveyard", "ClockworkCapital" }
+            var scenes = new[] { "Roadside", "WhisperingGraveyard", "ClockworkCapital", "BloodMoon" }
                 .Select(name => AssetDatabase.LoadAssetAtPath<EncounterAsset>(
                     $"Assets/RaidPartyManager/PrototypeData/{name}Encounter.asset").ToData()).ToArray();
             var priceField = typeof(PlayerMarket).GetField("prices", BindingFlags.NonPublic | BindingFlags.Static);
@@ -99,7 +99,7 @@ namespace RaidPartyManager.Tests
                     for (int seed = 0; seed < count; seed++)
                     {
                         scenario.Trials.Add(Play(scenes, seed));
-                        if ((seed + 1) % 50 == 0) Debug.Log($"AUDIT {scenario.Name}: {seed + 1}/{count}; wins {scenario.Trials.Count(t => t.FloorsCleared == 3)}");
+                        if ((seed + 1) % 50 == 0) Debug.Log($"AUDIT {scenario.Name}: {seed + 1}/{count}; wins {scenario.Trials.Count(t => t.FloorsCleared == scenes.Length)}");
                     }
                 }
             }
@@ -150,7 +150,7 @@ namespace RaidPartyManager.Tests
             var row = new Trial { Seed = seed, Starters = string.Join("/", pair.Select(c => c.Name)) };
             int guard = 0;
             bool pactSeen = false;
-            while (!run.Failed && !run.CampaignWon && guard++ < 40)
+            while (!run.Failed && !run.CampaignWon && guard++ < scenes.Length * DockRoute.Stages + 5)
             {
                 bool reserveBook = preparePact && run.Floor == 1 && !pactSeen;
                 Prepare(party, reserveBook);
@@ -184,7 +184,7 @@ namespace RaidPartyManager.Tests
                     for (int i = 0; i < rewards.Items.Count; i++) rewards.ClaimItem(party, i);
                     if (visit.NeedsEvolution) Evolve(run, false);
                     if (!visit.Resolved && visit.Rewards.Count > 0) TakeReward(run);
-                    if (visit.Kind == NodeKind.Boss) row.FloorsCleared = floor;
+                    if (visit.Kind == NodeKind.Boss && stage == DockRoute.Stages) row.FloorsCleared = floor;
                 }
                 else if (visit.Kind == NodeKind.Town) Town(run, row, reserveBook);
                 else if (visit.Kind == NodeKind.Camp) Camp(run);
@@ -276,7 +276,7 @@ namespace RaidPartyManager.Tests
                 SkillEffect.CloudPiercer => 10, SkillEffect.FleshFeast => 12, SkillEffect.VenomSurge => 8,
                 _ => 10
             };
-            return book.Cost <= 2 + m.BonusEnergy ? value : book.Cost <= 4 ? value * .4 : 0;
+            return book.Cost <= m.Character.BaseEnergyCapacity + m.BonusEnergy ? value : book.Cost <= 4 ? value * .4 : 0;
         }
 
         private static void Town(AdventureRun run, Trial row, bool reserveBook)
@@ -348,9 +348,12 @@ namespace RaidPartyManager.Tests
 
         private static void TakeReward(AdventureRun run)
         {
-            int best = Enumerable.Range(0, run.Current.Rewards.Count).OrderByDescending(i =>
+            while (!run.Current.Resolved && run.Current.Rewards.Count > 0)
+            {
+                int best = Enumerable.Range(0, run.Current.Rewards.Count).OrderByDescending(i =>
                 ShopValue(run.Current.Rewards[i], run.Party) + (run.Current.Rewards[i].BossExclusive ? 3 : 0)).First();
-            Require(run.ClaimReward(best), "claim reward", -1);
+                Require(run.ClaimReward(best), "claim reward", -1);
+            }
         }
 
         private static void Event(AdventureRun run)

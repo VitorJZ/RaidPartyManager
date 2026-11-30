@@ -44,6 +44,8 @@ namespace RaidPartyManager.Presentation
         private readonly SoundCue fallSound;
         private bool pendingFall;
         private bool retreating;
+        private double arrivalStarted;
+        private float arrivalDuration;
         private Texture2D retreatWalk;
         private Vector2 poseScale = Vector2.one;
 
@@ -59,7 +61,7 @@ namespace RaidPartyManager.Presentation
         public Translate PoseTranslate => figure.style.translate.value;
 
         public BattleSpriteView(Texture2D sheet, Texture2D attackSheet, Profession profession, int position, bool facesLeft,
-            BattleStage stage, bool usesPortrait = false, SoundCue fallSound = SoundCue.None)
+            BattleStage stage, bool usesPortrait = false, SoundCue fallSound = SoundCue.None, string auraId = null)
         {
             name = "profession-portrait-art";
             Stage = stage;
@@ -85,9 +87,9 @@ namespace RaidPartyManager.Presentation
             style.bottom = 3;
             style.left = style.right = 5;
 
-            figure = new StageActorImage(stage, keepsStageFocus: facesLeft)
+            figure = new StageActorImage(stage)
             {
-                name = "battle-sprite",
+                name = "battle-sprite", AuraId = auraId,
                 image = sheet,
                 scaleMode = ScaleMode.StretchToFill,
                 pickingMode = PickingMode.Ignore
@@ -114,7 +116,7 @@ namespace RaidPartyManager.Presentation
                 return;
 
             float ratio = UsesPortrait ? (float)Sheet.width / Sheet.height :
-                (float)(Sheet.width / Columns) / (Sheet.height / Rows);
+                (float)(Sheet.width / (AnimationCels.EightFrames(Sheet) ? 8 : Columns)) / (Sheet.height / Rows);
             float width = Mathf.Min(size.x, size.y * ratio);
             float height = width / ratio;
             figure.style.left = (size.x - width) * 0.5f;
@@ -145,12 +147,18 @@ namespace RaidPartyManager.Presentation
         }
 
         public Vector2 PoseSize(Vector2 idleSize) => UsesPortrait ? idleSize : Vector2.Scale(idleSize,
-            new Vector2(Figure.sourceRect.width / (Sheet.width / Columns), Figure.sourceRect.height / (Sheet.height / Rows)));
+            new Vector2(Figure.sourceRect.width / (Sheet.width / (AnimationCels.EightFrames(Sheet) ? 8 : Columns)), Figure.sourceRect.height / (Sheet.height / Rows)));
 
         public void PlayHit(double now)
         {
             if (alive == true)
                 SetMotion(Motion.Hit, now);
+        }
+
+        public void PlayArrival(double now, float scale)
+        {
+            arrivalStarted = now;
+            arrivalDuration = .5f * scale;
         }
 
         public void PlayRetreat(double now, Texture2D walkSheet)
@@ -286,6 +294,14 @@ namespace RaidPartyManager.Presentation
             ShowFrame(frame);
             if (UsesPortrait)
                 PosePortrait(elapsed, actionLength, ref offset, ref lift);
+            if (arrivalDuration > 0)
+            {
+                float progress = Mathf.Clamp01((float)(now - arrivalStarted) / arrivalDuration);
+                figure.style.opacity = Mathf.Clamp01(progress * 3f);
+                lift -= 46f * (1f - Mathf.SmoothStep(0f, 1f, progress));
+                if (progress >= 1f)
+                    arrivalDuration = 0;
+            }
             figure.SetInk(tint);
             // Positive squash flattens and widens; negative stretches upward. Volume stays roughly constant.
             poseScale = new Vector2(1f + squash * 0.7f, 1f - squash);
@@ -404,6 +420,12 @@ namespace RaidPartyManager.Presentation
             int columns = usingAttack || rising ? AttackColumns : Columns;
             int rows = usingAttack || rising ? AttackRows : Rows;
             int index = rising ? frame - Rows * Columns : usingAttack ? frame - Columns : frame;
+            if (AnimationCels.EightFrames(texture))
+            {
+                index /= 2;
+                if (usingAttack || rising) rows = 2;
+                else columns = 8;
+            }
             int width = texture.width / columns;
             int height = texture.height / rows;
             figure.image = texture;

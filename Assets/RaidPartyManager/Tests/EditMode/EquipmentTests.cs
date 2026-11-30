@@ -19,7 +19,7 @@ namespace RaidPartyManager.Tests
             var encounter = AssetDatabase.LoadAssetAtPath<EncounterAsset>(
                 "Assets/RaidPartyManager/PrototypeData/RoadsideEncounter.asset").ToData();
             var stacks = encounter.StartingEquipment.Where(item => item.Effect != StrangeSeed).GroupBy(item => item.Id).ToArray();
-            Assert.That(stacks, Has.Length.EqualTo(59));
+            Assert.That(stacks, Has.Length.EqualTo(66));
             Assert.That(stacks.All(stack => stack.Count() == 4 && encounter.IconFor(stack.Key) != null), Is.True);
             var gourd = stacks.Single(stack => stack.Key == "zuixian-gourd").First();
             Assert.That((gourd.Tier, gourd.Price, gourd.CanDropInBattle), Is.EqualTo((1, 33, true)));
@@ -130,22 +130,25 @@ namespace RaidPartyManager.Tests
                 .Select(e => e.Amount), Is.EqualTo(new[] { firstDamage, secondDamage }));
         }
 
-        [Test]
-        public void GourdCountsAlliedPotionEffectsCapsAtSixAndDoesNotStackAcrossCopies()
+        [TestCase(ItemQuality.Standard, 2)]
+        [TestCase(ItemQuality.Gold, 4)]
+        [TestCase(ItemQuality.Diamond, 8)]
+        public void EveryAlliedPotionTriggerAddsTheStrongestGourdBonusForThisBattle(ItemQuality quality, int gain)
         {
-            var wearer = Unit("wearer", Side.Party, gear: Gear(ZuixianGourd, ZuixianGourd));
+            var gourd = Gear(ZuixianGourd).Single();
+            var wearer = Unit("wearer", Side.Party, gear: new[] { gourd, gourd.WithQuality(quality) });
             var drinker = Unit("drinker", Side.Party, 2, gear: Gear(MurkyWater, VigorPotion, PanaceaBottle));
             var foe = Unit("foe", Side.Enemy, stats: new Stats(1, 0, 0, 250), gear: Gear(GreedPotion));
             var result = new BattleSimulator(random: new FixedRoll(.1)).Simulate(
                 new BattleRequest("gourd", new[] { wearer, drinker, foe }, 3));
 
             Assert.That(result.Events.Where(e => e.ActionName == "醉仙葫芦").Select(e => e.Tick),
-                Is.EqualTo(new[] { 1, 1, 2 }));
+                Is.EqualTo(new[] { 1, 1, 2, 2, 3, 3 }));
             Assert.That(result.Events.Where(e => e.ActionName == VigorPotion.ToString()).Select(e => e.Tick),
                 Is.EqualTo(new[] { 1, 1, 2, 2, 3, 3 }));
             Assert.That(result.Events.Where(e => e.ActionName == "万能药瓶").Select(e => e.Tick), Is.EqualTo(new[] { 1, 2, 3 }));
             Assert.That(result.Events.Where(e => e.ActorId == wearer.Id && e.Kind == BattleEventKind.Action).Select(e => e.Amount),
-                Is.EqualTo(new[] { 9, 11, 11 }));
+                Is.EqualTo(new[] { 5 + 2 * gain, 5 + 4 * gain, 5 + 6 * gain }));
             Assert.That(result.PermanentAttackGains, Is.Empty);
         }
 
@@ -369,6 +372,52 @@ namespace RaidPartyManager.Tests
                 Is.EqualTo(new[] { first, second, RitualMask, first, second }));
         }
 
+        [TestCase(ItemQuality.Standard, 2)]
+        [TestCase(ItemQuality.Gold, 3)]
+        [TestCase(ItemQuality.Diamond, 5)]
+        public void RitualMaskRepeatsTraitsGearPoisonAndDecayOnBothSides(ItemQuality quality, int passes)
+        {
+            var mask = Gear(RitualMask)[0].WithQuality(quality);
+            var wearer = Unit("wearer", Side.Enemy, gear: new[] { mask });
+            var statuses = new Dictionary<StatusKind, int> { [StatusKind.Poison] = 5, [StatusKind.Weakened] = 5 };
+            var ally = Unit("ally", Side.Enemy, 2, gear: Gear(FirstFire), statuses: statuses);
+            var hero = Unit("hero", Side.Party, gear: Gear(FirstFire), statuses: statuses,
+                trait: CharacterTrait.GainShieldAtRoundEnd, traitPower: 2);
+            var result = Fight(wearer, ally, hero);
+            foreach (var unit in new[] { ally, hero })
+            {
+                var events = result.Events.Where(e => e.TargetId == unit.Id).ToArray();
+                Assert.That(events.Count(e => e.Equipment == FirstFire), Is.EqualTo(passes));
+                Assert.That(events.Where(e => e.PoisonDamage).Select(e => e.Amount),
+                    Is.EqualTo(Enumerable.Range(0, passes).Select(i => 5 - i)));
+                Assert.That(events.Count(e => e.ActionName == "回合状态递减"), Is.EqualTo(passes));
+            }
+            Assert.That(result.Events.Count(e => e.ActionName == "重甲护甲"), Is.EqualTo(passes));
+            Assert.That(result.Events.Count(e => e.Equipment == RitualMask && e.ActorId == wearer.Id), Is.EqualTo(passes - 1));
+        }
+
+        [Test]
+        public void RitualMaskRespectsTheLivingAlchemistsPoisonPreservation()
+        {
+            var alchemist = Unit("alchemist", Side.Party, gear: Gear(RitualMask),
+                trait: CharacterTrait.PoisonOpponentsAndPreservePoison, traitPower: 1);
+            var enemy = Unit("enemy", Side.Enemy, statuses: new Dictionary<StatusKind, int> { [StatusKind.Poison] = 2 });
+            var result = Fight(alchemist, enemy);
+            Assert.That(result.Events.Where(e => e.TargetId == enemy.Id && e.PoisonDamage).Select(e => e.Amount),
+                Is.EqualTo(new[] { 3, 3 }));
+        }
+
+        [Test]
+        public void SharedMaskCountsOnceAndSeparateMasksStackWithoutRecursion()
+        {
+            var hero = Unit("front", Side.Party, gear: Gear(FirstFire));
+            var rear = Unit("back", Side.Party, 2, gear: Gear(RedCord, RitualMask));
+            var enemy = Unit("foe", Side.Enemy, gear: Gear(RitualMask));
+            var battle = Fight(hero, rear, enemy);
+            Assert.That(battle.Events.Count(e => e.Equipment == RitualMask), Is.EqualTo(2));
+            Assert.That(battle.Events.Count(e => e.Equipment == FirstFire), Is.EqualTo(3));
+        }
+
         [TestCase(IceRing, WindGlove, 10)]
         [TestCase(WindGlove, IceRing, 5)]
         public void AdditionalHitSeesOnlyTheEquipmentEffectsAlreadyResolved(
@@ -390,7 +439,10 @@ namespace RaidPartyManager.Tests
                 statuses: new Dictionary<StatusKind, int> { { StatusKind.Poison, 3 } });
             var result = Fight(actor, Unit("enemy", Side.Enemy));
             Assert.That(result.Events.Single(entry => entry.ActionName == "红水晶吊坠").Amount, Is.EqualTo(2));
+            var poison = result.Events.Single(entry => entry.PoisonDamage && entry.TargetId == actor.Id);
             var poisonHeal = result.Events.Single(entry => entry.ActionName == "巫医玩偶");
+            Assert.That(poison.Amount, Is.EqualTo(3));
+            Assert.That(poisonHeal.TargetHealth, Is.EqualTo(poison.TargetHealth + 3));
             Assert.That(poisonHeal.Amount, Is.EqualTo(3));
             Assert.That(poisonHeal.VisualCue, Is.EqualTo(BattleVisualCue.RoundEndPoisonHeal));
 
@@ -406,6 +458,26 @@ namespace RaidPartyManager.Tests
                 Unit("enemy", Side.Enemy)).Events.Single(entry => entry.VisualCue == BattleVisualCue.RoundEndHeal);
             Assert.That(reversedPendant.TargetId, Is.EqualTo("enemy"));
             Assert.That(reversedPendant.ActionKind, Is.EqualTo(ActionKind.Attack));
+        }
+
+        [Test]
+        public void DollsHealFromActualPoisonLifeLossOnEitherSide()
+        {
+            var stun = new Dictionary<StatusKind, int> { [StatusKind.Stunned] = 1 };
+            var wearer = Unit("wearer", Side.Party, health: 10, gear: Gear(WitchDoctorDoll), statuses: stun);
+            var ally = Unit("ally", Side.Party, 2, statuses: new Dictionary<StatusKind, int>(stun) { [StatusKind.Poison] = 3 });
+            var foe = Unit("foe", Side.Enemy, health: 2, statuses: new Dictionary<StatusKind, int>(stun) { [StatusKind.Poison] = 7 });
+            var rival = Unit("rival", Side.Enemy, 2, health: 10, gear: Gear(WitchDoctorDoll), statuses: stun);
+            var immune = Unit("immune", Side.Enemy, 3, gear: Gear(InsulatingOrb),
+                statuses: new Dictionary<StatusKind, int>(stun) { [StatusKind.Poison] = 5 });
+
+            var battle = Fight(wearer, ally, foe, rival, immune);
+
+            Assert.That(battle.Events.Where(entry => entry.PoisonDamage).Select(entry => (entry.TargetId, entry.Amount)),
+                Is.EqualTo(new[] { (foe.Id, 2), (ally.Id, 3), (immune.Id, 0) }));
+            Assert.That(battle.Events.Where(entry => entry.Equipment == WitchDoctorDoll && entry.ActionKind == ActionKind.Heal)
+                .Select(entry => (entry.TargetId, entry.Amount)),
+                Is.EqualTo(new[] { (wearer.Id, 2), (rival.Id, 2), (wearer.Id, 3), (rival.Id, 3) }));
         }
 
         [Test]
@@ -544,7 +616,7 @@ namespace RaidPartyManager.Tests
         }
 
         [Test]
-        public void CharmBlocksOneLethalHitAndNonStackingThornsReflectOnce()
+        public void CharmAndTwoThornsPotionsReturnThreeTrueDamagePerHitEvenWhenCharmPreventsDeath()
         {
             var result = Fight(2, Unit("party", Side.Party, health: 3, gear: Gear(ElvenCharm, ThornsPotion, ThornsPotion)),
                 Unit("enemy", Side.Enemy, stats: new Stats(30, 0, 0, 60)));
@@ -552,8 +624,34 @@ namespace RaidPartyManager.Tests
             Assert.That(result.Events.Where(entry => entry.CharmTriggered).ToArray(), Is.EqualTo(new[] { hits[0] }));
             Assert.That(hits[0].TargetHealth, Is.EqualTo(15));
             Assert.That(hits[1].TargetHealth, Is.Zero);
-            Assert.That(result.Events.Count(entry => entry.ActionName == "荆棘" && entry.ActionKind == ActionKind.Attack),
-                Is.EqualTo(1));
+            var reflections = result.Events.Where(entry => entry.ActionName == "荆棘" && entry.ActionKind == ActionKind.Attack).ToArray();
+            Assert.That(reflections.Length, Is.EqualTo(2));
+            Assert.That(reflections.All(entry => entry.TargetId == "enemy" &&
+                entry.DamageTaken.Single() == (DamageType.True, 3)), Is.True);
+        }
+
+        [Test]
+        public void ThornsReturnThreeThroughDefensesOnOnePointHitsWithoutReflectingEachOther()
+        {
+            var thorns = new Dictionary<StatusKind, int> { [StatusKind.Thorns] = 3 };
+            var stats = new Stats(1, 99, 99, 30);
+            var result = Fight(Unit("a", Side.Party, stats: stats, statuses: thorns),
+                Unit("b", Side.Enemy, stats: stats, statuses: thorns));
+            var reflections = result.Events.Where(e => e.ActionName == "荆棘").ToArray();
+            Assert.That(reflections.Select(e => e.ActorId), Is.EquivalentTo(new[] { "a", "b" }));
+            Assert.That(reflections.All(e => e.DamageTaken.Single() == (DamageType.True, 3)), Is.True);
+        }
+
+        [Test]
+        public void ThornsReactToAHitAbsorbedByAShieldAndIgnorePeriodicPoison()
+        {
+            var party = Unit("guard", Side.Party, gear: Gear(FacelessCrown),
+                statuses: new Dictionary<StatusKind, int> { [StatusKind.Thorns] = 3, [StatusKind.Poison] = 1 });
+            var result = Fight(party, Unit("foe", Side.Enemy, stats: new Stats(1, 0, 0, 40)));
+            Assert.That(result.Events.Any(e => e.ActorId == "foe" && e.ShieldAbsorbed == 1), Is.True);
+            Assert.That(result.Events.Any(e => e.ActionName == "中毒" && e.PoisonDamage), Is.True);
+            var reflected = result.Events.Single(e => e.ActionName == "荆棘");
+            Assert.That((reflected.TargetId, reflected.DamageTaken.Single()), Is.EqualTo(("foe", (DamageType.True, 3))));
         }
 
         [Test]
@@ -973,18 +1071,23 @@ namespace RaidPartyManager.Tests
             Assert.That(Action(Fight(solo, enemy), solo.Id).Amount, Is.EqualTo(20));
         }
 
-        [TestCase(false, 1)]
-        [TestCase(true, 3)]
-        public void StaticPrismAddsOneLightningHitPerStatusLayer(bool hasThunderEye, int damagePerHit)
+        [TestCase(ItemQuality.Standard, false, 6, 1)]
+        [TestCase(ItemQuality.Standard, true, 6, 3)]
+        [TestCase(ItemQuality.Gold, false, 12, 1)]
+        [TestCase(ItemQuality.Gold, true, 12, 5)]
+        [TestCase(ItemQuality.Diamond, false, 24, 1)]
+        [TestCase(ItemQuality.Diamond, true, 24, 9)]
+        public void StaticPrismScalesHitCountAndThunderEyeScalesDamagePerHit(ItemQuality quality, bool hasThunderEye, int hits, int damagePerHit)
         {
-            var prism = Unit("prism", Side.Party, gear: hasThunderEye ? Gear(StaticPrism, ThunderEye) : Gear(StaticPrism),
+            var gear = hasThunderEye ? Gear(StaticPrism, ThunderEye) : Gear(StaticPrism);
+            var prism = Unit("prism", Side.Party, gear: gear.Select(item => item.WithQuality(quality)).ToArray(),
                 statuses: new Dictionary<StatusKind, int> { [StatusKind.Resolve] = 2, [StatusKind.Greed] = 1 });
-            var target = Unit("enemy", Side.Enemy, stats: new Stats(2, 0, 0, 50),
+            var target = Unit("enemy", Side.Enemy, stats: new Stats(2, 0, 0, 500),
                 statuses: new Dictionary<StatusKind, int> { [StatusKind.Chill] = 1, [StatusKind.Poison] = 2 });
             var hit = Action(Fight(prism, target), prism.Id);
-            Assert.That(hit.DamageTaken, Is.EqualTo(Enumerable.Repeat((DamageType.Lightning, damagePerHit), 6)
+            Assert.That(hit.DamageTaken, Is.EqualTo(Enumerable.Repeat((DamageType.Lightning, damagePerHit), hits)
                 .Prepend((DamageType.Physical, 5))));
-            Assert.That(hit.TargetHealth, Is.EqualTo(target.Health - 5 - 6 * damagePerHit));
+            Assert.That(hit.TargetHealth, Is.EqualTo(target.Health - 5 - hits * damagePerHit));
         }
 
         [Test]
@@ -1127,6 +1230,19 @@ namespace RaidPartyManager.Tests
                 Is.EqualTo(new[] { 2, 2, 2 }));
         }
 
+        [TestCase(ItemQuality.Gold, 2)]
+        [TestCase(ItemQuality.Diamond, 4)]
+        public void EquipmentQualityScalesFlatBonusesAndTriggeredEffects(ItemQuality quality, int power)
+        {
+            var armor = new EquipmentDefinition("armor", "岩石铠甲", new Stats(0, 1, 0, 0), effect: StoneArmor).WithQuality(quality);
+            var tree = Gear(MoneyTreeBranch)[0].WithQuality(quality);
+            var wearer = Unit("wearer", Side.Party, gear: new[] { armor, tree });
+            var battle = Fight(wearer, Unit("foe", Side.Enemy));
+            Assert.That(armor.Bonus.Defense, Is.EqualTo(power));
+            Assert.That(battle.Events.Single(entry => entry.ActionName == "岩石铠甲").Amount, Is.EqualTo(2 * power));
+            Assert.That(battle.GoldEarned, Is.EqualTo(2 * power));
+        }
+
         [Test]
         public void AdmiralWhistleStrikesTheLastEnemyOncePerRoundAndFrostChainChillsAllAtOpening()
         {
@@ -1263,12 +1379,56 @@ namespace RaidPartyManager.Tests
         }
 
         [Test]
+        public void LethalHitShowsFullDamageButLifestealAndRatingsUseHealthLost()
+        {
+            var attacker = Unit("attacker", Side.Party, health: 5, stats: new Stats(10, 0, 0, 20), gear: Gear(RubyPendant));
+            var fight = Fight(attacker, Unit("foe", Side.Enemy, health: 2));
+            var hit = Action(fight, attacker.Id);
+            Assert.That(hit.DamageForDisplay, Is.EqualTo(new[] { (DamageType.Physical, 10) }));
+            Assert.That(hit.DamageTaken, Is.EqualTo(new[] { (DamageType.Physical, 2) }));
+            Assert.That((hit.Amount, hit.TargetHealth), Is.EqualTo((2, 0)));
+            Assert.That(fight.Events.Single(e => e.Equipment == RubyPendant).Amount, Is.EqualTo(1));
+            Assert.That(fight.Ratings.Single(r => r.UnitId == attacker.Id).HealthDamage, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void LethalMixedHitShowsEveryComponentAfterShieldAbsorption()
+        {
+            var attack = new ActionDefinition("mixed", "混合伤害", ActionKind.Attack, TargetRule.FrontEnemy, 0,
+                additionalDamage: new[] { new DamageComponent(DamageType.Magic, 4, false) });
+            var attacker = Unit("attacker", Side.Party, basic: attack, stats: new Stats(10, 0, 0, 20));
+            var fight = Fight(attacker, Unit("foe", Side.Enemy, stats: new Stats(1, 0, 0, 2), gear: Gear(FacelessCrown)));
+            var hit = Action(fight, attacker.Id);
+            Assert.That(hit.ShieldAbsorbed, Is.EqualTo(5));
+            Assert.That(hit.DamageTaken, Is.EqualTo(new[] { (DamageType.Physical, 2) }));
+            Assert.That(hit.DamageForDisplay, Is.EqualTo(new[] { (DamageType.Physical, 5), (DamageType.Magic, 4) }));
+        }
+
+        [Test]
+        public void OverhealingShowsFullPowerButRootAndRatingsUseHealthRestored()
+        {
+            var healer = Unit("healer", Side.Party, health: 8, stats: new Stats(5, 0, 0, 10),
+                trait: CharacterTrait.HealAlly, gear: Gear(TreeRoot, LifePendant));
+            var foe = Unit("foe", Side.Enemy, statuses: new Dictionary<StatusKind, int> { [StatusKind.Stunned] = 1 });
+            var fight = Fight(healer, foe);
+            var action = Action(fight, healer.Id);
+            Assert.That((action.HealingForDisplay, action.Amount, action.TargetHealth), Is.EqualTo((5, 2, 10)));
+            var pendant = fight.Events.Single(e => e.Equipment == LifePendant);
+            Assert.That((pendant.HealingForDisplay, pendant.Amount, pendant.TargetHealth), Is.EqualTo((2, 0, 10)));
+            Assert.That(fight.Events.Single(e => e.Equipment == TreeRoot).Amount, Is.EqualTo(2));
+            Assert.That(fight.Ratings.Single(r => r.UnitId == healer.Id).Healing, Is.EqualTo(2));
+        }
+
+        [Test]
         public void AOneHealthPoisonKillCreditsTheDominantSourceAndNoOverkill()
         {
             var stunned = new Dictionary<StatusKind, int> { [StatusKind.Stunned] = 1 };
             var a = Unit("a", Side.Party, statuses: stunned, trait: CharacterTrait.PoisonOpponents, traitPower: 9);
             var b = Unit("b", Side.Party, 2, statuses: stunned, trait: CharacterTrait.PoisonOpponents, traitPower: 1);
-            var ratings = Fight(a, b, Unit("foe", Side.Enemy, health: 1)).Ratings.ToDictionary(r => r.UnitId);
+            var fight = Fight(a, b, Unit("foe", Side.Enemy, health: 1));
+            var tick = fight.Events.Single(e => e.PoisonDamage);
+            Assert.That(tick.DamageForDisplay, Is.EqualTo(new[] { (DamageType.True, 10) }));
+            var ratings = fight.Ratings.ToDictionary(r => r.UnitId);
             Assert.That((ratings["a"].PoisonDamage, ratings["a"].Kills), Is.EqualTo((1L, 1)));
             Assert.That((ratings["b"].PoisonDamage, ratings["b"].Kills), Is.EqualTo((0L, 0)));
         }

@@ -92,7 +92,7 @@ namespace RaidPartyManager.Presentation
             }
             var bounds = layer.WorldToLocal(body);
             float size = rebirth ? bounds.width * 1.4f
-                : SkillBookId == "skill-book-01" ? Mathf.Clamp(bounds.width * 1.78f, 64f, 186f)
+                : EquipmentDefinition.ArtworkId(SkillBookId) == "skill-book-01" ? Mathf.Clamp(bounds.width * 1.78f, 64f, 186f)
                 : fullBody ? Mathf.Clamp(bounds.width * 1.45f, 52f, 168f)
                 : signatureImage != null ? Mathf.Clamp(bounds.width * 1.10f, 49f, 124f)
                 : Mathf.Clamp(bounds.width * 0.87f, 36f, 112f);

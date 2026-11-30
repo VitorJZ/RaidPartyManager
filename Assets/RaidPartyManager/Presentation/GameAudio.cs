@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using RaidPartyManager.Run;
+using RaidPartyManager.Domain;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -93,6 +94,20 @@ namespace RaidPartyManager.Presentation
         {
             if (instance == null) return;
             var boss = bossId == null ? null : Resources.Load<AudioClip>("BossMusic/" + bossId);
+            if (boss == null && BloodMoonHunt.IsBoss(bossId))
+            {
+                string theme = bossId switch
+                {
+                    BloodMoonHunt.Wolf or BloodMoonHunt.Knight => "EnemyBlockadeAdmiral",
+                    BloodMoonHunt.Bear => "EnemyCrucibleRegent",
+                    BloodMoonHunt.Spider => "EnemySepulchralMatron",
+                    BloodMoonHunt.Bat => "EnemyDrownedLanternRay",
+                    BloodMoonHunt.Twins => "EnemyRoyalEngine",
+                    BloodMoonHunt.Prophet => "EnemyAstralGovernor",
+                    _ => "EnemyNamelessKing"
+                };
+                boss = Resources.Load<AudioClip>("BossMusic/" + theme);
+            }
             instance.battleMusicOwner = battle;
             instance.battleMusic = boss != null ? boss : LoadRegionalMusic(instance.region, MusicSetting.Battle);
             if (boss != null)
@@ -110,10 +125,11 @@ namespace RaidPartyManager.Presentation
         {
             if (instance == null) return;
             bool capital = run?.InCapital == true || CapitalStories.Contains(run?.Current?.Event);
-            bool cemetery = run?.InGraveyard == true || GraveStories.Contains(run?.Current?.Event);
+            bool cemetery = run?.InBloodMoon == true || run?.InGraveyard == true || GraveStories.Contains(run?.Current?.Event);
             var region = scene switch
             {
                 "WhisperingGraveyard" => MusicRegion.Graveyard,
+                "BloodMoonHunt" => MusicRegion.Graveyard,
                 "ClockworkCapital" => MusicRegion.Capital,
                 _ => capital ? MusicRegion.Capital : cemetery ? MusicRegion.Graveyard : MusicRegion.Dock
             };
@@ -130,7 +146,7 @@ namespace RaidPartyManager.Presentation
 
         private static MusicSetting? SettingFor(string scene) => scene switch
         {
-            "EventSelect" or "BattlePrototype" or "WhisperingGraveyard" or "ClockworkCapital" => MusicSetting.Exploration,
+            "EventSelect" or "BattlePrototype" or "WhisperingGraveyard" or "ClockworkCapital" or "BloodMoonHunt" => MusicSetting.Exploration,
             "Town" => MusicSetting.Town,
             "DockShop" => MusicSetting.Shop,
             "TalentMarket" => MusicSetting.TalentMarket,

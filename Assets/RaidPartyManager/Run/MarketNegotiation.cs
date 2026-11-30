@@ -12,10 +12,13 @@ namespace RaidPartyManager.Run
         public bool DiscussSale(string memberId)
         {
             if (!BrokerOpen || !Party.CanSellMember(memberId)) return false;
-            if (Current.BrokerMember == memberId && Current.BrokerCounter > 0) return true;
-            Current.BrokerMember = memberId;
-            Current.BrokerLastAsk = 0;
-            Current.BrokerCounter = Party.TransferOffer(memberId);
+            if (Current.BrokerMember != memberId)
+            {
+                Current.BrokerMember = memberId;
+                Current.BrokerLastAsk = 0;
+                Current.BrokerCounter = 0;
+            }
+            Current.BrokerCounter = Math.Max(Current.BrokerCounter, Party.TransferOffer(memberId));
             return true;
         }
 
@@ -24,7 +27,7 @@ namespace RaidPartyManager.Run
             if (!BrokerOpen) return MarketReply.Closed;
             if (asking < 1 || memberId != Current.BrokerMember || !Party.CanSellMember(memberId)) return MarketReply.Unavailable;
             int opening = Party.TransferOffer(memberId);
-            int counter = Current.BrokerCounter;
+            int counter = Math.Max(Current.BrokerCounter, opening);
             int ceiling = Math.Max(counter, Party.BrokerBudget(memberId, opening));
             long room = ceiling - counter;
             bool concession = Current.BrokerLastAsk > asking;

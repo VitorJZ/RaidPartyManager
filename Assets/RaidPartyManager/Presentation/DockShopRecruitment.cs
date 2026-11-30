@@ -261,8 +261,10 @@ namespace RaidPartyManager.Presentation
         private void DrawRecruit()
         {
             if (stage.RecruitmentSpinning || recruitHeld != null || replacementPanel != null) return;
+            int price = recruitment.NextPrice;
             bool drawn = adventure != null ? adventure.DrawShopRecruit() : recruitment.TryDraw(random, SpendTestCoins);
             if (!drawn) return;
+            TheatreAudience.React(AudienceDecision.Risk, $"拿 {price} 金币转一次转盘");
             if (adventure == null) standaloneRecruitPrice = recruitment.NextPrice;
             else if (isWheelEvent) AdventureFlow.AutoSave(adventure);
             RefreshGold();

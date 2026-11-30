@@ -4,7 +4,7 @@ namespace RaidPartyManager.Presentation
 {
     internal sealed class BossEntranceCue
     {
-        private enum Role { Admiral, Ray, King, Matron, Engine, Governor, Regent }
+        private enum Role { Admiral, Ray, King, Matron, Engine, Governor, Regent, Wolf, Bear, Spider, Bat, Knight, Twins, Prophet, HuntKing }
         private readonly Role role;
         internal readonly float Seconds, LeadBeat, Beat;
         internal readonly SoundCue LeadSound, Sound;
@@ -28,6 +28,14 @@ namespace RaidPartyManager.Presentation
             "EnemyRoyalEngine" => new(Role.Engine, 2.05f, .13f, SoundCue.BossEngineArrivalWhistle, .48f, SoundCue.BossEngineBrakeSkid),
             "EnemyAstralGovernor" => new(Role.Governor, 2.32f, .16f, SoundCue.BossGovernorArmillarySpin, .52f, SoundCue.BossGovernorAppearLock),
             "EnemyCrucibleRegent" => new(Role.Regent, 2.34f, .24f, SoundCue.BossRegentFurnaceOpen, .63f, SoundCue.BossRegentLanding),
+            "EnemyRedEyeWolf" => new(Role.Wolf, 2.05f, .12f, SoundCue.StepWetMonster, 0.47f, SoundCue.SkillWarCry),
+            "EnemyThornBear" => new(Role.Bear, 2.38f, .12f, SoundCue.StepHeavyArmor, 0.63f, SoundCue.SkillEarthquake),
+            "EnemySilkMother" => new(Role.Spider, 2.22f, .12f, SoundCue.EnemyScavengerSteal, 0.52f, SoundCue.SkillToxicCloud),
+            "EnemyMoonBat" => new(Role.Bat, 2.10f, .12f, SoundCue.BossMantarayColdMist, 0.42f, SoundCue.SkillCrimsonReap),
+            "EnemyHeadlessRider" => new(Role.Knight, 2.00f, .12f, SoundCue.StepHeavyArmor, 0.49f, SoundCue.SwingHeavy),
+            "EnemyTwinHunter" => new(Role.Twins, 1.80f, .12f, SoundCue.SkillFlashStep, 0.45f, SoundCue.BowRelease),
+            "EnemyBloodProphet" => new(Role.Prophet, 2.55f, .12f, SoundCue.EnemyJudgeBell, 0.57f, SoundCue.OrbCast),
+            "EnemyRedMoonKing" => new(Role.HuntKing, 2.72f, .12f, SoundCue.BossAdmiralWarning, 0.68f, SoundCue.BossCalamity),
             _ => null
         };
 
@@ -56,10 +64,37 @@ namespace RaidPartyManager.Presentation
         private static float Window(float start, float crest, float release, float end, float t) =>
             Ease(start, crest, t) * (1 - Ease(release, end, t));
 
-        internal Pose Actor(float t)
+        internal Pose Actor(float t, bool second = false)
         {
             switch (role)
             {
+                case Role.Wolf:
+                    float leap = Ease(.12f,.64f,t);
+                    return new Pose(1.55f * (1-leap), -.70f * Mathf.Sin(Mathf.PI*leap), angle: -12f * Mathf.Sin(2*Mathf.PI*leap));
+                case Role.Bear:
+                    float step = Ease(.10f,.67f,t);
+                    return new Pose(.68f*(1-step), -.065f*Mathf.Abs(Mathf.Sin(3*Mathf.PI*step)),
+                        .75f+.25f*step, angle: 4f*Mathf.Sin(3*Mathf.PI*step));
+                case Role.Spider:
+                    float thread = 1-Ease(.08f,.62f,t);
+                    return new Pose(.18f*thread*Mathf.Sin(3*Mathf.PI*t), -1.45f*thread, angle: 9*thread*Mathf.Sin(4*Mathf.PI*t));
+                case Role.Bat:
+                    float dive = Ease(.12f,.72f,t);
+                    return new Pose(-1.30f*(1-dive), -1.1f*(1-dive), .35f+.65f*dive, -28*(1-dive));
+                case Role.Knight:
+                    float gallop = Ease(.05f,.54f,t);
+                    return new Pose(2.20f*(1-gallop), -.11f*Mathf.Abs(Mathf.Sin(3*Mathf.PI*gallop)),
+                        angle: -6*Window(.46f,.55f,.60f,.80f,t));
+                case Role.Twins:
+                    float split = Ease(.15f,.66f,t);
+                    return new Pose((second ? -1 : 1)*.9f*(1-split), alpha: Ease(.08f,.36f,t));
+                case Role.Prophet:
+                    float veil = Ease(.12f,.75f,t);
+                    return new Pose(y: -.32f*(1-veil), scale: .72f+.28f*veil, alpha: veil);
+                case Role.HuntKing:
+                    float stride = Ease(.21f,.70f,t);
+                    return new Pose(y: -.10f*Mathf.Sin(Mathf.PI*stride), scale: .36f+.64f*stride,
+                        angle: -5*Window(.57f,.65f,.68f,.82f,t), alpha: Ease(.10f,.40f,t));
                 case Role.Admiral:
                     // Already at his gun. Brace, recoil at the report, recover the salute.
                     float recoil = Window(.54f, .59f, .60f, .78f, t);
@@ -146,6 +181,14 @@ namespace RaidPartyManager.Presentation
 
         internal Shot CameraAt(float t) => role switch
         {
+            Role.Wolf => new(Window(.10f,.35f,.55f,.90f,t), .62f,.47f,-.16f),
+            Role.Bear => new(Window(.25f,.55f,.71f,.95f,t), .77f,.58f),
+            Role.Spider => new(Window(.14f,.33f,.65f,.92f,t), .61f,.58f-.22f*Ease(.20f,.65f,t)),
+            Role.Bat => new(Window(.08f,.38f,.56f,.90f,t), .54f,.45f,-.10f),
+            Role.Knight => new(Window(.33f,.48f,.65f,.90f,t), .69f,.47f,-.14f),
+            Role.Twins => new(Window(.08f,.32f,.46f,.78f,t), .43f,.52f),
+            Role.Prophet => new(Window(.17f,.46f,.73f,.95f,t), .68f,.38f),
+            Role.HuntKing => new(Window(.10f,.51f,.75f,.98f,t), .82f,.52f),
             Role.Admiral => new(Window(.32f,.43f,.66f,.90f,t), .68f,.42f,.07f, .46f * (1 - Ease(.39f,.58f,t))),
             Role.Ray => new(Window(.18f,.60f,.66f,.93f,t), .60f,.51f,-.12f),
             Role.King => new(Window(.17f,.63f,.73f,.97f,t), .75f, .70f - .36f * Ease(.23f,.64f,t), propFocus: 1 - Ease(.24f,.58f,t)),

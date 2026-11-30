@@ -327,7 +327,7 @@ namespace RaidPartyManager.Tests
             yield return SceneManager.LoadSceneAsync("MainMenu");
             yield return null;
 
-            PressMenu("open-battle");
+            yield return SceneManager.LoadSceneAsync("BattlePrototype");
             yield return WaitForScene("BattlePrototype");
             var root = Object.FindAnyObjectByType<BattlePrototype>().GetComponent<UIDocument>().rootVisualElement;
             Press(root, "open-party-editor");
@@ -348,7 +348,7 @@ namespace RaidPartyManager.Tests
             Assert.That(Object.FindAnyObjectByType<PrototypeSceneMenu>().GetComponent<UIDocument>()
                 .rootVisualElement.Q("open-template"), Is.Null);
 
-            PressMenu("open-battle");
+            yield return SceneManager.LoadSceneAsync("BattlePrototype");
             yield return WaitForScene("BattlePrototype");
             root = Object.FindAnyObjectByType<BattlePrototype>().GetComponent<UIDocument>().rootVisualElement;
             Press(root, "open-party-editor");
@@ -426,7 +426,7 @@ namespace RaidPartyManager.Tests
             Press(root, "return-main-menu");
             yield return WaitForScene("MainMenu");
 
-            PressMenu("open-battle");
+            yield return SceneManager.LoadSceneAsync("BattlePrototype");
             yield return WaitForScene("BattlePrototype");
             root = Object.FindAnyObjectByType<BattlePrototype>().GetComponent<UIDocument>().rootVisualElement;
             Assert.That(root.Q<Button>("start").enabledInHierarchy, Is.True);
@@ -438,9 +438,6 @@ namespace RaidPartyManager.Tests
             Press(root, "edit-member-guard");
             Assert.That(FindBackpackCell(root, spentPotion), Is.Null);
         }
-
-        private static void PressMenu(string button) =>
-            Press(Object.FindAnyObjectByType<UIDocument>().rootVisualElement, button);
 
         private static IEnumerator WaitForScene(string name)
         {
@@ -1309,6 +1306,44 @@ namespace RaidPartyManager.Tests
         }
 
         [UnityTest]
+        public IEnumerator OverflowNumbersAppearAboveUnitsWithClampedHealthBars()
+        {
+            yield return SceneManager.LoadSceneAsync("BattlePrototype");
+            yield return null;
+            var scene = Object.FindAnyObjectByType<BattlePrototype>();
+            SetAttackAnimationTimeScale(scene, 0.30f);
+            var type = typeof(BattlePrototype);
+            var content = (EncounterData)type.GetField("content", PrivateInstance).GetValue(scene);
+            var model = content.Party.Single(unit => unit.Id == "guard").Character;
+            var healer = new CharacterDefinition(model.Id, model.Name, Profession.Warrior, model.Personality,
+                new Stats(5, 0, 0, 10), 1, new ActionDefinition("attack", "普攻", ActionKind.Attack, TargetRule.FrontEnemy, 5),
+                trait: CharacterTrait.HealAlly);
+            var party = new PartyRun(new[] { new PartyMemberStart("healer", healer, 1, 8) }, System.Array.Empty<EquipmentDefinition>());
+            var foe = content.EnemyRoster.First();
+            var target = new CharacterDefinition(foe.Id, foe.Name, foe.Profession, foe.Personality, new Stats(1, 0, 0, 10), 1, foe.BasicAttack);
+            var enemies = new PartyRun(new[] { new PartyMemberStart("foe", target, 1, 2,
+                new Dictionary<StatusKind, int> { [StatusKind.Stunned] = 3 }) }, System.Array.Empty<EquipmentDefinition>());
+            type.GetField("run", PrivateInstance).SetValue(scene, party);
+            type.GetField("enemyRun", PrivateInstance).SetValue(scene, enemies);
+            type.GetMethod("ResetDemo", PrivateInstance).Invoke(scene, new object[] { false });
+            var root = scene.GetComponent<UIDocument>().rootVisualElement;
+            Press(root, "start");
+
+            bool sawHealing = false, sawDamage = false;
+            float deadline = Time.realtimeSinceStartup + 8f;
+            while (!(sawHealing && sawDamage) && Time.realtimeSinceStartup < deadline)
+            {
+                sawHealing |= root.Q<Label>(className: "combat-number-healing")?.text == "+5" &&
+                    root.Q("party-position-1")?.Q<Label>("health-value")?.text == "10 / 10";
+                sawDamage |= root.Q<Label>(className: "combat-number-physical")?.text == "−10" &&
+                    root.Q("enemy-position-1")?.Q<Label>("health-value")?.text == "倒下  0 / 10";
+                yield return null;
+            }
+            Assert.That(sawHealing, Is.True, "8/10 healed for 5");
+            Assert.That(sawDamage, Is.True, "2/10 struck for 10");
+        }
+
+        [UnityTest]
         public IEnumerator RoundEndAnimationsShowActualHealthAndEmbersBeforeContinuing()
         {
             yield return SceneManager.LoadSceneAsync("BattlePrototype");
@@ -1407,11 +1442,11 @@ namespace RaidPartyManager.Tests
             Assert.That(triggers, Is.EqualTo(new[]
             {
                 "初始之火  余烬 ×1", "生命吊坠  +2 生命", "中毒  −2 生命",
-                "初始之火  余烬 ×2", "生命吊坠  +2 生命", "中毒  −2 生命"
+                "初始之火  余烬 ×2", "生命吊坠  +2 生命", "中毒  −1 生命"
             }));
             Assert.That(root.Q("battle-pause"), Is.Null);
             Assert.That(root.Q("round-end-effect"), Is.Null);
-            Assert.That(root.Q("party-position-1").Q<Label>("health-value").text, Is.EqualTo("9 / 24"));
+            Assert.That(root.Q("party-position-1").Q<Label>("health-value").text, Is.EqualTo("10 / 24"));
         }
 
         [UnityTest]
@@ -1911,12 +1946,13 @@ namespace RaidPartyManager.Tests
             Press(root, "edit-member-archer");
             Assert.That(root.Q("edit-item-gear-1"), Is.Not.Null);
             yield return null;
-            var slots = root.Q("character-slots").Children().SelectMany(group => group.Children()).ToArray();
-            Assert.That(slots.Select(slot => slot.name),
-                Is.EqualTo(new[] { "edit-slot-0", "edit-slot-1", "edit-slot-2", "skill-slot-0", "skill-slot-1" }));
-            foreach (var slot in slots)
-                Assert.That(slot.worldBound.xMin, Is.EqualTo(slots[0].worldBound.xMin).Within(1f));
-            Assert.That(slots[3].worldBound.yMin, Is.GreaterThan(slots[2].worldBound.yMax));
+            var equipment = root.Q("character-equipment");
+            var skills = root.Q("details-skill-slots");
+            Assert.That(equipment.Q("edit-slot-2"), Is.Not.Null);
+            Assert.That(skills.Q("skill-slot-1"), Is.Not.Null);
+            Assert.That(equipment.worldBound.xMax, Is.LessThan(skills.worldBound.xMin));
+            Assert.That(equipment.Q("edit-slot-0").worldBound.yMin,
+                Is.EqualTo(skills.Q("skill-slot-0").worldBound.yMin).Within(1f));
             Press(root, "close-character-details");
             Press(root, "back-party-editor");
 
@@ -1949,6 +1985,59 @@ namespace RaidPartyManager.Tests
             Assert.That(FrameRow(revived.Q<Image>("battle-sprite")), Is.Zero);
             Object.Destroy(hunter);
             Object.Destroy(encounter);
+        }
+
+        [UnityTest]
+        public IEnumerator EquippedFusedItemsKeepTheOriginalArtworkSize()
+        {
+            yield return SceneManager.LoadSceneAsync("BattlePrototype");
+            yield return WaitForScene("BattlePrototype");
+            var scene = Object.FindAnyObjectByType<BattlePrototype>();
+            var root = scene.GetComponent<UIDocument>().rootVisualElement;
+            var party = (PartyRun)typeof(BattlePrototype).GetField("run", PrivateInstance).GetValue(scene);
+            var content = (EncounterData)typeof(BattlePrototype).GetField("content", PrivateInstance).GetValue(scene);
+            var gear = content.StartingEquipment.First(item => item.Effect == EquipmentEffect.StoneArmor);
+            var artwork = content.IconFor(gear.Id);
+            Assert.That(artwork, Is.Not.Null);
+            var qualities = new[] { ItemQuality.Standard, ItemQuality.Gold, ItemQuality.Diamond };
+            for (int i = 0; i < qualities.Length; i++)
+            {
+                var item = party.AddEquipment(gear.WithQuality(qualities[i]));
+                Assert.That(party.TryEquip("guard", i, item.Id), Is.True);
+            }
+
+            Press(root, "open-party-editor");
+            Press(root, "edit-member-guard");
+            yield return null;
+            for (int i = 0; i < qualities.Length; i++)
+            {
+                var slot = root.Q("edit-slot-" + i);
+                var icon = slot.Q("equipment-icon");
+                var foreground = icon.Q<Image>();
+                Assert.That(foreground.image, Is.SameAs(artwork));
+                Assert.That(foreground.scaleMode, Is.EqualTo(ScaleMode.ScaleToFit));
+                Assert.That(foreground.worldBound.height, Is.GreaterThan(20));
+                Assert.That(foreground.worldBound.yMax, Is.LessThanOrEqualTo(slot.Q("equipped-name-" + i).worldBound.yMin + 1));
+                var standardSize = root.Q("edit-slot-0").Q<Image>().worldBound.size;
+                Assert.That(Vector2.Distance(foreground.worldBound.size, standardSize), Is.LessThan(.1f));
+                if (qualities[i] == ItemQuality.Standard)
+                    Assert.That(foreground.resolvedStyle.backgroundImage.texture, Is.Null);
+                else
+                    Assert.That(foreground.resolvedStyle.backgroundImage.texture?.name, Is.EqualTo("EquipmentQuality" + qualities[i]));
+            }
+
+            Press(root, "close-character-details");
+            Press(root, "back-party-editor");
+            yield return null;
+            var stand = root.Q("equipment-position-1");
+            for (int i = 0; i < qualities.Length; i++)
+            {
+                var slot = stand.Q("equipment-slot-" + (i + 1));
+                var foreground = slot.Q("equipment-icon").Q<Image>();
+                Assert.That(foreground.image, Is.SameAs(artwork));
+                Assert.That(slot.worldBound.height, Is.GreaterThan(10));
+                Assert.That(Vector2.Distance(foreground.worldBound.size, slot.worldBound.size), Is.LessThan(.1f));
+            }
         }
 
         [UnityTest]
@@ -2627,6 +2716,88 @@ namespace RaidPartyManager.Tests
             Assert.That(text.GetValue(voice), Is.Null);
         }
 
+        [Test]
+        public void AudienceCombosRequireResolvedEnemyDamageOrANewStatus()
+        {
+            var type = typeof(BattlePrototype).Assembly.GetType("RaidPartyManager.Presentation.AudienceBattleHighlights");
+            var tracker = System.Activator.CreateInstance(type, true);
+            var read = type.GetMethod("Read", PrivateInstance);
+            string Topic(BattleEvent e, params StatusStack[] before)
+            {
+                var play = read.Invoke(tracker, new object[] { e, e.ActorId, e.TargetId, e.ActorId is "A" or "B",
+                    e.TargetId == "A", 40, before });
+                return play?.GetType().GetField("Topic", PrivateInstance).GetValue(play).ToString();
+            }
+            BattleEvent Hit(int tick, string actor, string target, int amount, int hp = 25,
+                DamageType damage = DamageType.Physical, bool poison = false) =>
+                new(tick, BattleEventKind.Effect, actor, target, amount: amount, targetHealth: hp,
+                    damageTaken: new[] { (damage, amount) }, poisonDamage: poison);
+            BattleEvent Status(StatusKind kind, int layers, string name, string detail = null) =>
+                new(4, BattleEventKind.Effect, "A", "foe", name, ActionKind.Shield, targetHealth: 25,
+                    statusStacks: new[] { new StatusStack(kind, layers) }, detail: detail);
+
+            Assert.That(Topic(Hit(1, "foe", "A", 20)), Is.Null);
+            Assert.That(Topic(Hit(1, "foe", "foe", 20)), Is.Null);
+            Assert.That(Topic(Hit(1, "A", "foe", 0)), Is.Null);
+            Assert.That(Topic(Hit(1, "A", "foe", 1)), Is.Null);
+            Assert.That(Topic(Hit(1, "A", "foe", 1)), Is.Null);
+            Assert.That(Topic(Hit(2, "A", "foe", 1)), Is.Null, "The previous round's hits cannot extend this chain.");
+            Assert.That(Topic(Hit(2, "B", "foe", 1, hp: 0)), Is.EqualTo("Assist"));
+            Assert.That(Topic(Hit(3, "A", "foe", 4), new StatusStack(StatusKind.Frozen, 1)), Is.EqualTo("Shatter"));
+            Assert.That(Topic(Hit(4, "A", "foe", 4, damage: DamageType.Lightning), new StatusStack(StatusKind.Wet, 1)), Is.EqualTo("WetShock"));
+            Assert.That(Topic(Hit(5, "A", "foe", 4), new StatusStack(StatusKind.Exposed, 1)), Is.EqualTo("ExposedHit"));
+            Assert.That(Topic(Hit(6, null, "foe", 6, poison: true)), Is.EqualTo("PoisonTick"));
+            Assert.That(Topic(Status(StatusKind.Poison, 6, "中毒"), new StatusStack(StatusKind.Poison, 4)), Is.EqualTo("PoisonStack"));
+            Assert.That(Topic(Status(StatusKind.Poison, 6, "状态未生效"), new StatusStack(StatusKind.Poison, 6)), Is.Null);
+            Assert.That(Topic(Status(StatusKind.Evaporation, 1, "蒸发")), Is.EqualTo("Steam"));
+            Assert.That(Topic(Status(StatusKind.Frozen, 1, "冰冻", "寒冷达到 3 层"), new StatusStack(StatusKind.Chill, 2)), Is.EqualTo("ChillFreeze"));
+            Assert.That(Topic(Status(StatusKind.Frozen, 1, "直接冰冻")), Is.Null, "Direct freezing is not a wet/cold reaction.");
+        }
+
+        [UnityTest]
+        public IEnumerator AudienceNamesTheBurstMultiHitAndWetFreezeAsTheyHappen()
+        {
+            foreach (string moment in new[] { "Burst", "Flurry", "WetFreeze" })
+            {
+                yield return SceneManager.LoadSceneAsync("BattlePrototype");
+                yield return null;
+                var scene = Object.FindAnyObjectByType<BattlePrototype>();
+                var type = typeof(BattlePrototype);
+                var content = (EncounterData)type.GetField("content", PrivateInstance).GetValue(scene);
+                var actor = content.CharacterCatalog.Single(c => c.Id == "DeepSeaWhisper");
+                var parts = moment == "Flurry" ? new[] { new DamageComponent(DamageType.Fire, 2, false),
+                    new DamageComponent(DamageType.Lightning, 2, false) } : null;
+                var attack = new ActionDefinition("basic", "普攻", ActionKind.Attack, TargetRule.AnyEnemy, 0,
+                    damageType: DamageType.Physical, additionalDamage: parts);
+                var hero = new CharacterDefinition(actor.Id, actor.Name, actor.Profession, actor.Personality,
+                    new Stats(moment == "Burst" ? 22 : 3, 0, 0, 40), 1, attack, reach: AttackReach.Ranged,
+                    trait: moment == "WetFreeze" ? CharacterTrait.SoakEnemyEachRound : CharacterTrait.None, traitPower: 1);
+                var foe = content.Enemies[0].Character;
+                var dummy = new CharacterDefinition(foe.Id, foe.Name, foe.Profession, foe.Personality,
+                    new Stats(1, 0, 0, 100), 1, foe.BasicAttack);
+                var starting = moment == "WetFreeze" ? new Dictionary<StatusKind, int> { [StatusKind.Chill] = 1 } : null;
+                var empty = System.Array.Empty<EquipmentDefinition>();
+                type.GetField("run", PrivateInstance).SetValue(scene, new PartyRun(new[] { new PartyMemberStart("hero", hero, 1, 40) }, empty));
+                type.GetField("enemyRun", PrivateInstance).SetValue(scene, new PartyRun(new[] { new PartyMemberStart("dummy", dummy, 1, 100, starting) }, empty));
+                type.GetMethod("ResetDemo", PrivateInstance).Invoke(scene, new object[] { false });
+                var root = scene.GetComponent<UIDocument>().rootVisualElement;
+                Press(root, "start");
+                var crowdType = type.Assembly.GetType("RaidPartyManager.Presentation.TheatreAudience");
+                var crowd = crowdType.GetField("active", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+                var topic = crowdType.GetField("current", PrivateInstance);
+                double deadline = Time.realtimeSinceStartupAsDouble + 12;
+                while (Time.realtimeSinceStartupAsDouble < deadline &&
+                    (root.Q("audience-speech") == null || topic.GetValue(crowd).ToString() != moment))
+                    yield return null;
+                Assert.That(topic.GetValue(crowd).ToString(), Is.EqualTo(moment));
+                var speech = root.Q("audience-speech");
+                Assert.That(speech, Is.Not.Null);
+                string words = speech.Query<Label>().ToList().Last().text;
+                if (moment == "WetFreeze") Assert.That(words, Does.Contain("冻"));
+                else Assert.That(words.Any(char.IsDigit), Is.True, words);
+            }
+        }
+
         [UnityTest]
         public IEnumerator CommentatorSpeaksFromUpstageAndBothTeamsReserveTwoStatusRows()
         {
@@ -2818,7 +2989,7 @@ namespace RaidPartyManager.Tests
         private static IEnumerator ReenterBattle()
         {
             yield return WaitForScene("MainMenu");
-            PressMenu("open-battle");
+            yield return SceneManager.LoadSceneAsync("BattlePrototype");
             yield return WaitForScene("BattlePrototype");
         }
 

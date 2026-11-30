@@ -77,13 +77,6 @@ namespace RaidPartyManager.Presentation
             PoseRecruit(actor, character.RosterNumber, 0);
         }
 
-        protected override Bounds UnoccupiedMarks()
-        {
-            if (RecruitmentFocus <= 0 || wideProjection.m00 == 0) return base.UnoccupiedMarks();
-            var marks = new Bounds(RecruitMark(0) + Vector3.up * (StandingBodyHeight * .5f), Vector3.up * StandingBodyHeight);
-            marks.Encapsulate(RecruitMark(4));
-            return marks;
-        }
 
         private Vector3 RecruitMark(int index)
         {

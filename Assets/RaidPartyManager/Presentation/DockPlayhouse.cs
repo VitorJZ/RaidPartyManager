@@ -31,6 +31,7 @@ namespace RaidPartyManager.Presentation
         private Material[] stageTimber;
         internal Mesh FloorPattern { get; private set; }
         internal Mesh PanoramaPattern { get; private set; }
+        private TheatreAudience spectators;
         private VisualElement panel, inputShield;
         private VisualElement finale;
         private StyleFloat previousOpacity;
@@ -38,14 +39,7 @@ namespace RaidPartyManager.Presentation
         private Cue cue;
         private DockPerformance performance;
         internal DockSet Set { get; private set; }
-        private Bounds lastFocus;
 
-        internal Bounds FocusOn(Bounds focus)
-        {
-            // Route signs can keep the outgoing set onstage after its scene has unloaded.
-            if (!performance.ShowingOutgoingSet || lastFocus.size.y <= 0) lastFocus = focus;
-            return lastFocus;
-        }
 
         internal static bool HoldingSet => current != null && current.performance.HoldsScenery;
         private Action afterClose;
@@ -72,6 +66,7 @@ namespace RaidPartyManager.Presentation
                 current.left = root.transform.Find("Curtain L").GetComponent<MeshRenderer>();
                 current.right = root.transform.Find("Curtain R").GetComponent<MeshRenderer>();
                 current.stalls = root.transform.Find("Stalls");
+                current.spectators = current.stalls.gameObject.AddComponent<TheatreAudience>();
                 current.portal = root.transform.Find("Portal and traveller rail");
                 current.headerLowerEdge = current.portal.Find("Header lower edge");
                 current.shell = root.transform.Find("Half-round stage");
@@ -99,6 +94,7 @@ namespace RaidPartyManager.Presentation
             current.moon.gameObject.SetActive(false);
             current.framedCamera = null;
             current.panel = document;
+            current.spectators.Bind(document, Camera.main);
             current.previousOpacity = document.style.opacity;
             current.inputShield = new VisualElement { name = "curtain-input-shield", focusable = true };
             PrototypeStyle.Fill(current.inputShield);
@@ -284,6 +280,7 @@ namespace RaidPartyManager.Presentation
         internal void Unbind(Transform lease)
         {
             if (this == null || ReferenceEquals(owner, null) || lease != owner) return;
+            spectators.Unbind();
             performance.Unbind();
             if (panel != null) panel.style.opacity = previousOpacity;
             inputShield?.RemoveFromHierarchy();
