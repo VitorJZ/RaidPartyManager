@@ -121,7 +121,7 @@ namespace RaidPartyManager.Presentation
                 resuming ? "MenuWordContinue" : "MenuWordStart");
             panel.AddNotice("战斗", "open-battle", () => OpenStandalone("BattlePrototype"), folded: false, "MenuWordBattle");
             panel.AddNotice("事件选择", "open-events", AdventureFlow.OpenHub, folded: true, "MenuWordEvents");
-            var codexButton = panel.AddTag("图鉴", "open-codex", null, null);
+            var codexButton = panel.AddTag("图鉴", "open-codex", null, "MenuWordCodex");
             codexButton.clicked += () =>
             {
                 panel.SetEnabled(false);
