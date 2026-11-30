@@ -1085,10 +1085,16 @@ namespace RaidPartyManager.Run
             {
                 var boss = roster.Single(character => character.Id == BloodMoonHunt.BossAt(Stage));
                 int countBosses = boss.Id == BloodMoonHunt.Twins ? 2 : 1;
-                ticket.Enemies = Enumerable.Range(0, countBosses).Select(i => new Combatant(
+                var huntEnemies = Enumerable.Range(0, countBosses).Select(i => new Combatant(
                     "route-enemy-" + (i + 1), boss, Side.Enemy, 1 + i * boss.PositionSlots,
-                    boss.BaseStats, boss.BaseStats.Health)).ToArray();
-                foreach (var enemy in ticket.Enemies) ticket.EliteIds.Add(enemy.Id);
+                    boss.BaseStats, boss.BaseStats.Health)).ToList();
+                if (boss.Id != BloodMoonHunt.Spider && countBosses * boss.PositionSlots < Rules.Positions &&
+                    roster.FirstOrDefault(character => character.Id == BloodMoonHunt.Envoy) is { } envoy)
+                    for (int slot = 1 + countBosses * boss.PositionSlots; slot <= Rules.Positions; slot++)
+                        huntEnemies.Add(new Combatant("route-enemy-" + (huntEnemies.Count + 1), envoy, Side.Enemy,
+                            slot, envoy.BaseStats, envoy.BaseStats.Health));
+                ticket.Enemies = huntEnemies.ToArray();
+                foreach (var enemy in huntEnemies) ticket.EliteIds.Add(enemy.Id);
                 return ticket.Enemies;
             }
             bool fullFormation = HasVisitedTown && Current.Event != AdventureEventKind.AscensionTrial;

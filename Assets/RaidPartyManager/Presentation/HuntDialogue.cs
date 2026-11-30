@@ -21,6 +21,12 @@ namespace RaidPartyManager.Presentation
             ["裂岩重掌"] = new(TellerMood.Warn, "重掌落下！前排挨过这一击，还有虚弱要熬。", "原来抬爪是为了砸前头的人。", "对，除了掉血，还要看虚弱。", "我现在知道舞台地板为啥那么厚了。"),
             ["牵丝噬咬"] = new(TellerMood.Warn, "丝线一紧，蛛母就要咬人。留心讨伐队头顶的眩晕。", "挨咬的会少一次行动吗？", "看眩晕还在不在，有就动不了。", "它拔丝的样子可不像在给人织围巾。"),
             ["吐丝缚弓"] = new(TellerMood.Warn, "蛛丝绕向攻击最高的队员了！虚弱会压低咱们接下来的输出。", "它怎么知道谁最能打？", "这一招就挑攻击最高的。", "主力上场，还得先解个毛线团。"),
+            [BloodMoonHunt.Hatch] = new(TellerMood.Warn, "蛛母把空位全补上了！新孵出的血丝卫蛛这回合还动不了，讨伐队抓紧出手！", "刚孵出来就能咬人？", "下一回合才行。趁现在它还在抖腿。", "打跑一只，又补一个座。这蜘蛛是包场的吧？"),
+            ["裂丝毒牙"] = new(TellerMood.Warn, "卫蛛咬中了！讨伐队留意中毒层数。", "小蜘蛛也会下毒？", "会。看挨咬的队员头顶。", "我收回刚才那句『小的好打』。"),
+            ["月刃"] = new(TellerMood.Warn, "血月使者甩出一发月刃！讨伐队前后排都得留神。", "这使者刚在帮忙，怎么又出手了？", "它会在进攻和支援之间切换。", "来当使者的，倒一点也不客气。"),
+            ["黯月压制"] = new(TellerMood.Warn, "使者给讨伐队攻击最高的人挂上了虚弱。留神，接下来那一击会轻些。", "它怎么专挑主力？", "这一招瞄的是攻击最高的队员。", "看得出它开战前做过功课。"),
+            ["月华缝伤"] = new(TellerMood.Warn, "使者给伤势最重的那边抬血了！讨伐队的下一轮火力得跟上。", "我刚算到它快倒了，怎么又回了？", "血月使者有一手治疗。", "这红月连急救都包办？"),
+            ["血月屏障"] = new(TellerMood.Explain, "使者给伤得最重的友方补了盾。讨伐队得先打穿眼前这层。", "那圈红光也要打掉？", "是护盾。盾破了才能接着打血。", "好一个随身带掩体的使者。"),
             ["收拢猎网"] = new(TellerMood.Warn, "网收回来了！讨伐队后面两位都在这招的范围内。", "站队尾也躲不开吗？", "网从后往前收，最后两位都要看。", "最后一排的朋友，可别以为我在说你们！"),
             ["掠过颈侧"] = new(TellerMood.Warn, "蝠皇贴着低血量的队员掠过去了，别让它从伤员身上讨便宜。", "蝙蝠怎么专挑最虚的？", "它追的是生命比例最低的人。", "它找伤员比我找空座还快。"),
             ["振翼扬尘"] = new(TellerMood.Warn, "翅膀一张，尘土扑了全队一脸。留意破绽，下一击会更疼。", "这一翅膀怎么没见血？", "先铺破绽，疼的是后面那一下。", "我捂嘴挡灰，队员可得挡下一口。"),
@@ -73,7 +79,7 @@ namespace RaidPartyManager.Presentation
 
         internal static Cue For(BattleEvent entry)
         {
-            if (entry.Kind is not (BattleEventKind.Action or BattleEventKind.Effect) ||
+            if (entry.Kind is not (BattleEventKind.Action or BattleEventKind.Effect or BattleEventKind.Summoned) ||
                 entry.Detail is "未命中" or "状态未生效" ||
                 entry.ActionName is "双生共命" or "无首冲阵" or "噬月汲血" && entry.Amount == 0) return null;
             return For(entry.ActionName);

@@ -50,8 +50,13 @@ namespace RaidPartyManager.Tests
                 var enemies = run.PrepareEnemies(region.EnemyRoster, region.EnemyFormations);
                 if (expected != null)
                 {
-                    Assert.That(enemies.Select(e => e.Character.Id).Distinct(), Is.EqualTo(new[] { expected }));
-                    Assert.That(enemies.Count, Is.EqualTo(expected == BloodMoonHunt.Twins ? 2 : 1));
+                    int bossCount = expected == BloodMoonHunt.Twins ? 2 : 1;
+                    Assert.That(enemies.Take(bossCount).Select(e => e.Character.Id), Is.All.EqualTo(expected));
+                    var escorts = enemies.Skip(bossCount).ToArray();
+                    int emptySlots = Rules.Positions - bossCount * enemies[0].Character.PositionSlots;
+                    Assert.That(escorts.Length, Is.EqualTo(expected == BloodMoonHunt.Spider ? 0 : emptySlots));
+                    Assert.That(escorts.Select(e => e.Character.Id), Is.All.EqualTo(BloodMoonHunt.Envoy));
+                    Assert.That(escorts.Select(e => e.Character.Rank), Is.All.EqualTo(EnemyRank.Elite));
                 }
                 var request = run.Party.BeginBattle(enemies, 400, null);
                 run.BindBattle(request.Id);

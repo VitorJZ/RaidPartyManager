@@ -1,0 +1,62 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 82af80acb3844d9dbafd53411b9e3df4, type: 3}
+  m_Name: EnemyBloodSilkGuard
+  m_EditorClassIdentifier: RaidPartyManager.Content::RaidPartyManager.Content.CharacterAsset
+  id: EnemyBloodSilkGuard
+  displayName: 血丝卫蛛
+  portrait: {fileID: 2800000, guid: 34ddeb39c0f549c19306089dd44c3447, type: 3}
+  battleSpriteSheet: {fileID: 2800000, guid: 51cb1713642341dab84b225e8ff818e2, type: 3}
+  battleAttackSheet: {fileID: 0}
+  battleWalkSheet: {fileID: 2800000, guid: b2f5206c21d34485b8cf18103df558a6, type: 3}
+  battleSpecialSheet: {fileID: 0}
+  battleSpecialEffect: {fileID: 0}
+  usePortraitInBattle: 0
+  profession: 4
+  enemyRank: 2
+  positionSlots: 1
+  rosterNumber: 0
+  stage: 1
+  reach: 1
+  fixedTrait: 0
+  traitPower: 0
+  traitText: 近战命中时施加2层中毒。受到蛛母召唤时，本回合不能行动。
+  personality: 1
+  attack: 8
+  defense: 3
+  specialDefense: 3
+  health: 28
+  actionInterval: 10
+  basicAttack:
+    id: basic
+    displayName: 普攻
+    kind: 0
+    target: 0
+    power: 0
+    cooldown: 0
+    damageType: 1
+  hasSkill: 0
+  enemyBehavior:
+    actions:
+    - name: 裂丝毒牙
+      weight: 100
+      kind: 0
+      target: 0
+      power: 0
+      damageType: 0
+      status: 7
+      layers: 2
+      requiresCharge: 0
+      delayDecay: 0
+    openingShield: 0
+    phaseThresholdPercent: 0
+    phaseAttackBonus: 0

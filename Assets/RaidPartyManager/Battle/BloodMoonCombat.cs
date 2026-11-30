@@ -6,6 +6,38 @@ namespace RaidPartyManager.Battle
 {
     public sealed partial class BattleSession
     {
+        private int reinforcementCount;
+
+        private void FillEnemyVacancies(Unit owner, CharacterDefinition reinforcement)
+        {
+            var living = units.Where(unit => unit.Input.Side == Side.Enemy && unit.Health > 0).ToArray();
+            var slots = Enumerable.Range(1, Rules.Positions).Where(position => living.All(unit =>
+                !Rules.Overlaps(position, 1, unit.Input.Position, unit.Input.Character.PositionSlots))).ToArray();
+            if (slots.Length == 0) return;
+
+            var summoned = new Unit[slots.Length];
+            for (int i = 0; i < slots.Length; i++)
+            {
+                string id;
+                do id = $"{owner.Input.Id}-reinforcement-{++reinforcementCount}";
+                while (unitsById.ContainsKey(id));
+                var unit = new Unit(new Combatant(id, reinforcement, Side.Enemy, slots[i],
+                    reinforcement.BaseStats, reinforcement.BaseStats.Health))
+                {
+                    IsEnemyReinforcement = true,
+                    BlockedRound = Round,
+                    AttackBlockedRound = Round
+                };
+                units.Add(unit);
+                unitsById.Add(id, unit);
+                summoned[i] = unit;
+            }
+            UpdateFormation();
+            foreach (var unit in summoned)
+                Report(BattleEventKind.Summoned, owner, unit, BloodMoonHunt.Hatch, ActionKind.Shield,
+                    detail: "本回合不能行动", form: reinforcement);
+        }
+
         private static bool AreHuntTwins(Unit a, Unit b) => a != b && a.Input.Side == b.Input.Side &&
             a.Input.Character.Id == BloodMoonHunt.Twins && b.Input.Character.Id == BloodMoonHunt.Twins;
 

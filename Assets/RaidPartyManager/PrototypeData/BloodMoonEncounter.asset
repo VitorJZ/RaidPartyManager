@@ -61,6 +61,8 @@ MonoBehaviour:
   - {fileID: 11400000, guid: fcb15447e930413bb88caca5600b1d59, type: 2}
   - {fileID: 11400000, guid: 3c24f401637f468084523666d8dc882f, type: 2}
   - {fileID: 11400000, guid: 3b820f157f724e5581800f7411ef39d1, type: 2}
+  - {fileID: 11400000, guid: 922b3b3508b642c58ffa790bca6ef456, type: 2}
+  - {fileID: 11400000, guid: 2f00c2f0724943499c9308b1b17bd951, type: 2}
   enemyFormations: []
   statusIcons:
   - {fileID: 2800000, guid: a82a7b25f01b1bc4d8f57719079638c0, type: 3}

@@ -31,8 +31,8 @@ namespace RaidPartyManager.Content
         [SerializeField, Range(0, 100)] private int phaseThresholdPercent;
         [SerializeField, Min(0)] private int phaseAttackBonus;
 
-        public EnemyBehaviorDefinition ToDefinition() => actions == null || actions.Length == 0 ? null :
+        public EnemyBehaviorDefinition ToDefinition(CharacterDefinition reinforcement) => actions == null || actions.Length == 0 ? null :
             new EnemyBehaviorDefinition(actions.Select(action => action.ToDefinition()), openingShield,
-                phaseThresholdPercent, phaseAttackBonus);
+                phaseThresholdPercent, phaseAttackBonus, reinforcement);
     }
 }

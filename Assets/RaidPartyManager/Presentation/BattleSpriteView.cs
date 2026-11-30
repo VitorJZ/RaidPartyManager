@@ -44,6 +44,8 @@ namespace RaidPartyManager.Presentation
         private readonly SoundCue fallSound;
         private bool pendingFall;
         private bool retreating;
+        private double arrivalStarted;
+        private float arrivalDuration;
         private Texture2D retreatWalk;
         private Vector2 poseScale = Vector2.one;
 
@@ -151,6 +153,12 @@ namespace RaidPartyManager.Presentation
         {
             if (alive == true)
                 SetMotion(Motion.Hit, now);
+        }
+
+        public void PlayArrival(double now, float scale)
+        {
+            arrivalStarted = now;
+            arrivalDuration = .5f * scale;
         }
 
         public void PlayRetreat(double now, Texture2D walkSheet)
@@ -286,6 +294,14 @@ namespace RaidPartyManager.Presentation
             ShowFrame(frame);
             if (UsesPortrait)
                 PosePortrait(elapsed, actionLength, ref offset, ref lift);
+            if (arrivalDuration > 0)
+            {
+                float progress = Mathf.Clamp01((float)(now - arrivalStarted) / arrivalDuration);
+                figure.style.opacity = Mathf.Clamp01(progress * 3f);
+                lift -= 46f * (1f - Mathf.SmoothStep(0f, 1f, progress));
+                if (progress >= 1f)
+                    arrivalDuration = 0;
+            }
             figure.SetInk(tint);
             // Positive squash flattens and widens; negative stretches upward. Volume stays roughly constant.
             poseScale = new Vector2(1f + squash * 0.7f, 1f - squash);

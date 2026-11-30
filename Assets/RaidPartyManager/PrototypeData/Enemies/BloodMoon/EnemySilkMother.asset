@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 2
   fixedTrait: 0
   traitPower: 0
-  traitText: 攻击命中时，对目标施加1层眩晕。
+  traitText: 行动时，在所有空位召唤血丝卫蛛，卫蛛本回合不能行动。攻击命中时，对目标施加1层眩晕。
   personality: 1
   attack: 15
   defense: 6
@@ -80,3 +80,4 @@ MonoBehaviour:
     openingShield: 0
     phaseThresholdPercent: 0
     phaseAttackBonus: 0
+  reinforcement: {fileID: 11400000, guid: 922b3b3508b642c58ffa790bca6ef456, type: 2}

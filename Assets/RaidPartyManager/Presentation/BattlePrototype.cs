@@ -84,6 +84,7 @@ namespace RaidPartyManager.Presentation
         private PartyRun enemyRun;
         private AdventureRun adventure;
         private IReadOnlyList<Combatant> preparedEnemies;
+        private readonly Dictionary<int, Combatant> presentedEnemies = new();
         private Phase phase;
         private BattleSession battle;
         private BattleLoadout battleLoadout;
@@ -364,8 +365,11 @@ namespace RaidPartyManager.Presentation
             commentary.Opening(boss?.Character.Name, Time.unscaledTimeAsDouble);
             ReadPartyStats();
             ReadPartyEnergy();
+            presentedEnemies.Clear();
             foreach (var unit in battle.Formation)
             {
+                if (unit.Side == Side.Enemy)
+                    presentedEnemies.Add(unit.Position, unit);
                 sides[unit.Id] = unit.Side;
                 health[unit.Id] = unit.Health;
                 appearances[unit.Id] = (unit.Character, unit.Stats.Health);
@@ -538,6 +542,19 @@ namespace RaidPartyManager.Presentation
                 if (battleSprites.Values.Any(sprite => sprite.panel != null && sprite.IsRebirthingAt(now)))
                     return;
                 var entry = roundEvents[eventIndex];
+                if (entry.Kind == BattleEventKind.Summoned)
+                {
+                    if (HasActiveAnimation(now)) return;
+                    var reinforcement = battle.Formation.Single(unit => unit.Id == entry.TargetId);
+                    presentedEnemies[reinforcement.Position] = reinforcement;
+                    health[reinforcement.Id] = entry.TargetHealth;
+                    CharacterCodexProgress.Record(reinforcement.Character);
+                    Narrate(entry);
+                    Render();
+                    battleSprites.GetValueOrDefault(reinforcement.Id)?.PlayArrival(now, AnimationScale);
+                    eventIndex++;
+                    continue;
+                }
                 if (entry.Kind == BattleEventKind.RoundStarted)
                 {
                     if (HasActiveAnimation(now))
@@ -803,7 +820,7 @@ namespace RaidPartyManager.Presentation
                 if (health[id] == current && appearances[id].MaximumHealth == maximum) continue;
                 health[id] = current;
                 appearances[id] = (appearances[id].Character, maximum);
-                unitCards[id].Refresh(current, shields.GetValueOrDefault(id), PlaybackNow, statuses.GetValueOrDefault(id),
+                unitCards.GetValueOrDefault(id)?.Refresh(current, shields.GetValueOrDefault(id), PlaybackNow, statuses.GetValueOrDefault(id),
                     countdowns.GetValueOrDefault(id), maximum);
             }
         }
@@ -1383,8 +1400,10 @@ namespace RaidPartyManager.Presentation
             }
             else
             {
-                var units = preparing ? preparedEnemies : battle.Formation;
-                var unit = units.FirstOrDefault(candidate => candidate.Side == side && candidate.Position == position);
+                var unit = !preparing && side == Side.Enemy
+                    ? presentedEnemies.GetValueOrDefault(position)
+                    : (preparing ? preparedEnemies : battle.Formation)
+                        .FirstOrDefault(candidate => candidate.Side == side && candidate.Position == position);
                 id = unit?.Id;
                 var appearance = id != null && !preparing ? appearances[id] : (unit?.Character, unit?.Stats.Health ?? 0);
                 character = appearance.Item1;

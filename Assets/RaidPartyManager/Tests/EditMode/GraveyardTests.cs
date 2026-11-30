@@ -255,6 +255,38 @@ namespace RaidPartyManager.Tests
         }
 
         [Test]
+        public void SilkMotherFillsEmptySlotsAndOnlyOlderSpidersCanAttack()
+        {
+            var chapter = AssetDatabase.LoadAssetAtPath<EncounterAsset>(
+                "Assets/RaidPartyManager/PrototypeData/BloodMoonEncounter.asset").ToData();
+            var boss = chapter.EnemyRoster.Single(enemy => enemy.Id == BloodMoonHunt.Spider);
+            var rearShot = new ActionDefinition("rear", "后排射击", ActionKind.Attack, TargetRule.RearEnemy, 0);
+            var archer = new CharacterDefinition("hunter", "hunter", Profession.Archer, Personality.Worrier,
+                new Stats(38, 30, 30, 200), 10, rearShot, reach: AttackReach.Ranged);
+            var battle = new BattleSimulator(random: new Random(17)).Start(new BattleRequest("silk", new[]
+            {
+                new Combatant("hunter", archer, Side.Party, 1, archer.BaseStats, archer.BaseStats.Health),
+                new Combatant("mother", boss, Side.Enemy, 1, boss.BaseStats, boss.BaseStats.Health)
+            }, 400));
+
+            var first = battle.AdvanceRound();
+            var hatched = first.Where(e => e.Kind == BattleEventKind.Summoned).ToArray();
+            Assert.That(hatched.Select(e => e.Form.Id), Is.EqualTo(new[] { BloodMoonHunt.SilkGuard, BloodMoonHunt.SilkGuard }));
+            Assert.That(first.Any(e => e.Kind == BattleEventKind.Action && hatched.Any(h => h.TargetId == e.ActorId)), Is.False);
+            var firstSpiders = battle.Formation.Where(u => u.Character.Id == BloodMoonHunt.SilkGuard).ToArray();
+            Assert.That(firstSpiders.Select(u => u.Position), Is.EqualTo(new[] { 3, 4 }));
+
+            var second = battle.AdvanceRound();
+            Assert.That(second.Any(e => e.Kind == BattleEventKind.Defeated && e.TargetId == firstSpiders[1].Id), Is.True);
+            Assert.That(second.Any(e => e.Kind == BattleEventKind.Action && e.ActorId == firstSpiders[0].Id), Is.True);
+            var replacement = second.Single(e => e.Kind == BattleEventKind.Summoned);
+            Assert.That(battle.Formation.Single(u => u.Id == replacement.TargetId).Position, Is.EqualTo(4));
+            Assert.That(second.Any(e => e.Kind == BattleEventKind.Action && e.ActorId == replacement.TargetId), Is.False);
+            while (battle.Result == null) battle.AdvanceRound();
+            Assert.That(battle.Result.HealthById.Keys, Is.EquivalentTo(new[] { "hunter", "mother" }));
+        }
+
+        [Test]
         public void OpeningShieldsAreGrantedOnlyOnce()
         {
             var enemy = Load().EnemyRoster.Single(unit => unit.Id == "EnemyTombShield");

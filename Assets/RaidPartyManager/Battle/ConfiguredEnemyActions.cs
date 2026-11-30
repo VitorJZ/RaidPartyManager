@@ -26,6 +26,8 @@ namespace RaidPartyManager.Battle
         {
             var profile = actor.Input.Character.EnemyBehavior;
             if (profile == null) return false;
+            if (profile.Reinforcement is { } reinforcement)
+                FillEnemyVacancies(actor, reinforcement);
 
             if (profile.PhaseThresholdPercent > 0 &&
                 (long)actor.Health * 100 <= (long)actor.Stats.Health * profile.PhaseThresholdPercent &&
@@ -83,8 +85,17 @@ namespace RaidPartyManager.Battle
                 };
                 if (index >= 0) return profile.Actions[index];
             }
-            int roll = random.Next(profile.Actions.Sum(action => action.Weight));
-            foreach (var action in profile.Actions)
+            var available = actor.Input.Character.Id == BloodMoonHunt.Envoy
+                ? profile.Actions.Where(action => action.Kind switch
+                {
+                    EnemyActionKind.Heal => ConfiguredEnemyTargets(actor, action).Any(target =>
+                        target.Stats.Health - target.Health >= Math.Min(action.Power, target.Stats.Health / 4 + 1)),
+                    EnemyActionKind.Shield => ConfiguredEnemyTargets(actor, action).Any(target => target.Shield == 0),
+                    _ => true
+                }).ToArray()
+                : profile.Actions;
+            int roll = random.Next(available.Sum(action => action.Weight));
+            foreach (var action in available)
             {
                 if (roll < action.Weight) return action;
                 roll -= action.Weight;

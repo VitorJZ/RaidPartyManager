@@ -2874,6 +2874,46 @@ namespace RaidPartyManager.Tests
         }
 
         [UnityTest]
+        public IEnumerator SilkMotherPresentsNewSpidersAndReplacesAFallenOneInItsSlot()
+        {
+            yield return SceneManager.LoadSceneAsync("BloodMoonHunt");
+            yield return null;
+            yield return WaitForShow();
+            var scene = Object.FindAnyObjectByType<BattlePrototype>();
+            var type = typeof(BattlePrototype);
+            var content = (EncounterData)type.GetField("content", Private).GetValue(scene);
+            var mother = content.EnemyRoster.Single(character => character.Id == BloodMoonHunt.Spider);
+            var model = content.Party.First().Character;
+            var attack = new ActionDefinition("rear", "后排射击", ActionKind.Attack, TargetRule.RearEnemy, 0);
+            var archer = new CharacterDefinition(model.Id, model.Name, Profession.Archer, model.Personality,
+                new Stats(38, 30, 30, 200), 10, attack, reach: AttackReach.Ranged);
+            type.GetField("run", Private).SetValue(scene, new PartyRun(
+                new[] { new PartyMemberStart("hunter", archer, 1, 200) }, System.Array.Empty<EquipmentDefinition>()));
+            type.GetField("enemyRun", Private).SetValue(scene, new PartyRun(
+                new[] { new PartyMemberStart("mother", mother, 1, mother.BaseStats.Health) }, System.Array.Empty<EquipmentDefinition>()));
+            type.GetMethod("ResetDemo", Private).Invoke(scene, new object[] { false });
+            FastBattle();
+            var root = Root<BattlePrototype>();
+            Press(root, "start");
+
+            Image SpiderAt(int slot) => root.Q("enemy-position-" + slot)?.Q<Image>("battle-sprite");
+            Assert.That(SpiderAt(3), Is.Null);
+            Assert.That(SpiderAt(4), Is.Null);
+            float deadline = Time.realtimeSinceStartup + 12;
+            while ((SpiderAt(3) == null || SpiderAt(4) == null) && Time.realtimeSinceStartup < deadline)
+                yield return null;
+            var first = SpiderAt(4);
+            Assert.That(first?.image?.name, Is.EqualTo("BloodSilkGuard-Combat-8f"));
+            Assert.That(SpiderAt(3)?.image?.name, Is.EqualTo("BloodSilkGuard-Combat-8f"));
+
+            while (ReferenceEquals(first, SpiderAt(4)) && Time.realtimeSinceStartup < deadline)
+                yield return null;
+            Assert.That(SpiderAt(4), Is.Not.SameAs(first));
+            Assert.That(SpiderAt(4)?.image?.name, Is.EqualTo("BloodSilkGuard-Combat-8f"));
+            Assert.That(root.Q("enemy-position-4").Q<Label>("health-value").text, Is.EqualTo("28 / 28"));
+        }
+
+        [UnityTest]
         public IEnumerator RestoredHuntAwardsThreeEquipmentAndOnlyTheExclusiveNeedsAChoice()
         {
             yield return SceneManager.LoadSceneAsync("MainMenu");

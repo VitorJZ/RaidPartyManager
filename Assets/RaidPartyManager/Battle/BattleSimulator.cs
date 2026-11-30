@@ -71,6 +71,7 @@ namespace RaidPartyManager.Battle
             public int BonusMaximumHealth;
             public int HuntHealth, HuntDefense, HuntSpecialDefense, HuntGrowth, Riposte, ReviveAttack = 1;
             public bool IsHuntClone, RepeatingWolfEye, HuntPhaseAnnounced;
+            public bool IsEnemyReinforcement;
             public int HuntTurns;
             public int NextAttackMultiplier;
             public SkillBookDefinition SweepSkill;
@@ -642,7 +643,7 @@ namespace RaidPartyManager.Battle
             foreach (var scavenger in scavengedItems.Keys.ToArray())
                 RecoverScavengedItem(scavenger);
             events.Add(new BattleEvent(tick, BattleEventKind.Finished));
-            var health = units.Where(unit => !unit.IsHuntClone).Select(unit =>
+            var health = units.Where(unit => !unit.IsHuntClone && !unit.IsEnemyReinforcement).Select(unit =>
                 new KeyValuePair<string, int>(unit.Input.Id, Math.Min(unit.Health, unit.Original.Stats.Health + (unit.Input.Side == Side.Party ? unit.BonusMaximumHealth : 0))));
             var partyPositions = units.Where(unit => !unit.IsHuntClone && unit.Input.Side == Side.Party)
                 .Select(unit => new KeyValuePair<string, int>(unit.Input.Id, unit.Input.Position));
