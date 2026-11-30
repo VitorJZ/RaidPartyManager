@@ -66,6 +66,67 @@ namespace RaidPartyManager.Content
 
         public Texture2D Paper => paper;
 
+        /// <summary>Everything the ledger can ever hold, for the "N / total" progress marks.</summary>
+        public int TotalCharacters => CountCharacters(character => character.ToDefinition().RosterNumber > 0);
+        public int TotalEnemies => CountCharacters(character => character.ToDefinition().RosterNumber <= 0);
+        public int TotalEquipment => CountItems(item => item.Item is not SkillBookDefinition);
+        public int TotalSkills => CountItems(item => item.Item is SkillBookDefinition);
+
+        private int CountCharacters(Func<CharacterAsset, bool> predicate)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            int count = 0;
+            foreach (var region in regions)
+            {
+                if (region.encounter == null) continue;
+                foreach (var character in region.encounter.CodexCharacters())
+                    if (character != null && seen.Add(character.Id) && predicate(character)) count++;
+            }
+            return count;
+        }
+
+        private int CountItems(Func<ItemCodexEntry, bool> predicate)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            int count = 0;
+            foreach (var region in regions)
+            {
+                if (region.encounter == null) continue;
+                foreach (var item in region.encounter.CodexItems())
+                    if (seen.Add(item.Item.Id) && predicate(item)) count++;
+            }
+            return count;
+        }
+
+        /// <summary>
+        /// Stable catalogue numbers for the card badges. Player characters keep their roster number;
+        /// beasts, kit and skills are numbered through the whole catalogue, discovered or not,
+        /// so adding a discovery never renumbers the rest of the ledger.
+        /// </summary>
+        public IReadOnlyDictionary<string, int> StableNumbers()
+        {
+            var numbers = new Dictionary<string, int>(StringComparer.Ordinal);
+            var characters = new HashSet<string>(StringComparer.Ordinal);
+            var items = new HashSet<string>(StringComparer.Ordinal);
+            int enemies = 0, equipment = 0, skills = 0;
+            foreach (var region in regions)
+            {
+                if (region.encounter == null) continue;
+                foreach (var character in region.encounter.CodexCharacters())
+                {
+                    if (character == null || !characters.Add(character.Id)) continue;
+                    int roster = character.ToDefinition().RosterNumber;
+                    numbers[character.Id] = roster > 0 ? roster : ++enemies;
+                }
+                foreach (var item in region.encounter.CodexItems())
+                {
+                    if (!items.Add(item.Item.Id)) continue;
+                    numbers["item:" + item.Item.Id] = item.Item is SkillBookDefinition ? ++skills : ++equipment;
+                }
+            }
+            return numbers;
+        }
+
         public IEnumerable<CharacterCodexEntry> Entries(IReadOnlyCollection<string> discovered)
         {
             if (discovered.Count == 0) yield break;

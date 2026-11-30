@@ -100,6 +100,12 @@ namespace RaidPartyManager.Tests
                 var menu = Root<PrototypeSceneMenu>();
                 Press(menu, "open-codex");
                 Assert.That(menu.Q("character-codex").Q("codex-empty"), Is.Not.Null);
+                Assert.That(menu.Q<Button>("codex-contents").style.display.value, Is.EqualTo(DisplayStyle.None));
+                Assert.That(menu.Q<Button>("codex-prev-page").style.display.value, Is.EqualTo(DisplayStyle.None));
+                Assert.That(menu.Q<Button>("codex-next-page").style.display.value, Is.EqualTo(DisplayStyle.None));
+                Assert.That(menu.Q<Button>("close-codex").style.display.value, Is.Not.EqualTo(DisplayStyle.None));
+                Press(menu, "codex-chapter-enemies");
+                Assert.That(menu.Q<Button>("codex-next-page").enabledInHierarchy, Is.False);
                 Press(menu, "close-codex");
                 Press(menu, "open-route");
                 yield return WaitScene("EventSelect");
@@ -128,6 +134,10 @@ namespace RaidPartyManager.Tests
                 Assert.That(codex, Is.Not.Null);
                 yield return null;
                 Assert.That(codex.Q("codex-left").worldBound.x, Is.LessThan(codex.Q("codex-right").worldBound.x));
+                var tome = codex.Q("codex-book").worldBound;
+                Assert.That(codex.Q<Button>("close-codex").worldBound.center.x, Is.GreaterThan(tome.xMax));
+                Assert.That(codex.Q<Button>("codex-next-page").worldBound.center.x, Is.GreaterThan(tome.xMax));
+                Assert.That(codex.Q<Button>("close-codex").worldBound.y, Is.LessThan(codex.Q<Button>("codex-next-page").worldBound.y));
                 Assert.That(battle.Q("run-settings").enabledInHierarchy, Is.False);
                 var scene = Object.FindAnyObjectByType<BattlePrototype>();
                 var playbackIndex = typeof(BattlePrototype).GetField("eventIndex", Private);
@@ -135,18 +145,33 @@ namespace RaidPartyManager.Tests
                 yield return new WaitForSecondsRealtime(.35f);
                 Assert.That(playbackIndex.GetValue(scene), Is.EqualTo(pausedAt));
 
+                var search = codex.Q<TextField>("codex-search");
+                search.value = "没有的条目";
+                Assert.That(codex.Q("codex-empty"), Is.Not.Null);
+                Assert.That(codex.Q<Button>("codex-next-page").enabledInHierarchy, Is.False);
+                search.value = companion.Name;
+                Assert.That(codex.Q("codex-entry-" + companion.Id), Is.Not.Null);
                 Press(codex, "codex-entry-" + companion.Id);
                 Assert.That(codex.Q<Label>("codex-name").text, Is.EqualTo(companion.Name));
                 Assert.That(codex.Q<Image>("codex-portrait").image, Is.Not.Null);
                 Assert.That(codex.Q<Label>("codex-biography").text, Is.Not.Empty);
                 Assert.That(codex.Q<Label>("codex-stat-health").text, Is.EqualTo(companion.BaseStats.Health.ToString()));
+                Assert.That(codex.Q<Button>("codex-contents").style.display.value, Is.EqualTo(DisplayStyle.Flex));
+                Assert.That(codex.Q<Button>("codex-contents").worldBound.center.x, Is.LessThan(tome.xMin));
+                codex.GetType().GetMethod("ShowPage", Private).Invoke(codex, new object[] { 0 });
+                Assert.That(codex.Q<Button>("codex-prev-page").style.display.value, Is.EqualTo(DisplayStyle.None));
                 string page = codex.Q<Label>("codex-page-number").text;
                 Press(codex, "codex-next-page");
+                Assert.That(codex.Q("codex-turn-shadow"), Is.Not.Null);
+                Assert.That(codex.Q<Button>("codex-prev-page").style.display.value, Is.EqualTo(DisplayStyle.Flex));
+                Assert.That(codex.Q<Button>("codex-prev-page").worldBound.center.x, Is.LessThan(tome.xMin));
                 Assert.That(codex.Q<Label>("codex-page-number").text, Is.Not.EqualTo(page));
                 Press(codex, "codex-prev-page");
                 Assert.That(codex.Q<Label>("codex-page-number").text, Is.EqualTo(page));
                 Press(codex, "codex-contents");
+                Assert.That(codex.Q<TextField>("codex-search").value, Is.EqualTo(companion.Name));
                 Press(codex, "codex-chapter-enemies");
+                Assert.That(codex.Q<TextField>("codex-search").value, Is.Empty);
                 Press(codex, "codex-entry-" + enemy.Id);
                 Assert.That(codex.Q<Label>("codex-name").text, Is.EqualTo(enemy.Name));
                 Assert.That(codex.Q<Label>("codex-biography").text, Is.Not.Empty);
@@ -159,6 +184,9 @@ namespace RaidPartyManager.Tests
                 Press(codex, "codex-chapter-skills");
                 Press(codex, "codex-entry-" + book.Id);
                 Assert.That(codex.Q<Label>("codex-skill-rules").text, Does.Contain("能量"));
+                var pages = (ICollection)codex.GetType().GetField("leaves", Private).GetValue(codex);
+                codex.GetType().GetMethod("ShowPage", Private).Invoke(codex, new object[] { pages.Count - 1 });
+                Assert.That(codex.Q<Button>("codex-next-page").style.display.value, Is.EqualTo(DisplayStyle.None));
                 Press(codex, "close-codex");
                 Assert.That(battle.Q("run-settings").enabledInHierarchy, Is.True);
                 Press(battle, "save-and-exit");
@@ -179,6 +207,42 @@ namespace RaidPartyManager.Tests
                 PlayerPrefs.Save();
                 resetCodex.Invoke(null, null);
             }
+        }
+
+        [UnityTest]
+        public IEnumerator MainMenuTagsSwaySeparatelyAndReturnToRestAfterOpeningPanels()
+        {
+            yield return SceneManager.LoadSceneAsync("MainMenu");
+            yield return null;
+            var root = Root<PrototypeSceneMenu>();
+            var codex = root.Q<Button>("open-codex");
+            var settings = root.Q<Button>("open-settings");
+            var mount = root.Q("menu-board-tag-mounts").worldBound;
+            Assert.That(mount.y, Is.LessThan(root.Q("menu-board").worldBound.yMax));
+            Assert.That(mount.yMax, Is.GreaterThan(root.Q("menu-board-tag-hook").worldBound.y));
+
+            bool staggered = false;
+            for (int i = 0; i < 4; i++)
+            {
+                yield return new WaitForSecondsRealtime(.12f);
+                float difference = Mathf.Abs(codex.style.rotate.value.angle.value - settings.style.rotate.value.angle.value);
+                if (difference > .15f) staggered = true;
+            }
+            Assert.That(staggered, Is.True);
+
+            codex.Focus();
+            Assert.That(codex.style.scale.value.value.x, Is.EqualTo(1.06f).Within(.001f));
+            Press(root, "open-codex");
+            Assert.That(codex.style.scale.value.value.x, Is.EqualTo(1f).Within(.001f));
+            Press(root, "close-codex");
+            Assert.That(codex.style.scale.value.value.x, Is.EqualTo(1f).Within(.001f));
+
+            settings.Focus();
+            Assert.That(settings.style.scale.value.value.x, Is.EqualTo(1.06f).Within(.001f));
+            Press(root, "open-settings");
+            Assert.That(settings.style.scale.value.value.x, Is.EqualTo(1f).Within(.001f));
+            Press(root, "close-settings");
+            Assert.That(settings.style.scale.value.value.x, Is.EqualTo(1f).Within(.001f));
         }
 
         [UnityTest]

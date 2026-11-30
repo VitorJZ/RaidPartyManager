@@ -18,6 +18,7 @@ namespace RaidPartyManager.Presentation
         private static readonly Color InkLit = new Color32(140, 24, 30, 255);
 
         private readonly VisualElement board = new() { name = "menu-board", pickingMode = PickingMode.Ignore };
+        private readonly VisualElement tagMounts = new() { name = "menu-board-tag-mounts", pickingMode = PickingMode.Ignore };
         private readonly VisualElement tagHook = new() { name = "menu-board-tag-hook", pickingMode = PickingMode.Ignore };
         private readonly List<Notice> notices = new();
         private readonly double started = Time.unscaledTimeAsDouble;
@@ -32,7 +33,7 @@ namespace RaidPartyManager.Presentation
             public VisualElement Word;
             public float Tilt, Width;
             public Vector2 Spot;
-            public bool Hovered, Focused;
+            public bool Hovered, Focused, IsTag, Clicked;
             public Color RestInk = Ink, LitInk = InkLit, Outline = Ink, LitOutline = InkLit;
         }
 
@@ -49,8 +50,11 @@ namespace RaidPartyManager.Presentation
             board.style.backgroundImage = Load("MenuBoard");
             Add(board);
 
+            tagMounts.style.position = Position.Absolute;
+            tagMounts.generateVisualContent += DrawTagMounts;
+            Add(tagMounts);
+
             tagHook.style.position = Position.Absolute;
-            tagHook.style.transformOrigin = new TransformOrigin(Length.Percent(50), 0);
             Add(tagHook);
 
             style.translate = new Translate(0, Length.Percent(-110));
@@ -90,6 +94,20 @@ namespace RaidPartyManager.Presentation
                 notice.Word = face;
                 Animate(face, 180, "-unity-background-image-tint-color");
             }
+            notice.IsTag = true;
+            Animate(notice.Button, 180, "scale");
+            notice.Button.clicked += () =>
+            {
+                notice.Clicked = true;
+                notice.Hovered = false;
+                Refresh(notice);
+            };
+            notice.Button.RegisterCallback<PointerMoveEvent>(_ =>
+            {
+                if (!notice.Clicked) return;
+                notice.Clicked = false;
+                Refresh(notice);
+            });
             notice.RestInk = new Color32(238, 214, 170, 255);
             notice.LitInk = new Color32(255, 226, 150, 255);
             notice.Outline = notice.LitOutline = new Color32(40, 18, 10, 255);
@@ -207,9 +225,10 @@ namespace RaidPartyManager.Presentation
 
         private static void Refresh(Notice notice)
         {
-            bool lit = notice.Hovered || notice.Focused;
+            bool lit = (notice.Hovered || notice.Focused) && !notice.Clicked;
             notice.Button.style.scale = new Scale(Vector2.one * (lit ? 1.06f : 1f));
-            notice.Button.style.rotate = new Rotate(lit ? notice.Tilt * .25f : notice.Tilt);
+            if (!notice.IsTag)
+                notice.Button.style.rotate = new Rotate(lit ? notice.Tilt * .25f : notice.Tilt);
             notice.Shadow.style.translate = lit ? new Translate(7, 12) : new Translate(3, 5);
             notice.Shadow.style.unityBackgroundImageTintColor = new Color(0, 0, 0, lit ? .38f : .5f);
             notice.Paper.style.unityBackgroundImageTintColor = lit ? Color.white : new Color(.9f, .88f, .85f);
@@ -252,7 +271,12 @@ namespace RaidPartyManager.Presentation
             float tagWidth = boardWidth * .27f;
             float tagGap = boardWidth * .035f;
             float hookWidth = tagHook.childCount * (tagWidth + tagGap) - tagGap;
-            tagHook.style.left = (boardWidth - hookWidth) / 2;
+            float hookLeft = (boardWidth - hookWidth) / 2;
+            tagMounts.style.left = hookLeft;
+            tagMounts.style.top = boardTop + boardHeight * .91f;
+            tagMounts.style.width = hookWidth;
+            tagMounts.style.height = boardHeight * .08f;
+            tagHook.style.left = hookLeft;
             tagHook.style.top = boardTop + boardHeight * .965f;
             tagHook.style.width = hookWidth;
             tagHook.style.height = tagWidth * 468f / 686f;
@@ -269,6 +293,7 @@ namespace RaidPartyManager.Presentation
                         notice.Caption.style.letterSpacing = Mathf.Round(4 * boardWidth / 520f);
                     }
             }
+            tagMounts.MarkDirtyRepaint();
             MarkDirtyRepaint();
 
             if (!settled)
@@ -285,7 +310,48 @@ namespace RaidPartyManager.Presentation
         {
             float time = (float)(Time.unscaledTimeAsDouble - started);
             style.rotate = new Rotate(Mathf.Sin(time * .85f) * .45f + Mathf.Sin(time * 2.1f) * .08f);
-            tagHook.style.rotate = new Rotate(Mathf.Sin(time * 1.35f + 1.1f) * 2.2f);
+            for (int i = 0; i < tagHook.childCount; i++)
+                tagHook[i].style.rotate = new Rotate(Mathf.Sin(time * (1.28f + i * .09f) + .9f + i * .7f) * (1.8f + i * .3f));
+        }
+
+        private void DrawTagMounts(MeshGenerationContext context)
+        {
+            var painter = context.painter2D;
+            float scale = boardWidth / 520f;
+            float tagWidth = boardWidth * .27f, gap = boardWidth * .035f;
+            float chainTop = boardWidth * BoardAspect * .055f;
+            for (int i = 0; i < tagHook.childCount; i++)
+            {
+                float x = i * (tagWidth + gap) + tagWidth / 2;
+                painter.fillColor = new Color32(31, 29, 30, 255);
+                painter.BeginPath();
+                painter.MoveTo(new Vector2(x - 9 * scale, 5 * scale));
+                painter.LineTo(new Vector2(x + 9 * scale, 5 * scale));
+                painter.LineTo(new Vector2(x + 9 * scale, 16 * scale));
+                painter.LineTo(new Vector2(x - 9 * scale, 16 * scale));
+                painter.ClosePath();
+                painter.Fill();
+
+                painter.strokeColor = new Color32(96, 88, 82, 255);
+                painter.lineWidth = scale;
+                painter.BeginPath();
+                painter.MoveTo(new Vector2(x - 7 * scale, 7 * scale));
+                painter.LineTo(new Vector2(x + 7 * scale, 7 * scale));
+                painter.Stroke();
+
+                painter.BeginPath();
+                painter.MoveTo(new Vector2(x, 13 * scale));
+                painter.BezierCurveTo(new Vector2(x + 6 * scale, 13 * scale),
+                    new Vector2(x + 6 * scale, chainTop + 5 * scale), new Vector2(x, chainTop + 5 * scale));
+                painter.BezierCurveTo(new Vector2(x - 6 * scale, chainTop + 5 * scale),
+                    new Vector2(x - 6 * scale, 13 * scale), new Vector2(x, 13 * scale));
+                painter.lineWidth = 5 * scale;
+                painter.strokeColor = new Color32(25, 23, 25, 255);
+                painter.Stroke();
+                painter.lineWidth = 2 * scale;
+                painter.strokeColor = new Color32(91, 86, 81, 255);
+                painter.Stroke();
+            }
         }
 
         private void DrawRopes(MeshGenerationContext context)

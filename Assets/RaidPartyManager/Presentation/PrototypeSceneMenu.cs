@@ -126,7 +126,7 @@ namespace RaidPartyManager.Presentation
                     showEventSelection ? .31f : .5f);
             if (showEventSelection)
                 panel.AddNotice("事件选择", "open-events", AdventureFlow.OpenHub, folded: true, "MenuWordEvents", .68f);
-            var codexButton = panel.AddTag("图鉴", "open-codex", null, null);
+            var codexButton = panel.AddTag("图鉴", "open-codex", null, "MenuWordCodex");
             codexButton.clicked += () =>
             {
                 panel.SetEnabled(false);
