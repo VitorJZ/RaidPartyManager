@@ -327,7 +327,7 @@ namespace RaidPartyManager.Tests
             yield return SceneManager.LoadSceneAsync("MainMenu");
             yield return null;
 
-            PressMenu("open-battle");
+            yield return SceneManager.LoadSceneAsync("BattlePrototype");
             yield return WaitForScene("BattlePrototype");
             var root = Object.FindAnyObjectByType<BattlePrototype>().GetComponent<UIDocument>().rootVisualElement;
             Press(root, "open-party-editor");
@@ -348,7 +348,7 @@ namespace RaidPartyManager.Tests
             Assert.That(Object.FindAnyObjectByType<PrototypeSceneMenu>().GetComponent<UIDocument>()
                 .rootVisualElement.Q("open-template"), Is.Null);
 
-            PressMenu("open-battle");
+            yield return SceneManager.LoadSceneAsync("BattlePrototype");
             yield return WaitForScene("BattlePrototype");
             root = Object.FindAnyObjectByType<BattlePrototype>().GetComponent<UIDocument>().rootVisualElement;
             Press(root, "open-party-editor");
@@ -426,7 +426,7 @@ namespace RaidPartyManager.Tests
             Press(root, "return-main-menu");
             yield return WaitForScene("MainMenu");
 
-            PressMenu("open-battle");
+            yield return SceneManager.LoadSceneAsync("BattlePrototype");
             yield return WaitForScene("BattlePrototype");
             root = Object.FindAnyObjectByType<BattlePrototype>().GetComponent<UIDocument>().rootVisualElement;
             Assert.That(root.Q<Button>("start").enabledInHierarchy, Is.True);
@@ -438,9 +438,6 @@ namespace RaidPartyManager.Tests
             Press(root, "edit-member-guard");
             Assert.That(FindBackpackCell(root, spentPotion), Is.Null);
         }
-
-        private static void PressMenu(string button) =>
-            Press(Object.FindAnyObjectByType<UIDocument>().rootVisualElement, button);
 
         private static IEnumerator WaitForScene(string name)
         {
@@ -1306,6 +1303,44 @@ namespace RaidPartyManager.Tests
             Assert.That(root.Q("battle-status-tooltip-art").Q<Image>()?.sourceRect, Is.EqualTo(countdownIcon.sourceRect));
 
             VisualElement ChantBadge() => root.Q("status-badge-countdown-CalamityChant");
+        }
+
+        [UnityTest]
+        public IEnumerator OverflowNumbersAppearAboveUnitsWithClampedHealthBars()
+        {
+            yield return SceneManager.LoadSceneAsync("BattlePrototype");
+            yield return null;
+            var scene = Object.FindAnyObjectByType<BattlePrototype>();
+            SetAttackAnimationTimeScale(scene, 0.30f);
+            var type = typeof(BattlePrototype);
+            var content = (EncounterData)type.GetField("content", PrivateInstance).GetValue(scene);
+            var model = content.Party.Single(unit => unit.Id == "guard").Character;
+            var healer = new CharacterDefinition(model.Id, model.Name, Profession.Warrior, model.Personality,
+                new Stats(5, 0, 0, 10), 1, new ActionDefinition("attack", "普攻", ActionKind.Attack, TargetRule.FrontEnemy, 5),
+                trait: CharacterTrait.HealAlly);
+            var party = new PartyRun(new[] { new PartyMemberStart("healer", healer, 1, 8) }, System.Array.Empty<EquipmentDefinition>());
+            var foe = content.EnemyRoster.First();
+            var target = new CharacterDefinition(foe.Id, foe.Name, foe.Profession, foe.Personality, new Stats(1, 0, 0, 10), 1, foe.BasicAttack);
+            var enemies = new PartyRun(new[] { new PartyMemberStart("foe", target, 1, 2,
+                new Dictionary<StatusKind, int> { [StatusKind.Stunned] = 3 }) }, System.Array.Empty<EquipmentDefinition>());
+            type.GetField("run", PrivateInstance).SetValue(scene, party);
+            type.GetField("enemyRun", PrivateInstance).SetValue(scene, enemies);
+            type.GetMethod("ResetDemo", PrivateInstance).Invoke(scene, new object[] { false });
+            var root = scene.GetComponent<UIDocument>().rootVisualElement;
+            Press(root, "start");
+
+            bool sawHealing = false, sawDamage = false;
+            float deadline = Time.realtimeSinceStartup + 8f;
+            while (!(sawHealing && sawDamage) && Time.realtimeSinceStartup < deadline)
+            {
+                sawHealing |= root.Q<Label>(className: "combat-number-healing")?.text == "+5" &&
+                    root.Q("party-position-1")?.Q<Label>("health-value")?.text == "10 / 10";
+                sawDamage |= root.Q<Label>(className: "combat-number-physical")?.text == "−10" &&
+                    root.Q("enemy-position-1")?.Q<Label>("health-value")?.text == "倒下  0 / 10";
+                yield return null;
+            }
+            Assert.That(sawHealing, Is.True, "8/10 healed for 5");
+            Assert.That(sawDamage, Is.True, "2/10 struck for 10");
         }
 
         [UnityTest]
@@ -2954,7 +2989,7 @@ namespace RaidPartyManager.Tests
         private static IEnumerator ReenterBattle()
         {
             yield return WaitForScene("MainMenu");
-            PressMenu("open-battle");
+            yield return SceneManager.LoadSceneAsync("BattlePrototype");
             yield return WaitForScene("BattlePrototype");
         }
 

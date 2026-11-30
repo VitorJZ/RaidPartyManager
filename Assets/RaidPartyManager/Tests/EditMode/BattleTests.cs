@@ -367,7 +367,12 @@ namespace RaidPartyManager.Tests
 
             Assert.That(FirstAction(result, caster.Id).SkillBookId, Is.EqualTo(shouldHeal ? sunshine.Id : null));
             if (shouldHeal)
-                Assert.That(result.Events.Single(e => e.SkillBookId == sunshine.Id && e.ActionKind == ActionKind.Heal).Amount, Is.EqualTo(3));
+            {
+                var heals = result.Events.Where(e => e.SkillBookId == sunshine.Id && e.ActionKind == ActionKind.Heal)
+                    .ToDictionary(e => e.TargetId);
+                Assert.That((heals[ally.Id].Amount, heals[ally.Id].HealingForDisplay), Is.EqualTo((3, 3)));
+                Assert.That((heals[caster.Id].Amount, heals[caster.Id].HealingForDisplay), Is.EqualTo((0, 3)));
+            }
         }
 
         [Test]

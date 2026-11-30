@@ -713,7 +713,8 @@ namespace RaidPartyManager.Battle
             BattleVisualCue visual = BattleVisualCue.None, BattleEnergy? actorEnergy = null, string skillBookId = null,
             BattleEnergy? targetEnergy = null, IReadOnlyList<(DamageType Type, int Amount)> damageTaken = null,
             bool poisonDamage = false, int shieldAbsorbed = 0, CharacterDefinition copiedTraitSource = null,
-            bool charmTriggered = false, EquipmentEffect equipment = EquipmentEffect.None, bool intercepted = false)
+            bool charmTriggered = false, EquipmentEffect equipment = EquipmentEffect.None, bool intercepted = false,
+            IReadOnlyList<(DamageType Type, int Amount)> damageForDisplay = null, int? healingForDisplay = null)
         {
             if (amount > 0 && actor != null && kind is (BattleEventKind.Action or BattleEventKind.Effect))
             {
@@ -732,7 +733,7 @@ namespace RaidPartyManager.Battle
                 target.Health, target.Shield, StatusText(target), detail, form, target.Stats.Health, statuses,
                 loadout, RecordPartyStatChanges(), reach, visual, actorEnergy, skillBookId, targetEnergy, damageTaken, poisonDamage,
                 shieldAbsorbed: shieldAbsorbed, copiedTraitSource: copiedTraitSource, charmTriggered: charmTriggered,
-                equipment: equipment, intercepted: intercepted));
+                equipment: equipment, intercepted: intercepted, damageForDisplay: damageForDisplay, healingForDisplay: healingForDisplay));
             if (detail == RebirthProtection)
                 Report(BattleEventKind.Effect, target, target, "死而复生", ActionKind.Heal, visual: BattleVisualCue.Rebirth);
             if (kind == BattleEventKind.Action && action == ActionKind.Attack && actor != null)

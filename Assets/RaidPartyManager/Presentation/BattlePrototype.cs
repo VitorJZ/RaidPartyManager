@@ -701,9 +701,9 @@ namespace RaidPartyManager.Presentation
                         battleSprites.TryGetValue(entry.TargetId, out var targetSprite) && targetSprite.panel != null)
                         targetSprite.PlayHit(now);
 
-                    int healed = entry.ActionKind == ActionKind.Heal ? entry.Amount :
+                    int healed = entry.ActionKind == ActionKind.Heal ? entry.HealingForDisplay :
                         entry.TargetHealth - health.GetValueOrDefault(entry.TargetId, entry.TargetHealth);
-                    if (healed > 0 || entry.DamageTaken.Count > 0)
+                    if (healed > 0 || entry.DamageForDisplay.Count > 0)
                     {
                         float stackOffset = floatingNumbers
                             .Where(numbers => numbers.TargetId == entry.TargetId && numbers.RecentlyStarted(now))

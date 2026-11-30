@@ -223,7 +223,7 @@ namespace RaidPartyManager.Battle
             _ => false
         };
 
-        private static int HealingGain(Unit target, int power) => !target.CanReceiveHealing ? 0 :
+        private static int HealingGain(Unit target, int power) =>
             Math.Min(HealingPower(target, power), target.Stats.Health - target.Health);
 
         private static long HealingValue(Unit target, int power) =>

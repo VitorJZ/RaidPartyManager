@@ -74,8 +74,14 @@ namespace RaidPartyManager.Tests
         private IEnumerator OpenMenu()
         {
             yield return SceneManager.LoadSceneAsync("MainMenu"); yield return null;
-            Press(Root<PrototypeSceneMenu>(), "open-events"); yield return WaitScene("EventSelect");
+            yield return OpenInspectionHub();
             run = (AdventureRun)typeof(AdventureEventHub).GetField("run", Private).GetValue(Object.FindAnyObjectByType<AdventureEventHub>());
+        }
+
+        private static IEnumerator OpenInspectionHub()
+        {
+            Flow.GetMethod("OpenHub", PrivateStatic, null, System.Type.EmptyTypes, null).Invoke(null, null);
+            yield return WaitScene("EventSelect");
         }
 
         [UnityTest]
@@ -2246,6 +2252,72 @@ namespace RaidPartyManager.Tests
         }
 
         [UnityTest]
+        public IEnumerator MainMenuOffersContinueAndNewForASavedExpedition() => ContinueOrStartNew(saveToDisk: true);
+
+        [UnityTest]
+        public IEnumerator MainMenuOffersContinueAndNewForAnActiveExpedition() => ContinueOrStartNew(saveToDisk: false);
+
+        private IEnumerator ContinueOrStartNew(bool saveToDisk)
+        {
+            yield return SceneManager.LoadSceneAsync("MainMenu");
+            yield return null;
+            var menu = Root<PrototypeSceneMenu>();
+            Assert.That(menu.Q<Button>("open-route").text, Is.EqualTo("开始讨伐"));
+            Assert.That(menu.Q("new-route"), Is.Null);
+            Assert.That(menu.Q("open-battle"), Is.Null);
+            Assert.That(menu.Q("open-events"), Is.Null);
+            Press(menu, "open-route");
+            yield return WaitScene("EventSelect");
+            ConfirmFirstPair(Root<AdventureEventHub>());
+            var original = CurrentRoute();
+            original.Party.AddGold(47);
+            var members = original.Party.Members.Select(member => member.Character.Id).ToArray();
+            if (saveToDisk)
+                SaveAndExit(Root<AdventureEventHub>());
+            else
+            {
+                Press(Root<AdventureEventHub>(), "open-settings");
+                Press(Root<AdventureEventHub>(), "return-main-menu");
+            }
+            yield return WaitScene("MainMenu");
+            Assert.That(File.Exists(savePath), Is.EqualTo(saveToDisk));
+            string saved = saveToDisk ? File.ReadAllText(savePath) : null;
+            if (saveToDisk) ResetAdventureFlow();
+
+            menu = Root<PrototypeSceneMenu>();
+            Assert.That(menu.Q<Button>("open-route").text, Is.EqualTo("继续讨伐"));
+            Assert.That(menu.Q<Button>("new-route").text, Is.EqualTo("开始新讨伐"));
+            Press(menu, "new-route");
+            Assert.That(menu.Q("new-route-confirmation"), Is.Not.Null);
+            Press(menu, "cancel-new-route");
+            Assert.That(menu.Q("new-route-confirmation"), Is.Null);
+            Assert.That(menu.Q("main-menu").enabledInHierarchy, Is.True);
+            if (saveToDisk) Assert.That(File.ReadAllText(savePath), Is.EqualTo(saved));
+            Press(menu, "open-route");
+            yield return WaitScene("EventSelect");
+            Assert.That(Root<AdventureEventHub>().Q("starter-draft"), Is.Null);
+            Assert.That(CurrentRoute().Party.Gold, Is.EqualTo(147));
+            Assert.That(CurrentRoute().Party.Members.Select(member => member.Character.Id), Is.EqualTo(members));
+
+            SaveAndExit(Root<AdventureEventHub>());
+            yield return WaitScene("MainMenu");
+            File.WriteAllText(savePath + ".tmp", "interrupted save");
+            menu = Root<PrototypeSceneMenu>();
+            Press(menu, "new-route");
+            Press(menu, "confirm-new-route");
+            yield return WaitScene("EventSelect");
+            Assert.That(Root<AdventureEventHub>().Q("starter-draft"), Is.Not.Null);
+            Assert.That(File.Exists(savePath), Is.False);
+            Assert.That(File.Exists(savePath + ".tmp"), Is.False);
+            ConfirmFirstPair(Root<AdventureEventHub>());
+            var fresh = CurrentRoute();
+            Assert.That(fresh, Is.Not.SameAs(original));
+            Assert.That(fresh.Party.Gold, Is.EqualTo(100));
+            Assert.That(fresh.Floor, Is.EqualTo(1));
+            Assert.That(fresh.CompletedNodes, Is.Zero);
+        }
+
+        [UnityTest]
         public IEnumerator SaveDuringBattleRestoresThePreviousStopAndLetsThePlayerChangeBranches()
         {
             yield return SceneManager.LoadSceneAsync("MainMenu");
@@ -3734,7 +3806,7 @@ namespace RaidPartyManager.Tests
                 "Entering a route battle must not use the rehearsal's full-health reset.");
             Press(Root<BattlePrototype>(), "open-settings");
             Press(Root<BattlePrototype>(), "return-main-menu"); yield return WaitScene("MainMenu");
-            Press(Root<PrototypeSceneMenu>(), "open-events"); yield return WaitScene("EventSelect");
+            yield return OpenInspectionHub();
             Press(Root<AdventureEventHub>(), "finish-event");
             yield return WaitForEventExit(Root<AdventureEventHub>());
             Press(Root<AdventureEventHub>(), "inspect-node-Camp"); yield return WaitScene("Camp");

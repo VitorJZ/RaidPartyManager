@@ -122,14 +122,7 @@ namespace RaidPartyManager.Tests
         [UnityTest]
         public IEnumerator StartingABattlePlaysTheEntranceAndAnActualHit()
         {
-            yield return SceneManager.LoadSceneAsync("MainMenu");
-            var menu = Object.FindAnyObjectByType<UIDocument>().rootVisualElement;
-            var start = menu.Q<Button>("open-battle");
-            using (var submit = NavigationSubmitEvent.GetPooled())
-            {
-                submit.target = start;
-                start.SendEvent(submit);
-            }
+            yield return SceneManager.LoadSceneAsync("BattlePrototype");
             float deadline = Time.realtimeSinceStartup + 10;
             while (Object.FindAnyObjectByType<BattlePrototype>() == null && Time.realtimeSinceStartup < deadline) yield return null;
             yield return null;
@@ -172,13 +165,14 @@ namespace RaidPartyManager.Tests
             var sources = player.GetComponents<AudioSource>();
             var effects = sources.Single(source => !source.loop);
             var ambience = sources.Single(source => source.loop);
-            var button = Object.FindAnyObjectByType<UIDocument>().rootVisualElement.Q<Button>("open-battle");
+            var button = Object.FindAnyObjectByType<UIDocument>().rootVisualElement.Q<Button>("open-settings");
             using (var submit = NavigationSubmitEvent.GetPooled())
             {
                 submit.target = button;
                 button.SendEvent(submit);
             }
             Assert.That(effects.isPlaying, Is.True, "The accepted menu input should start a one-shot.");
+            yield return SceneManager.LoadSceneAsync("BattlePrototype");
             yield return WaitForLoop("Dock-Exploration");
             yield return SceneManager.LoadSceneAsync("DockShop");
             yield return WaitForLoop("Dock-Shop");

@@ -328,6 +328,17 @@ namespace RaidPartyManager.Presentation
             OpenHub(false);
         }
 
+        internal static string OpenNewRoute()
+        {
+            if (!TryDeleteCheckpoint())
+                return "无法开始新讨伐，请检查存档目录后重试。";
+
+            route?.AbortBattle();
+            ClearRoute();
+            OpenHub(false);
+            return null;
+        }
+
         private static void OpenHub(bool inspectionMode)
         {
             ClearSceneContext();

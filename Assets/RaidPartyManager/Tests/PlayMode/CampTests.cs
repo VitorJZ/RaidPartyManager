@@ -151,8 +151,7 @@ namespace RaidPartyManager.Tests
             Press(root, "open-settings");
             Press(root, "return-main-menu");
             yield return WaitForScene("MainMenu");
-            Press(Object.FindAnyObjectByType<PrototypeSceneMenu>().GetComponent<UIDocument>().rootVisualElement,
-                "open-battle");
+            yield return SceneManager.LoadSceneAsync("BattlePrototype");
             yield return WaitForScene("BattlePrototype");
             var battleRoot = Object.FindAnyObjectByType<BattlePrototype>().GetComponent<UIDocument>().rootVisualElement;
             Press(battleRoot, "open-party-editor");

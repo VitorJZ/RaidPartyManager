@@ -998,7 +998,8 @@ namespace RaidPartyManager.Battle
                 fireImmune ? "免疫火焰伤害" : DamageDetail(resolved));
             Report(kind, actor, target, name, ActionKind.Attack, dealt, reason, detail, weaponAttack: weaponAttack,
                 loadout: loadout, visual: visual, skillBookId: skillBookId, damageTaken: lifeLost, poisonDamage: poisonDamage, shieldAbsorbed: absorbed,
-                charmTriggered: charmTriggered, equipment: equipment, intercepted: intercepted);
+                charmTriggered: charmTriggered, equipment: equipment, intercepted: intercepted,
+                damageForDisplay: OverkillByType(target, resolved, absorbed, incoming, dealt));
             if (guardian != null)
                 TakeAbyssDamage(actor, target, guardian, LifeLossByType(resolved, absorbed, incoming), poisonShares);
 
@@ -1063,7 +1064,8 @@ namespace RaidPartyManager.Battle
                 ScoreHit(actor, ally, mirrored, 0, poisonShares);
                 Report(BattleEventKind.Effect, target, ally, AreHuntTwins(target, ally) ? "双生共命" : "红绳", ActionKind.Attack, mirrored,
                     detail: allyProtection, loadout: allyLoadout, damageTaken: LifeLossByType(mirroredParts, 0, mirrored),
-                    poisonDamage: poisonDamage, charmTriggered: allyCharm, equipment: AreHuntTwins(target, ally) ? None : RedCord);
+                    poisonDamage: poisonDamage, charmTriggered: allyCharm, equipment: AreHuntTwins(target, ally) ? None : RedCord,
+                    damageForDisplay: OverkillByType(ally, mirroredParts, 0, incomingMirror, mirrored));
                 if (mirrorGuardian != null)
                     TakeAbyssDamage(actor, ally, mirrorGuardian, LifeLossByType(mirroredParts, 0, incomingMirror), poisonShares);
                 if (allyProtection == StoneGuardBlocked)
@@ -1122,6 +1124,10 @@ namespace RaidPartyManager.Battle
         private static bool IsMeleeStrike(Unit actor) => UsesShortbow(actor) ||
             actor.Input.Character.Reach == AttackReach.Melee ||
             (actor.Input.Character.Reach == AttackReach.Unspecified && actor.Input.Character.Profession == Profession.Warrior);
+
+        private static IReadOnlyList<(DamageType Type, int Amount)> OverkillByType(Unit target,
+            IReadOnlyList<(DamageType Type, int Amount)> parts, int absorbed, int incoming, int lost) =>
+            target.Health == 0 && lost > 0 && incoming > lost ? LifeLossByType(parts, absorbed, incoming) : null;
 
         private static IReadOnlyList<(DamageType Type, int Amount)> LifeLossByType(
             IEnumerable<(DamageType Type, int Amount)> parts, int shield, int healthLoss)
@@ -1205,7 +1211,8 @@ namespace RaidPartyManager.Battle
             var lifeLoss = LifeLossByType(parts, absorbed, lost);
             Report(BattleEventKind.Effect, source, guardian, AbyssProtection, ActionKind.Attack, lost,
                 detail: protection ?? $"替{protectedAlly.Input.Character.Name}挡下致命伤害", loadout: loadout,
-                damageTaken: lifeLoss, poisonDamage: poison != null, shieldAbsorbed: absorbed, charmTriggered: charm);
+                damageTaken: lifeLoss, poisonDamage: poison != null, shieldAbsorbed: absorbed, charmTriggered: charm,
+                damageForDisplay: OverkillByType(guardian, parts, absorbed, damage - absorbed, lost));
             if (protection == StoneGuardBlocked)
             {
                 if (source == null || source.Input.Side != guardian.Input.Side) guardian.Rating.SkillBlocks++;
@@ -1283,6 +1290,7 @@ namespace RaidPartyManager.Battle
 
         private static int HealingPower(Unit target, int power)
         {
+            if (!target.CanReceiveHealing) return 0;
             foreach (var ring in target.Gear.Where(item => item.Effect == HealingRing))
                 power = (int)Math.Min(int.MaxValue, (long)power * ring.Scale(2));
             return power;
@@ -1311,12 +1319,18 @@ namespace RaidPartyManager.Battle
             if (target.Health == 0) return;
             if (actor.TalentCount(PlayerTrait.Selfless) > 0 && (skillBookId != null || kind == BattleEventKind.Action))
                 power = Math.Max(0, power + actor.TalentCount(PlayerTrait.Selfless) * (target == actor ? -1 : 1));
-            int amount = HealingGain(target, power);
-            if (amount > 0 && target.FirstTrigger(PlayerTrait.SlowHealing)) amount = Math.Max(0, amount - 2 * target.TalentCount(PlayerTrait.SlowHealing));
+            int healingForDisplay = HealingPower(target, power);
+            int amount = Math.Min(healingForDisplay, target.Stats.Health - target.Health);
+            if (amount > 0 && target.FirstTrigger(PlayerTrait.SlowHealing))
+            {
+                int reduction = 2 * target.TalentCount(PlayerTrait.SlowHealing);
+                amount = Math.Max(0, amount - reduction);
+                healingForDisplay = Math.Max(0, healingForDisplay - reduction);
+            }
             target.Health += amount;
-            if (amount > 0 || kind == BattleEventKind.Action)
+            if (healingForDisplay > 0 || kind == BattleEventKind.Action)
                 Report(kind, actor, target, name, ActionKind.Heal, amount, reason, visual: visual,
-                    skillBookId: skillBookId, equipment: equipment);
+                    skillBookId: skillBookId, equipment: equipment, healingForDisplay: healingForDisplay);
             if (amount > power && target.Has(HealingRing))
                 events.Add(EquipmentVisual(target, target, HealingRing));
             int roots = target.EffectPower(TreeRoot);

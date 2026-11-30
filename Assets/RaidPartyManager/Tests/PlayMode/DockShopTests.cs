@@ -136,7 +136,7 @@ namespace RaidPartyManager.Tests
         {
             yield return SceneManager.LoadSceneAsync("MainMenu");
             yield return null;
-            Press(MenuRoot(), "open-battle");
+            yield return SceneManager.LoadSceneAsync("BattlePrototype");
             yield return WaitForScene("BattlePrototype");
             int startingItems = InventoryCount();
             var battleRoot = Object.FindAnyObjectByType<BattlePrototype>().GetComponent<UIDocument>().rootVisualElement;
@@ -264,7 +264,7 @@ namespace RaidPartyManager.Tests
             Press(root, "open-settings");
             Press(root, "return-main-menu");
             yield return WaitForScene("MainMenu");
-            Press(MenuRoot(), "open-battle");
+            yield return SceneManager.LoadSceneAsync("BattlePrototype");
             yield return WaitForScene("BattlePrototype");
             Assert.That(InventoryCount(), Is.EqualTo(startingItems + 2));
         }
@@ -539,9 +539,6 @@ namespace RaidPartyManager.Tests
             var inventory = (IEnumerable)run.GetType().GetProperty("Inventory").GetValue(run);
             return inventory.Cast<object>().Count();
         }
-
-        private static VisualElement MenuRoot() =>
-            Object.FindAnyObjectByType<PrototypeSceneMenu>().GetComponent<UIDocument>().rootVisualElement;
 
         private static IEnumerator WaitForScene(string name)
         {

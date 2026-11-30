@@ -11,6 +11,7 @@ namespace RaidPartyManager.Presentation
     public sealed class PrototypeSceneMenu : MonoBehaviour
     {
         [SerializeField] private bool showDestinations;
+        [SerializeField] private bool showEventSelection;
         [SerializeField] private Texture2D menuBackdrop;
         [SerializeField] private EncounterAsset menuEncounter;
 
@@ -119,8 +120,12 @@ namespace RaidPartyManager.Presentation
             bool resuming = AdventureFlow.HasSave || company.Day > 0;
             panel.AddCommission(resuming ? "继续讨伐" : "开始讨伐", "open-route", AdventureFlow.OpenRoute, detail,
                 resuming ? "MenuWordContinue" : "MenuWordStart");
-            panel.AddNotice("战斗", "open-battle", () => OpenStandalone("BattlePrototype"), folded: false, "MenuWordBattle");
-            panel.AddNotice("事件选择", "open-events", AdventureFlow.OpenHub, folded: true, "MenuWordEvents");
+            Button newRouteButton = null;
+            if (resuming)
+                newRouteButton = panel.AddNotice("开始新讨伐", "new-route", ConfirmNewRoute, folded: false, null,
+                    showEventSelection ? .31f : .5f);
+            if (showEventSelection)
+                panel.AddNotice("事件选择", "open-events", AdventureFlow.OpenHub, folded: true, "MenuWordEvents", .68f);
             var codexButton = panel.AddTag("图鉴", "open-codex", null, null);
             codexButton.clicked += () =>
             {
@@ -156,6 +161,32 @@ namespace RaidPartyManager.Presentation
                     panel.SetEnabled(true);
                     settingsButton.Focus();
                 }).Show(root);
+            }
+
+            void ConfirmNewRoute()
+            {
+                panel.SetEnabled(false);
+                VisualElement confirmation = null;
+                confirmation = ContractPanel.Sheet("开始新讨伐", out var paper, CloseConfirmation);
+                confirmation.name = "new-route-confirmation";
+                paper.Add(ContractPanel.Text("开始新讨伐将替换当前讨伐进度，并重新选择两名初始队员。", 16));
+                var error = ContractPanel.Text("", 14);
+                error.name = "new-route-error";
+                paper.Add(error);
+                paper.Add(PrototypeStyle.Button("开始新讨伐", "confirm-new-route", () =>
+                {
+                    error.text = AdventureFlow.OpenNewRoute() ?? "";
+                }, true));
+                paper.Add(PrototypeStyle.Button("取消", "cancel-new-route", CloseConfirmation));
+                root.Add(confirmation);
+                confirmation.Q<Button>("cancel-new-route").Focus();
+
+                void CloseConfirmation()
+                {
+                    confirmation.RemoveFromHierarchy();
+                    panel.SetEnabled(true);
+                    newRouteButton.Focus();
+                }
             }
         }
 

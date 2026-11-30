@@ -1379,12 +1379,56 @@ namespace RaidPartyManager.Tests
         }
 
         [Test]
+        public void LethalHitShowsFullDamageButLifestealAndRatingsUseHealthLost()
+        {
+            var attacker = Unit("attacker", Side.Party, health: 5, stats: new Stats(10, 0, 0, 20), gear: Gear(RubyPendant));
+            var fight = Fight(attacker, Unit("foe", Side.Enemy, health: 2));
+            var hit = Action(fight, attacker.Id);
+            Assert.That(hit.DamageForDisplay, Is.EqualTo(new[] { (DamageType.Physical, 10) }));
+            Assert.That(hit.DamageTaken, Is.EqualTo(new[] { (DamageType.Physical, 2) }));
+            Assert.That((hit.Amount, hit.TargetHealth), Is.EqualTo((2, 0)));
+            Assert.That(fight.Events.Single(e => e.Equipment == RubyPendant).Amount, Is.EqualTo(1));
+            Assert.That(fight.Ratings.Single(r => r.UnitId == attacker.Id).HealthDamage, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void LethalMixedHitShowsEveryComponentAfterShieldAbsorption()
+        {
+            var attack = new ActionDefinition("mixed", "混合伤害", ActionKind.Attack, TargetRule.FrontEnemy, 0,
+                additionalDamage: new[] { new DamageComponent(DamageType.Magic, 4, false) });
+            var attacker = Unit("attacker", Side.Party, basic: attack, stats: new Stats(10, 0, 0, 20));
+            var fight = Fight(attacker, Unit("foe", Side.Enemy, stats: new Stats(1, 0, 0, 2), gear: Gear(FacelessCrown)));
+            var hit = Action(fight, attacker.Id);
+            Assert.That(hit.ShieldAbsorbed, Is.EqualTo(5));
+            Assert.That(hit.DamageTaken, Is.EqualTo(new[] { (DamageType.Physical, 2) }));
+            Assert.That(hit.DamageForDisplay, Is.EqualTo(new[] { (DamageType.Physical, 5), (DamageType.Magic, 4) }));
+        }
+
+        [Test]
+        public void OverhealingShowsFullPowerButRootAndRatingsUseHealthRestored()
+        {
+            var healer = Unit("healer", Side.Party, health: 8, stats: new Stats(5, 0, 0, 10),
+                trait: CharacterTrait.HealAlly, gear: Gear(TreeRoot, LifePendant));
+            var foe = Unit("foe", Side.Enemy, statuses: new Dictionary<StatusKind, int> { [StatusKind.Stunned] = 1 });
+            var fight = Fight(healer, foe);
+            var action = Action(fight, healer.Id);
+            Assert.That((action.HealingForDisplay, action.Amount, action.TargetHealth), Is.EqualTo((5, 2, 10)));
+            var pendant = fight.Events.Single(e => e.Equipment == LifePendant);
+            Assert.That((pendant.HealingForDisplay, pendant.Amount, pendant.TargetHealth), Is.EqualTo((2, 0, 10)));
+            Assert.That(fight.Events.Single(e => e.Equipment == TreeRoot).Amount, Is.EqualTo(2));
+            Assert.That(fight.Ratings.Single(r => r.UnitId == healer.Id).Healing, Is.EqualTo(2));
+        }
+
+        [Test]
         public void AOneHealthPoisonKillCreditsTheDominantSourceAndNoOverkill()
         {
             var stunned = new Dictionary<StatusKind, int> { [StatusKind.Stunned] = 1 };
             var a = Unit("a", Side.Party, statuses: stunned, trait: CharacterTrait.PoisonOpponents, traitPower: 9);
             var b = Unit("b", Side.Party, 2, statuses: stunned, trait: CharacterTrait.PoisonOpponents, traitPower: 1);
-            var ratings = Fight(a, b, Unit("foe", Side.Enemy, health: 1)).Ratings.ToDictionary(r => r.UnitId);
+            var fight = Fight(a, b, Unit("foe", Side.Enemy, health: 1));
+            var tick = fight.Events.Single(e => e.PoisonDamage);
+            Assert.That(tick.DamageForDisplay, Is.EqualTo(new[] { (DamageType.True, 10) }));
+            var ratings = fight.Ratings.ToDictionary(r => r.UnitId);
             Assert.That((ratings["a"].PoisonDamage, ratings["a"].Kills), Is.EqualTo((1L, 1)));
             Assert.That((ratings["b"].PoisonDamage, ratings["b"].Kills), Is.EqualTo((0L, 0)));
         }

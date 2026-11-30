@@ -530,6 +530,10 @@ namespace RaidPartyManager.Domain
         public CharacterDefinition CopiedTraitSource { get; }
         private readonly DamageBreakdown damageTaken;
         public IReadOnlyList<(DamageType Type, int Amount)> DamageTaken => damageTaken.Parts;
+        // Floating numbers can exceed the target's available or missing health.
+        private readonly DamageBreakdown damageForDisplay;
+        public IReadOnlyList<(DamageType Type, int Amount)> DamageForDisplay => damageForDisplay.Parts;
+        public int HealingForDisplay { get; }
         public bool PoisonDamage { get; }
         public bool CharmTriggered { get; }
         public bool Intercepted { get; }
@@ -546,7 +550,8 @@ namespace RaidPartyManager.Domain
             BattleVisualCue visualCue = BattleVisualCue.None, BattleEnergy? actorEnergy = null, string skillBookId = null,
             BattleEnergy? targetEnergy = null, IReadOnlyList<(DamageType Type, int Amount)> damageTaken = null,
             bool poisonDamage = false, BattleCountdown? countdown = null, int shieldAbsorbed = 0, CharacterDefinition copiedTraitSource = null,
-            bool charmTriggered = false, EquipmentEffect equipment = EquipmentEffect.None, bool intercepted = false)
+            bool charmTriggered = false, EquipmentEffect equipment = EquipmentEffect.None, bool intercepted = false,
+            IReadOnlyList<(DamageType Type, int Amount)> damageForDisplay = null, int? healingForDisplay = null)
         {
             Tick = tick;
             Kind = kind;
@@ -571,6 +576,8 @@ namespace RaidPartyManager.Domain
             SkillBookId = skillBookId;
             TargetEnergy = targetEnergy;
             this.damageTaken = new DamageBreakdown(damageTaken);
+            this.damageForDisplay = new DamageBreakdown(damageForDisplay ?? damageTaken);
+            HealingForDisplay = actionKind == ActionKind.Heal ? healingForDisplay ?? amount : 0;
             PoisonDamage = poisonDamage;
             ShieldAbsorbed = shieldAbsorbed;
             CharmTriggered = charmTriggered;

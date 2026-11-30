@@ -61,10 +61,10 @@ namespace RaidPartyManager.Presentation
             Pin(caption, id, action, "MenuNoteCommission", 1000f / 756f, new Vector2(.5f, .29f), .56f, -1.4f, 34, detail,
                 word, string.IsNullOrEmpty(detail) ? new Vector4(15, 27, 19, 30) : new Vector4(15, 20, 19, 42));
 
-        internal Button AddNotice(string caption, string id, Action action, bool folded, string word) => folded
-            ? Pin(caption, id, action, "MenuNoteFolded", 820f / 242f, new Vector2(.68f, .765f), .38f, -2.2f, 20, null,
+        internal Button AddNotice(string caption, string id, Action action, bool folded, string word, float centerX) => folded
+            ? Pin(caption, id, action, "MenuNoteFolded", 820f / 242f, new Vector2(centerX, .765f), .38f, -2.2f, 20, null,
                 word, new Vector4(11, 21, 13, 11))
-            : Pin(caption, id, action, "MenuNoteTorn", 820f / 276f, new Vector2(.31f, .745f), .35f, 2.6f, 20, null,
+            : Pin(caption, id, action, "MenuNoteTorn", 820f / 276f, new Vector2(centerX, .745f), .35f, 2.6f, 20, null,
                 word, new Vector4(16, 17, 9, 13));
 
         internal Button AddTag(string caption, string id, Action action, string word)
