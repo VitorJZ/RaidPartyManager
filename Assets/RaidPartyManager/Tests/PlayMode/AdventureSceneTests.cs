@@ -2914,7 +2914,7 @@ namespace RaidPartyManager.Tests
         }
 
         [UnityTest]
-        public IEnumerator RestoredHuntAwardsThreeEquipmentAndOnlyTheExclusiveNeedsAChoice()
+        public IEnumerator RestoredHuntRewardsLetThePlayerPickTwoRegularItemsAndOneExclusive()
         {
             yield return SceneManager.LoadSceneAsync("MainMenu");
             yield return null;
@@ -2945,16 +2945,25 @@ namespace RaidPartyManager.Tests
 
             var root = Root<BattlePrototype>();
             var run = CurrentBattleRoute();
-            var granted = run.Current.Battle.GrantedEquipment;
-            Assert.That(root.Q("granted-equipment").childCount, Is.EqualTo(3));
-            Assert.That(granted.All(item => run.Party.Inventory.Any(entry => entry.Definition.Id == item.Id)), Is.True);
+            var regular = run.Current.Battle.RegularEquipment;
+            int gearBefore = run.Party.Inventory.Count;
+            Assert.That(root.Q("regular-loot-choices").childCount, Is.EqualTo(3));
+            Assert.That(root.Q<Label>("regular-loot-choice-count").text, Does.Contain("3 选 2"));
+            Assert.That(regular.Options.Take(2).Select(item => item.Id), Is.EqualTo(saved.BattleReward.RegularChoices.Skip(1)));
+            Assert.That(regular.Options.Select(item => item.Tier), Is.All.LessThanOrEqualTo(2));
             Assert.That(root.Q<Label>("loot-choice-count").text, Does.Contain("2 选 1"));
             Assert.That(root.Q("claim-route-loot-2"), Is.Null);
             int books = run.Party.SkillBooks.Count;
             Press(root, "claim-route-loot-1");
             Assert.That(run.Party.SkillBooks.Count, Is.EqualTo(books + 1));
             Assert.That(root.Q("loot-choice-count"), Is.Null);
-            Assert.That(root.Q("granted-equipment").childCount, Is.EqualTo(3));
+            Assert.That(root.Q("regular-loot-choices").childCount, Is.EqualTo(3));
+            Press(root, "claim-regular-loot-2");
+            Assert.That(root.Q("regular-loot-choices").childCount, Is.EqualTo(2));
+            Assert.That(root.Q<Label>("regular-loot-choice-count").text, Does.Contain("还可选 1 件"));
+            Press(root, "claim-regular-loot-0");
+            Assert.That(root.Q("regular-loot-choices"), Is.Null);
+            Assert.That(run.Party.Inventory.Count, Is.EqualTo(gearBefore + 2));
             Assert.That(root.Q("claim-gold"), Is.Not.Null);
         }
 

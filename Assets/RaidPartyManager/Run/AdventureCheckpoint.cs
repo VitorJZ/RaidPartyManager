@@ -131,8 +131,9 @@ namespace RaidPartyManager.Run
         public int Gold;
         public string[] Items;
         public string[] Choices;
-        public string[] GrantedEquipment;
-        public string[] RegularChoices; // Previous hunt settlements stored a second choice group.
+        public string[] GrantedEquipment; // Legacy saves already awarded these items.
+        public string[] RegularChoices;
+        public int RegularPicksRemaining;
     }
 
     [Serializable]

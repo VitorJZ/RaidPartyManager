@@ -218,12 +218,38 @@ namespace RaidPartyManager.Run
         public BattleRewards Reward { get; internal set; }
         public IReadOnlyList<BattleRating> Ratings { get; internal set; } = Array.Empty<BattleRating>();
         internal EquipmentDefinition BonusEquipment { get; set; }
-        public IReadOnlyList<EquipmentDefinition> GrantedEquipment { get; internal set; } = Array.Empty<EquipmentDefinition>();
+        public BattleEquipmentChoices RegularEquipment { get; internal set; }
         public string BloomWearer { get; internal set; }
         public bool BloomWaitingForRoom { get; internal set; }
         public IReadOnlyList<Combatant> Enemies { get; internal set; }
         public HashSet<string> EliteIds { get; } = new HashSet<string>();
         internal AdventureBattle(NodeKind kind) { Kind = kind; }
+    }
+
+    public sealed class BattleEquipmentChoices
+    {
+        private readonly EquipmentDefinition[] options;
+        public IReadOnlyList<EquipmentDefinition> Options { get; }
+        public int PicksRemaining { get; private set; }
+
+        public BattleEquipmentChoices(IEnumerable<EquipmentDefinition> options, int picks = 2)
+        {
+            this.options = options.ToArray();
+            if (picks < 1 || picks > this.options.Count(item => item != null))
+                throw new ArgumentException("Invalid regular boss reward.");
+            Options = Array.AsReadOnly(this.options);
+            PicksRemaining = picks;
+        }
+
+        public bool Claim(PartyRun party, int index)
+        {
+            if (PicksRemaining == 0 || index < 0 || index >= options.Length || options[index] == null)
+                return false;
+            party.AddEquipment(options[index]);
+            options[index] = null;
+            PicksRemaining--;
+            return true;
+        }
     }
 
     public sealed class AdventureVisit
@@ -344,7 +370,8 @@ namespace RaidPartyManager.Run
         public AdventureVisit Current { get; private set; }
         public bool AtRecruitmentWheel => Current?.Event == AdventureEventKind.RecruitmentWheel;
         public bool HasBattleRewardScreen => Current?.Battle?.Reward is { } reward &&
-            (reward.HasUnclaimed || !Current.Resolved && Current.Rewards.Count > 0);
+            (reward.HasUnclaimed || Current.Battle.RegularEquipment is { PicksRemaining: > 0 } ||
+                !Current.Resolved && Current.Rewards.Count > 0);
         public IReadOnlyList<AwayCompanion> Away => away.ToArray();
         public string ReturnMessage { get; private set; } = "";
         public TownCommission Commission { get; private set; }
@@ -392,6 +419,7 @@ namespace RaidPartyManager.Run
 
             if (Current?.Battle?.Reward is { } reward && (HasBattleRewardScreen || !Current.Resolved))
             {
+                var regular = Current.Battle.RegularEquipment;
                 var saved = CaptureCheckpoint(random.Next(), nodeCheckpoint.Choice);
                 saved.HasBattleReward = true;
                 saved.BattleReward = new BattleRewardCheckpoint
@@ -402,7 +430,9 @@ namespace RaidPartyManager.Run
                     Resolved = Current.Resolved, Message = Current.Message,
                     NeedsEvolution = Current.NeedsEvolution, EvolutionMember = Current.EvolutionMemberId,
                     Gold = reward.Gold, Items = reward.Items.Select(item => item?.Id).ToArray(),
-                    GrantedEquipment = Current.Battle.GrantedEquipment.Select(item => item.Id).ToArray(),
+                    RegularChoices = regular is { PicksRemaining: > 0 }
+                        ? regular.Options.Select(item => item?.Id).ToArray() : Array.Empty<string>(),
+                    RegularPicksRemaining = regular?.PicksRemaining ?? 0,
                     Choices = Current.Resolved ? Array.Empty<string>() : Current.Rewards.Select(item => item.Id).ToArray()
                 };
                 return saved;
@@ -550,23 +580,25 @@ namespace RaidPartyManager.Run
                     Battle = new AdventureBattle(reward.Kind)
                     {
                         Ratings = Array.AsReadOnly(BattleRating.ScoreBattle(reward.Ratings ?? Array.Empty<BattleRating>())),
-                        GrantedEquipment = (reward.GrantedEquipment ?? Array.Empty<string>()).Select(id => items[id]).ToArray(),
                         Settled = true, BloomWaitingForRoom = reward.BloomWaitingForRoom,
                         Reward = new BattleRewards(reward.Gold,
                             reward.Items.Select(id => string.IsNullOrEmpty(id) ? null : items[id]))
                     }
                 };
-                // Earlier hunt settlements offered the three regular items as a second choice.
-                if (run.InBloodMoon && reward.Kind == NodeKind.Boss && (reward.GrantedEquipment?.Length ?? 0) == 0 &&
+                if (reward.RegularPicksRemaining > 0)
+                    run.Current.Battle.RegularEquipment = new BattleEquipmentChoices(
+                        (reward.RegularChoices ?? Array.Empty<string>()).Select(id => string.IsNullOrEmpty(id) ? null : items[id]),
+                        reward.RegularPicksRemaining);
+                // Older unclaimed hunt rewards did not store a selection count.
+                else if (run.InBloodMoon && reward.Kind == NodeKind.Boss && (reward.GrantedEquipment?.Length ?? 0) == 0 &&
                     (reward.RegularChoices?.Length > 0 ||
                      reward.Choices.Length == 3 && run.Current.Rewards.All(item => !item.BossExclusive)))
                 {
                     string[] offered = reward.RegularChoices?.Length > 0 ? reward.RegularChoices : reward.Choices;
                     var replacements = BossSpoils.Roll(BloodMoonHunt.BossAt(saved.Stage), run.bossCatalogue, run.random);
-                    var granted = offered.Select(id => items[id]).Where(item => item.CanDropInBattle && item.Tier <= 2)
+                    var choices = offered.Select(id => items[id]).Where(item => item.CanDropInBattle && item.Tier <= 2)
                         .Concat(replacements.Equipment).GroupBy(item => item.Id).Select(group => group.First()).Take(3).ToArray();
-                    run.Current.Battle.GrantedEquipment = granted;
-                    foreach (var item in granted) party.AddEquipment(item);
+                    run.Current.Battle.RegularEquipment = new BattleEquipmentChoices(choices);
                     if (reward.Choices.Length == 3)
                     {
                         run.Current.Rewards = Array.Empty<EquipmentDefinition>();
@@ -1186,10 +1218,7 @@ namespace RaidPartyManager.Run
                 var spoils = BossSpoils.Roll(ticket.Enemies[0].Character.Id, bossCatalogue, random);
                 Current.Rewards = spoils.Choices;
                 if (InBloodMoon)
-                {
-                    ticket.GrantedEquipment = spoils.Equipment;
-                    foreach (var item in ticket.GrantedEquipment) Party.AddEquipment(item);
-                }
+                    ticket.RegularEquipment = new BattleEquipmentChoices(spoils.Equipment);
                 else
                     ticket.BonusEquipment = spoils.Equipment.Single();
             }
@@ -1514,6 +1543,7 @@ namespace RaidPartyManager.Run
         public bool Leave()
         {
             if (Current == null || Current.Battle != null && !Current.Battle.Settled ||
+                Current.Battle?.RegularEquipment is { PicksRemaining: > 0 } ||
                 Current.Kind == NodeKind.TreasureChest && !Current.Resolved && !IsInspection)
                 return false;
             if (!Current.Resolved) Finish("你整顿行囊，继续前进。");
@@ -1522,7 +1552,7 @@ namespace RaidPartyManager.Run
 
         public bool CloseVisit()
         {
-            if (Current == null || !Current.Resolved ||
+            if (Current == null || !Current.Resolved || Current.Battle?.RegularEquipment is { PicksRemaining: > 0 } ||
                 AtCampaignFinalStage && Current.Kind == NodeKind.Boss && !CampaignWon)
                 return false;
             if (Current.Kind is NodeKind.Event or NodeKind.TreasureChest) LastClosedEventDay = Party.Day;

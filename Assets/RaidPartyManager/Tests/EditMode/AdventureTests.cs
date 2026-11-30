@@ -69,7 +69,7 @@ namespace RaidPartyManager.Tests
                 if (expected == BloodMoonHunt.King)
                 {
                     Assert.That(run.Current.Rewards, Is.Empty);
-                    Assert.That(run.Current.Battle.GrantedEquipment, Is.Empty);
+                    Assert.That(run.Current.Battle.RegularEquipment, Is.Null);
                     Assert.That(run.Party.Inventory.Count, Is.EqualTo(gearBefore));
                 }
                 else
@@ -78,14 +78,23 @@ namespace RaidPartyManager.Tests
                     Assert.That(run.Current.Rewards.Count, Is.EqualTo(2));
                     if (expected != null)
                     {
-                        var awarded = run.Current.Battle.GrantedEquipment;
-                        Assert.That(awarded.Select(item => item.Id).Distinct().Count(), Is.EqualTo(3));
-                        Assert.That(awarded.All(item => item.AvailableInRegularPool && item.Tier <= 2), Is.True);
-                        Assert.That(run.Party.Inventory.Count, Is.EqualTo(gearBefore + 3));
+                        var regular = run.Current.Battle.RegularEquipment;
+                        var offers = regular.Options.Select(item => item.Id).ToArray();
+                        Assert.That(offers.Distinct().Count(), Is.EqualTo(3));
+                        Assert.That(regular.Options.All(item => item.AvailableInRegularPool && item.Tier <= 2), Is.True);
+                        Assert.That(run.Party.Inventory.Count, Is.EqualTo(gearBefore));
                         run.RecordBattleRewards(coins, Array.Empty<EquipmentDefinition>());
+                        Assert.That(regular.Claim(run.Party, 1), Is.True);
                         run = AdventureRun.RestoreCheckpoint(RoundTrip(run.CaptureProgressCheckpoint()), content.CharacterCatalog, catalog);
-                        Assert.That(run.Current.Battle.GrantedEquipment.Select(item => item.Id), Is.EqualTo(awarded.Select(item => item.Id)));
-                        Assert.That(run.Party.Inventory.Count, Is.EqualTo(gearBefore + 3));
+                        regular = run.Current.Battle.RegularEquipment;
+                        Assert.That(regular.Options.Select(item => item?.Id), Is.EqualTo(new[] { offers[0], null, offers[2] }));
+                        Assert.That(regular.PicksRemaining, Is.EqualTo(1));
+                        Assert.That(run.Party.Inventory.Count, Is.EqualTo(gearBefore + 1));
+                        Assert.That(regular.Claim(run.Party, 1), Is.False);
+                        Assert.That(run.Leave(), Is.False);
+                        Assert.That(regular.Claim(run.Party, 2), Is.True);
+                        Assert.That(regular.Claim(run.Party, 0), Is.False);
+                        Assert.That(run.Party.Inventory.Count, Is.EqualTo(gearBefore + 2));
                     }
                     Assert.That(run.ClaimReward(0), Is.True);
                     Assert.That(run.ClaimReward(1), Is.False);

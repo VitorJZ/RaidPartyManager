@@ -91,7 +91,7 @@ namespace RaidPartyManager.Presentation
         private IReadOnlyList<BattleEvent> roundEvents;
         private BattleResult result;
         private BattleRewards victoryRewards;
-        private EquipmentDefinition[] standaloneGrantedEquipment = Array.Empty<EquipmentDefinition>();
+        private BattleEquipmentChoices standaloneRegularLoot;
         private EquipmentDefinition[] standaloneChoices = Array.Empty<EquipmentDefinition>();
         private RunTopBar topBar;
         private bool leavingVictory;
@@ -224,7 +224,7 @@ namespace RaidPartyManager.Presentation
                 run.ResetEncounter();
             if (reroll && randomizeLineups && !editedEnemyEncounters.Contains(encounter))
                 enemyRun.ResetRoster(RosterStart(Side.Enemy));
-            standaloneGrantedEquipment = Array.Empty<EquipmentDefinition>();
+            standaloneRegularLoot = null;
             standaloneChoices = Array.Empty<EquipmentDefinition>();
             victoryRewards = adventure?.Current?.Battle?.Reward;
             preparedEnemies = victoryRewards != null ? Array.Empty<Combatant>() :
@@ -919,8 +919,7 @@ namespace RaidPartyManager.Presentation
                 standaloneChoices = spoils.Choices;
                 if (BloodMoonHunt.IsBoss(standaloneBoss.Character.Id))
                 {
-                    standaloneGrantedEquipment = spoils.Equipment;
-                    foreach (var item in standaloneGrantedEquipment) run.AddEquipment(item);
+                    standaloneRegularLoot = new BattleEquipmentChoices(spoils.Equipment);
                     victoryRewards = new BattleRewards(totalGold, loot);
                 }
                 else victoryRewards = new BattleRewards(totalGold, loot.Concat(spoils.Equipment));
@@ -1296,7 +1295,7 @@ namespace RaidPartyManager.Presentation
                 HideEquipmentTooltip();
             }
             else if (phase == Phase.Settlement && victoryRewards != null && gardenBloom == null &&
-                !victoryRewards.HasUnclaimed && LootChoices.Count == 0 && root.Q("continue-after-ratings") == null)
+                !HasUnclaimedVictoryRewards && root.Q("continue-after-ratings") == null)
                 ContinueVictory();
         }
 
@@ -1808,11 +1807,16 @@ namespace RaidPartyManager.Presentation
         private IReadOnlyList<EquipmentDefinition> LootChoices =>
             adventure?.Current is { Resolved: false } visit ? visit.Rewards : standaloneChoices;
 
+        private BattleEquipmentChoices RegularLoot => adventure?.Current?.Battle?.RegularEquipment ?? standaloneRegularLoot;
+
+        private bool HasUnclaimedVictoryRewards => victoryRewards.HasUnclaimed || LootChoices.Count > 0 ||
+            RegularLoot is { PicksRemaining: > 0 };
+
         private void ContinueVictory()
         {
             if (gardenBloom != null) return;
             var overlay = root.Q("victory-rewards");
-            if (victoryRewards.HasUnclaimed || LootChoices.Count > 0)
+            if (HasUnclaimedVictoryRewards)
             {
                 if (overlay == null)
                     Render();
@@ -1889,8 +1893,9 @@ namespace RaidPartyManager.Presentation
                 row.Add(RewardButton($"{victoryRewards.Gold} 金币", null, "claim-gold", new GoldRewardIcon(),
                     button => Claim(button, () => victoryRewards.ClaimGold(run))));
             var choices = LootChoices;
-            var granted = adventure?.Current?.Battle?.GrantedEquipment ?? standaloneGrantedEquipment;
-            CharacterCodexProgress.RecordItems(victoryRewards.Items.Concat(choices).Concat(granted));
+            var regular = RegularLoot;
+            CharacterCodexProgress.RecordItems(victoryRewards.Items.Concat(choices)
+                .Concat(regular?.Options ?? Array.Empty<EquipmentDefinition>()));
             var choiceRow = choices.Count > 1 ? RewardRow() : row;
             for (int i = 0; i < choices.Count; i++)
             {
@@ -1900,7 +1905,7 @@ namespace RaidPartyManager.Presentation
                         if (adventure != null)
                         {
                             bool claimed = adventure.ClaimReward(index);
-                            if (claimed && adventure.InBloodMoon)
+                            if (claimed && regular != null)
                                 TheatreAudience.Discuss(AudienceTopic.HuntResult, "专属收下");
                             return claimed;
                         }
@@ -1910,7 +1915,7 @@ namespace RaidPartyManager.Presentation
                         return true;
                     });
             }
-            if (row.childCount == 0 && choices.Count == 0)
+            if (!HasUnclaimedVictoryRewards)
                 rewards.Add(SettlementArt.Note("战利品已全部收下", SettlementArt.InkSoft, 13));
             if (row.childCount > 0)
                 rewards.Add(row);
@@ -1924,27 +1929,23 @@ namespace RaidPartyManager.Presentation
                 rewards.Add(label);
                 rewards.Add(choiceRow);
             }
-            if (granted.Count > 0)
+            if (regular is { PicksRemaining: > 0 })
             {
-                rewards.Add(SettlementArt.Note("常规装备已收入背包", SettlementArt.AllyInk, 13));
-                var rack = RewardRow();
-                rack.name = "granted-equipment";
-                foreach (var item in granted)
+                var label = SettlementArt.Note($"常规装备 · 3 选 2 · 还可选 {regular.PicksRemaining} 件", SettlementArt.Ochre, 13);
+                label.name = "regular-loot-choice-count";
+                label.style.unityFontStyleAndWeight = FontStyle.Bold;
+                rewards.Add(label);
+                var regularRow = RewardRow();
+                regularRow.name = "regular-loot-choices";
+                for (int i = 0; i < regular.Options.Count; i++)
                 {
-                    var tile = new VisualElement { name = "granted-" + item.Id };
-                    tile.style.width = 78;
-                    tile.style.alignItems = Align.Center;
-                    var texture = content.IconFor(item.Id);
-                    var icon = new EquipmentIcon(item, texture);
-                    icon.style.width = icon.style.height = 40;
-                    tile.Add(icon);
-                    tile.Add(SettlementArt.Note(item.Name, SettlementArt.Ink, 11));
-                    RegisterEquipmentTooltip(tile, item, texture);
-                    rack.Add(tile);
+                    int index = i;
+                    if (regular.Options[index] is { } item)
+                        ItemButton(regularRow, item, "claim-regular-loot-" + index, () => regular.Claim(run, index));
                 }
-                rewards.Add(rack);
+                rewards.Add(regularRow);
             }
-            if (victoryRewards.HasUnclaimed || choices.Count > 0)
+            if (HasUnclaimedVictoryRewards)
             {
                 var hint = SettlementArt.Note("点选战利品，收入背包", SettlementArt.InkSoft, 12);
                 hint.name = "claim-hint";
@@ -1956,7 +1957,7 @@ namespace RaidPartyManager.Presentation
             if (adventure?.Current?.Battle?.BloomWaitingForRoom == true)
                 rewards.Add(SettlementArt.Note("种子已经成熟。腾出一个队伍空位，再装备它赢一场即可招募花匠。", SettlementArt.Ink, 13));
 
-            if (!victoryRewards.HasUnclaimed && choices.Count == 0)
+            if (!HasUnclaimedVictoryRewards)
                 panel.Add(SettlementArt.Ribbon("继续", "continue-after-ratings", ContinueVictory));
             FinishSettlementPanel(panel);
             topBar.BringRewardFlightsToFront();
