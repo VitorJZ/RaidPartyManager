@@ -215,10 +215,10 @@ namespace RaidPartyManager.Run
             ? (PerformanceBonuses)Bonuses : Rates;
 
         public static int ExpectedWage(CharacterDefinition character, PlayerTrait trait, IEnumerable<SkillBookDefinition> learned = null,
-            int trainingSessions = 0)
+            int trainingSessions = 0, PlayerTrait second = PlayerTrait.None)
         {
             int basis = Math.Max(1, PlayerMarket.BaseValue(character));
-            int value = PlayerMarket.Value(character, trait, learned, trainingSessions);
+            int value = PlayerMarket.Value(character, trait, learned, trainingSessions, second);
             return Math.Max(1, (int)Math.Round((2 + basis / 18) * Math.Sqrt(value / (double)basis), MidpointRounding.AwayFromZero));
         }
 
@@ -305,8 +305,8 @@ namespace RaidPartyManager.Run
             RefreshEmployeeGoals(member);
         }
 
-        private static Stats TraitBonus(Member m) => new Stats(m.Trait == PlayerTrait.Brawn ? 1 : 0,
-            m.Trait == PlayerTrait.Tough ? 1 : 0, m.Trait == PlayerTrait.Warded ? 1 : 0, m.Trait == PlayerTrait.Sturdy ? 2 : 0);
+        private static Stats TraitBonus(Member m) => new Stats(m.TraitCount(PlayerTrait.Brawn),
+            m.TraitCount(PlayerTrait.Tough), m.TraitCount(PlayerTrait.Warded), 2 * m.TraitCount(PlayerTrait.Sturdy));
 
         internal CrewContract CandidateContract(CharacterDefinition candidate, int days, PerformanceBonuses terms, long? fee,
             CampTraining training = default)
@@ -326,7 +326,7 @@ namespace RaidPartyManager.Run
 
         internal void SignNewHire(string characterId, CrewContract draft)
         {
-            var member = members.Single(m => m.Character.Id == characterId);
+            var member = members.Last(m => m.Character.Id == characterId);
             draft.RecordSigningPayment();
             draft.OpenInterestPeriod(ContractDay);
             member.Contract = draft;
@@ -380,7 +380,7 @@ namespace RaidPartyManager.Run
         public int TransferOffer(string memberId)
         {
             var m = FindMember(memberId);
-            return m == null ? 0 : Math.Max(1, PlayerMarket.Value(m.Character, m.Trait, m.LearnedSkills, m.Training.Sessions)
+            return m == null ? 0 : Math.Max(1, PlayerMarket.Value(m.Character, m.Trait, m.LearnedSkills, m.Training.Sessions, m.SecondTrait)
                 * QuotePercent(m.Character, 173, 90, 99) / 100);
         }
 

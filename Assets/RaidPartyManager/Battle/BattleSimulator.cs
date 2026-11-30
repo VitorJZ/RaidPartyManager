@@ -62,26 +62,36 @@ namespace RaidPartyManager.Battle
             public int BlockedRound;
             public int AttackBlockedRound;
             public int LastAttackRound;
-            public bool CrownTriggered, ReliquaryWard;
+            public bool CrownTriggered;
+            public int ReliquaryWard;
             public int LastSkillRound;
             public readonly Dictionary<string, int> LastBookCast = new Dictionary<string, int>();
             public int ProtectedRound;
             public Unit BellCaster;
             public int BonusMaximumHealth;
-            public bool DoubleNextAttack;
+            public int HuntHealth, HuntDefense, HuntSpecialDefense, HuntGrowth, Riposte, ReviveAttack = 1;
+            public bool IsHuntClone, RepeatingWolfEye, HuntPhaseAnnounced;
+            public int HuntTurns;
+            public int NextAttackMultiplier;
             public SkillBookDefinition SweepSkill;
-            public bool StoneGuard;
+            public int StoneGuardCharges;
+            public SkillBookDefinition ThunderSkill;
             public bool CorpseConsumed;
             public BattleEnergy Energy;
             private int spentEnergy;
             private int chargeGained;
             public PlayerTrait Talent => Original.Talent;
-            public bool TalentUsed;
+            private readonly HashSet<PlayerTrait> spentTalents = new();
+            private readonly HashSet<PlayerTrait> spentTwice = new();
+            public int TalentCount(PlayerTrait trait) => Original.TraitCount(trait);
+            public bool AvailableTalent(PlayerTrait trait) => TalentCount(trait) > 0 && (!spentTalents.Contains(trait) ||
+                TalentCount(trait) == 2 && trait is (PlayerTrait.Unshaken or PlayerTrait.CurseWard) && !spentTwice.Contains(trait));
             public int WatchRound, MirrorShield, Intercepts, InterceptUntil, ThunderRound;
             public bool FirstTrigger(PlayerTrait trait)
             {
-                if (Talent != trait || TalentUsed) return false;
-                return TalentUsed = true;
+                if (!AvailableTalent(trait)) return false;
+                if (!spentTalents.Add(trait)) spentTwice.Add(trait);
+                return true;
             }
 
             // Passive capacity is available immediately. Round charging only bridges the gap to a learned skill.
@@ -106,11 +116,12 @@ namespace RaidPartyManager.Battle
 
             public CharacterDefinition TraitSource => CopiedTraitSource ?? Input.Character;
             public CharacterTrait Trait => TraitSource.Trait;
+            public int PassiveMultiplier => TraitSource.PassiveMultiplier;
             public int TraitPower => TraitSource.TraitPower;
             public int Defense => StatAfterRebirth(Stats.Defense);
             public int SpecialDefense => StatAfterRebirth(Stats.SpecialDefense);
             public int StatAfterRebirth(long value) =>
-                (int)Math.Clamp(Revived && Trait == CharacterTrait.Rebirth ? 2 * value : value, int.MinValue, int.MaxValue);
+                (int)Math.Clamp(Revived && Trait == CharacterTrait.Rebirth ? 2 * PassiveMultiplier * value : Input.Character.Id == BloodMoonHunt.King && 2L * Health < Stats.Health ? 2 * value : value, int.MinValue, int.MaxValue);
             public bool CanBeTargeted => Trait != CharacterTrait.AbyssWard;
             public bool CanReceiveHealing => Trait != CharacterTrait.AbyssWard && Layers(StatusKind.Cursed) == 0;
             public EquipmentDefinition[] Gear;
@@ -127,8 +138,8 @@ namespace RaidPartyManager.Battle
                 Health = input.Health;
                 Stats = input.Stats;
                 Gear = input.Equipment.ToArray();
-                Energy = BattleEnergy.Full(Gear, input.BonusEnergy);
-                Slots = new EquippedItem[Math.Max(Math.Max(Rules.PersonalEquipmentSlots(input.Talent, input.ExtraEquipmentSlot), input.EquipmentSlots.Count), Gear.Length)];
+                RefreshEnergyCapacity();
+                Slots = new EquippedItem[Math.Max(Math.Max(Rules.PersonalEquipmentSlots(input.Talent, input.ExtraEquipmentSlot, input.Character.IsSuper, input.SecondTalent), input.EquipmentSlots.Count), Gear.Length)];
                 if (input.EquipmentSlots.Count == 0)
                 {
                     for (int index = 0; index < Gear.Length; index++)
@@ -154,9 +165,10 @@ namespace RaidPartyManager.Battle
                 var next = form.BaseStats;
                 var stats = Input.Stats + new Stats(next.Attack - before.Attack, next.Defense - before.Defense,
                     next.SpecialDefense - before.SpecialDefense, next.Health - before.Health);
-                Health = Math.Min(Health, stats.Health + BonusMaximumHealth);
+                Health = Math.Min(Health, stats.Health + BonusMaximumHealth + HuntHealth);
                 Input = new Combatant(Input.Id, form, Input.Side, Input.Position, stats, Math.Min(Health, stats.Health), Input.Equipment,
                     bonusEnergy: Original.BonusEnergy, extraEquipmentSlot: Original.ExtraEquipmentSlot);
+                RefreshEnergyCapacity();
                 GrowthTriggers = 0;
                 SkillReadyAt = 0;
             }
@@ -173,11 +185,24 @@ namespace RaidPartyManager.Battle
                     previous.Defense - oldBonus.Defense + newBonus.Defense,
                     previous.SpecialDefense - oldBonus.SpecialDefense + newBonus.SpecialDefense,
                     previous.Health - oldBonus.Health + newBonus.Health);
-                Health = Math.Min(Health, stats.Health + BonusMaximumHealth);
+                Health = Math.Min(Health, stats.Health + BonusMaximumHealth + HuntHealth);
                 Input = new Combatant(Input.Id, Input.Character, Input.Side, Input.Position, stats, Math.Min(Health, stats.Health), equipment,
                     bonusEnergy: Original.BonusEnergy, extraEquipmentSlot: Original.ExtraEquipmentSlot);
-                int capacity = Math.Min(Rules.MaximumEnergy, chargeGained + BattleEnergy.Full(equipment, Original.BonusEnergy).Capacity);
+                RefreshEnergyCapacity();
+            }
+
+            private void RefreshEnergyCapacity()
+            {
+                var full = BattleEnergy.Full(Input.Equipment, Input.BonusEnergy, Input.Character);
+                int capacity = Math.Min(Rules.MaximumEnergy, full.Capacity + chargeGained);
                 Energy = new BattleEnergy(capacity, capacity - spentEnergy);
+            }
+
+            public void CopyEnergyFrom(Unit owner)
+            {
+                spentEnergy = owner.spentEnergy;
+                chargeGained = owner.chargeGained;
+                Energy = owner.Energy;
             }
 
             public void SpendEnergy(int cost)
@@ -188,14 +213,17 @@ namespace RaidPartyManager.Battle
 
             public Combatant EquipmentInput() =>
                 new Combatant(Input.Id, Input.Character, Input.Side, Input.Position,
-                    PlayerMarket.GearAndPosition(Talent, Slots.Count(item => item != null), Input.Position, Input.Stats) + new Stats(AttackGrowth + GourdAttack + PermanentAttack + BorrowedAttack,
-                        Trait == CharacterTrait.EnemyAnchorHermit && EnemyTriggered ? -2 : 0, 0, BonusMaximumHealth), Health, Input.Equipment);
+                    PlayerMarket.GearAndPosition(Talent, Slots.Count(item => item != null), Input.Position, Input.Stats, Original.SecondTalent) + new Stats(AttackGrowth + GourdAttack + PermanentAttack + BorrowedAttack,
+                        HuntDefense + (Trait == CharacterTrait.EnemyAnchorHermit && EnemyTriggered ? -2 : 0), HuntSpecialDefense, BonusMaximumHealth + HuntHealth), Health, Input.Equipment);
 
             public Combatant RecruitmentResult() =>
                 new Combatant(Original.Id, Original.Character, Original.Side, Input.Position, Original.Stats + new Stats(0, 0, 0, BonusMaximumHealth),
                     Math.Min(Health, Original.Stats.Health + BonusMaximumHealth), Original.Equipment);
 
             public int Count(EquipmentEffect effect) => Gear.Count(item => item.Effect == effect);
+            public int EffectPower(EquipmentEffect effect) => Gear.Where(item => item.Effect == effect).Sum(item => item.Multiplier);
+            public int StrongestEffect(EquipmentEffect effect) =>
+                Gear.Where(item => item.Effect == effect).Select(item => item.Multiplier).DefaultIfEmpty(0).Max();
             public bool Has(EquipmentEffect effect) => Gear.Any(item => item.Effect == effect);
             public int Layers(StatusKind status) => Statuses.GetValueOrDefault(status);
 
@@ -309,8 +337,8 @@ namespace RaidPartyManager.Battle
                 {
                     if (unit.Trait == CharacterTrait.LightningChant)
                         ReportCountdown(unit, BattleCountdownKind.CalamityChant, 3 - Round % 3);
-                    if (unit.ProtectedRound == Round)
-                        ReportCountdown(unit, BattleCountdownKind.GoldenBell, 0);
+                    if (unit.ProtectedRound >= Round)
+                        ReportCountdown(unit, BattleCountdownKind.GoldenBell, unit.ProtectedRound - Round);
                 }
                 foreach (var (scavenger, stash) in scavengedItems)
                     ReportCountdown(scavenger, BattleCountdownKind.ScavengerEscape, stash.EscapeRound - Round);
@@ -421,10 +449,12 @@ namespace RaidPartyManager.Battle
         {
             foreach (var side in units.GroupBy(unit => unit.Input.Side))
             {
-                if (!side.Any(unit => unit.Health > 0 && unit.Trait == CharacterTrait.ChorusArmory)) continue;
+                int extra = side.Where(unit => unit.Health > 0 && unit.Trait == CharacterTrait.ChorusArmory)
+                    .Select(unit => unit.PassiveMultiplier).DefaultIfEmpty().Max();
+                if (extra == 0) continue;
                 foreach (var ally in side)
                 {
-                    int count = Rules.PersonalEquipmentSlots(ally.Talent, ally.Original.ExtraEquipmentSlot) + 1;
+                    int count = Rules.PersonalEquipmentSlots(ally.Talent, ally.Original.ExtraEquipmentSlot, ally.Input.Character.IsSuper, ally.Original.SecondTalent) + extra;
                     if (ally.Slots.Length < count) Array.Resize(ref ally.Slots, count);
                 }
             }
@@ -486,9 +516,12 @@ namespace RaidPartyManager.Battle
         {
             if (actor.Input.Side == Side.Enemy && TryEnemyTurn(actor))
                 return;
-            bool canCast = Round != 1 || actor.Talent != PlayerTrait.Warmup;
+            bool canCast = Round != 1 || actor.TalentCount(PlayerTrait.Warmup) == 0;
             if (canCast && actor.Trait == CharacterTrait.AstralCasting && actor.Energy.Remaining > 0 && TryCastAstralSpell(actor))
+            {
+                if (actor.PassiveMultiplier > 1 && actor.Health > 0 && Opponents(actor).Any()) TryCastAstralSpell(actor, free: true);
                 return;
+            }
             var options = new List<ActionOption>();
             if (canCast && actor.Input.Side == Side.Party && actor.Original.LearnedSkills.Count > 0)
                 AddSkillOptions(actor, options, actor.Original.LearnedSkills);
@@ -557,7 +590,7 @@ namespace RaidPartyManager.Battle
                 foreach (var target in AttackTargets(actor, action))
                     options.Add(new ActionOption(action, target.Snapshot(), target.Health,
                         ProjectedDamage(actor, target, AttackComponents(actor, target, action), UsesShortbow(actor),
-                            weaponAttack: true, multiplier: actor.DoubleNextAttack ? 2 : 1)));
+                            weaponAttack: true, multiplier: Math.Max(1, actor.NextAttackMultiplier))));
                 return;
             }
 
@@ -609,11 +642,11 @@ namespace RaidPartyManager.Battle
             foreach (var scavenger in scavengedItems.Keys.ToArray())
                 RecoverScavengedItem(scavenger);
             events.Add(new BattleEvent(tick, BattleEventKind.Finished));
-            var health = units.Select(unit =>
+            var health = units.Where(unit => !unit.IsHuntClone).Select(unit =>
                 new KeyValuePair<string, int>(unit.Input.Id, Math.Min(unit.Health, unit.Original.Stats.Health + (unit.Input.Side == Side.Party ? unit.BonusMaximumHealth : 0))));
-            var partyPositions = units.Where(unit => unit.Input.Side == Side.Party)
+            var partyPositions = units.Where(unit => !unit.IsHuntClone && unit.Input.Side == Side.Party)
                 .Select(unit => new KeyValuePair<string, int>(unit.Input.Id, unit.Input.Position));
-            var party = units.Where(unit => unit.Input.Side == Side.Party).ToArray();
+            var party = units.Where(unit => !unit.IsHuntClone && unit.Input.Side == Side.Party).ToArray();
             foreach (var actor in party)
                 actor.Energy = new BattleEnergy(actor.Energy.Capacity, actor.Energy.Capacity);
             var attackGains = party.Where(unit => unit.PermanentAttack > 0)
@@ -621,7 +654,7 @@ namespace RaidPartyManager.Battle
             var potions = party.Count(unit => unit.Health > 0 && unit.Trait == CharacterTrait.GeneratePotion);
             int gold = (int)Math.Min((long)int.MaxValue - request.PartyGold, equipmentGold + request.RosterGoldReward);
             int accessories = request.ReserveAccessoryHunterCount +
-                party.Count(unit => unit.Health > 0 && unit.Trait == CharacterTrait.AccessoryOnSurvival);
+                party.Where(unit => unit.Health > 0 && unit.Trait == CharacterTrait.AccessoryOnSurvival).Sum(unit => unit.PassiveMultiplier);
             Result = new BattleResult(request.Id, outcome, health, events, partyPositions,
                 recruits.Select(unit => unit.RecruitmentResult()), attackGains, potions, currentLoadout, gold, accessories,
                 party.Where(unit => unit.BonusMaximumHealth > 0).Select(unit =>
@@ -647,7 +680,7 @@ namespace RaidPartyManager.Battle
             foreach (var gardener in units.Where(unit => unit.Input.Side != attacker.Input.Side &&
                 (unit.Health > 0 || unit == target) &&
                 unit.Trait is CharacterTrait.GravePollen or CharacterTrait.RottenBloom).OrderBy(unit => unit.Input.Position))
-                GrantStatus(gardener, attacker, StatusKind.Poison, 2);
+                GrantStatus(gardener, attacker, StatusKind.Poison, 2 * gardener.PassiveMultiplier);
         }
 
         private void SpreadRottenBloom(Unit fallen)

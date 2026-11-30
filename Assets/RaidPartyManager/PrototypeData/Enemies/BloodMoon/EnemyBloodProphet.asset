@@ -1,0 +1,82 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 82af80acb3844d9dbafd53411b9e3df4, type: 3}
+  m_Name: EnemyBloodProphet
+  m_EditorClassIdentifier: RaidPartyManager.Content::RaidPartyManager.Content.CharacterAsset
+  id: EnemyBloodProphet
+  displayName: 血月先知
+  portrait: {fileID: 2800000, guid: af55eb2625185041b9c18be106759d26, type: 3}
+  battleSpriteSheet: {fileID: 2800000, guid: 6c3b3672ea3851f88a5cba8969f952d7, type: 3}
+  battleAttackSheet: {fileID: 2800000, guid: e42217286d9754b2a21ffeac2f82a4ec, type: 3}
+  battleWalkSheet: {fileID: 2800000, guid: c3604a05c9cc5b3da9e2d943b1a26060, type: 3}
+  battleSpecialSheet: {fileID: 2800000, guid: 86f255eaf9ae5446b5312a9fe2a067db, type: 3}
+  battleSpecialEffect: {fileID: 0}
+  usePortraitInBattle: 0
+  profession: 1
+  enemyRank: 3
+  positionSlots: 2
+  rosterNumber: 0
+  stage: 1
+  reach: 2
+  fixedTrait: 0
+  traitPower: 0
+  traitText: 攻击命中时，对目标施加3层诅咒。
+  personality: 1
+  attack: 18
+  defense: 7
+  specialDefense: 7
+  health: 358
+  actionInterval: 10
+  basicAttack:
+    id: basic
+    displayName: 普攻
+    kind: 0
+    target: 0
+    power: 0
+    cooldown: 0
+    damageType: 1
+  hasSkill: 0
+  enemyBehavior:
+    actions:
+    - name: 血月谶语
+      weight: 50
+      kind: 0
+      target: 12
+      power: 0
+      damageType: 1
+      status: -1
+      layers: 0
+      requiresCharge: 0
+      delayDecay: 0
+    - name: 预告终焉
+      weight: 25
+      kind: 1
+      target: 3
+      power: 0
+      damageType: 1
+      status: 19
+      layers: 1
+      requiresCharge: 1
+      delayDecay: 0
+    - name: 折寿祭仪
+      weight: 25
+      kind: 0
+      target: 8
+      power: -5
+      damageType: 1
+      status: -1
+      layers: 0
+      requiresCharge: 0
+      delayDecay: 0
+    openingShield: 0
+    phaseThresholdPercent: 0
+    phaseAttackBonus: 0

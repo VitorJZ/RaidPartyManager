@@ -22,6 +22,13 @@ namespace RaidPartyManager.Presentation
             Add(chart);
 
             var career = profile.Career;
+            if (career.LastBattleAttended && career.LastBattleGrowth != EmployeeRating.None)
+            {
+                var gain = PrototypeStyle.Text($"上场战斗成长　{RatingName(career.LastBattleGrowth)} +1（达到 {career.LastBattleGrowthLevel} 级）", 13, PrototypeStyle.Accent);
+                gain.name = "employee-battle-growth";
+                gain.style.alignSelf = Align.Center;
+                Add(gain);
+            }
             var performance = Section("业绩", "employee-performance");
             var values = PrototypeStyle.Row();
             values.style.flexWrap = Wrap.Wrap;

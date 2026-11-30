@@ -85,12 +85,6 @@ Shader "Raid Party Manager/Service Scenery"
                 }
                 return half4(StageAir(ink.rgb, i.world), ink.a);
             }
-            half4 LensMask(fragment i) : SV_Target
-            {
-                half alpha = tex2D(_MainTex, i.uv).a * _Color.a;
-                clip(alpha - _CutoutThreshold);
-                return alpha.xxxx;
-            }
         ENDCG
 
         Pass
@@ -101,14 +95,6 @@ Shader "Raid Party Manager/Service Scenery"
             #pragma fragment frag
             ENDCG
         }
-        Pass
-        {
-            Tags { "LightMode"="StageLensMask" }
-            Cull Off ZWrite Off Blend One OneMinusSrcAlpha
-            CGPROGRAM
-            #pragma vertex vert
-            #pragma fragment LensMask
-            ENDCG
-        }
+
     }
 }

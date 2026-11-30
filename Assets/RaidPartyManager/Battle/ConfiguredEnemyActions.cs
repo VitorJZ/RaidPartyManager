@@ -42,13 +42,7 @@ namespace RaidPartyManager.Battle
                 return true;
             }
 
-            int roll = random.Next(profile.Actions.Sum(action => action.Weight));
-            var chosen = profile.Actions[0];
-            foreach (var action in profile.Actions)
-            {
-                if (roll < action.Weight) { chosen = action; break; }
-                roll -= action.Weight;
-            }
+            var chosen = ChooseEnemyAction(actor, profile);
             var cue = chosen == profile.Actions[0] ? BattleVisualCue.None : BattleVisualCue.GraveyardSpecial;
             if (chosen.RequiresCharge)
             {
@@ -60,6 +54,42 @@ namespace RaidPartyManager.Battle
             }
             ExecuteConfiguredEnemyAction(actor, chosen, cue);
             return true;
+        }
+
+        private EnemyActionDefinition ChooseEnemyAction(Unit actor, EnemyBehaviorDefinition profile)
+        {
+            // Telegraph a recognizable opening. Afterward, let the fight and its surviving targets change the rhythm.
+            if (BloodMoonHunt.IsBoss(actor.Input.Character.Id) && profile.Actions.Count >= 3)
+            {
+                int beat = actor.HuntTurns++;
+                int index = actor.Input.Character.Id switch
+                {
+                    BloodMoonHunt.Wolf when beat == 0 => 0,
+                    BloodMoonHunt.Wolf when beat == 1 && Opponents(actor).Any(u => u.Health * 2 < u.Stats.Health) => 1,
+                    BloodMoonHunt.Bear when beat % 4 == 1 => 1,
+                    BloodMoonHunt.Bear when beat % 4 == 2 => 2,
+                    BloodMoonHunt.Spider when beat % 4 == 0 => 1,
+                    BloodMoonHunt.Spider when beat % 4 == 2 => 2,
+                    BloodMoonHunt.Bat when beat == 0 => 1,
+                    BloodMoonHunt.Bat when beat % 3 == 1 && actor.Health * 2 < actor.Stats.Health => 2,
+                    BloodMoonHunt.Knight when beat % 4 == 1 => 1,
+                    BloodMoonHunt.Knight when beat % 4 == 2 => 2,
+                    BloodMoonHunt.Twins when beat % 3 == 0 => actor.Input.Position == 1 ? 1 : 0,
+                    BloodMoonHunt.Twins when beat % 3 == 1 => actor.Input.Position == 1 ? 0 : 2,
+                    BloodMoonHunt.Prophet when beat % 4 == 0 => 1,
+                    BloodMoonHunt.King when actor.Health * 2 < actor.Stats.Health && beat % 3 == 0 => 2,
+                    BloodMoonHunt.King when beat == 0 => 1,
+                    _ => -1
+                };
+                if (index >= 0) return profile.Actions[index];
+            }
+            int roll = random.Next(profile.Actions.Sum(action => action.Weight));
+            foreach (var action in profile.Actions)
+            {
+                if (roll < action.Weight) return action;
+                roll -= action.Weight;
+            }
+            return profile.Actions[0];
         }
 
         private IEnumerable<Unit> ConfiguredEnemyTargets(Unit actor, EnemyActionDefinition action)
@@ -104,6 +134,8 @@ namespace RaidPartyManager.Battle
         private void ExecuteConfiguredEnemyAction(Unit actor, EnemyActionDefinition action, BattleVisualCue cue, Unit[] targets = null)
         {
             targets ??= ConfiguredEnemyTargets(actor, action).ToArray();
+            if (actor.Input.Character.Id == BloodMoonHunt.Wolf && action.Kind == EnemyActionKind.Attack)
+                targets = targets.Concat(TargetableOpponents(actor).OrderBy(u => u.Input.Position)).Distinct().Take(2).ToArray();
             if (targets.Length == 0)
             {
                 var target = IsRanged(actor) ? RandomTarget(TargetableOpponents(actor)) : TargetableOpponents(actor).FirstOrDefault();

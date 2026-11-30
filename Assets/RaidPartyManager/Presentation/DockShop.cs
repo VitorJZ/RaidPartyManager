@@ -44,7 +44,7 @@ namespace RaidPartyManager.Presentation
         private ShopStage stage;
         private VisualElement stockLayer;
         private VisualElement counterBackdrop;
-        private readonly Button[] counterVisits = new Button[2];
+        private readonly Button[] counterVisits = new Button[3];
         private Label closeUpHint;
         private RunTopBar topBar;
         private PartyRun party;
@@ -90,7 +90,7 @@ namespace RaidPartyManager.Presentation
             if (!isWheelEvent)
             {
                 var catalogue = stockPool.Where(item => item != null).Select(item => item.ToDefinition()).Concat(content.SkillBooks);
-                DisplayStock(adventure?.Current.Stock ?? AdventureShopOffer.Draw(catalogue, random, () => party.HasShopDiscount));
+                DisplayStock(adventure?.Current.Stock ?? AdventureShopOffer.DrawAtRate(catalogue, random, () => party.ShopPricePercent));
             }
         }
 
@@ -121,6 +121,7 @@ namespace RaidPartyManager.Presentation
         private void OnDisable()
         {
             CloseSale();
+            CloseFusion();
             CloseRecruitment();
             recruitTargets.Clear();
             recruitActorLayer = null;
@@ -204,13 +205,14 @@ namespace RaidPartyManager.Presentation
             PrototypeStyle.Fill(stockLayer);
             root.Add(stockLayer);
 
-            counterVisits[0] = CounterButton("装备", "shop-counter", books: false);
-            counterVisits[1] = CounterButton("技能书", "shop-books-counter", books: true);
+            counterVisits[0] = CounterButton("装备", "shop-counter", ShopStage.Counter.Equipment);
+            counterVisits[1] = CounterButton("技能书", "shop-books-counter", ShopStage.Counter.Books);
+            counterVisits[2] = CounterButton("合成器", "shop-fusion-counter", ShopStage.Counter.Fusion);
         }
 
-        private Button CounterButton(string text, string name, bool books)
+        private Button CounterButton(string text, string name, ShopStage.Counter counter)
         {
-            var button = PrototypeStyle.Button(text, name, () => OpenCounter(books));
+            var button = PrototypeStyle.Button(text, name, () => OpenCounter(counter));
             button.style.justifyContent = Justify.FlexEnd;
             button.style.paddingBottom = 8;
             button.style.marginTop = button.style.marginBottom = 0;
@@ -219,7 +221,7 @@ namespace RaidPartyManager.Presentation
             button.style.unityTextOutlineColor = (Color)new Color32(35, 23, 20, 255);
             button.style.unityTextOutlineWidth = 1f;
             PrototypeStyle.Outline(button, Color.clear, 0);
-            stage.PlaceCounterVisit(button, books);
+            stage.PlaceCounterVisit(button, counter);
             root.Add(button);
             return button;
         }
@@ -292,17 +294,19 @@ namespace RaidPartyManager.Presentation
         }
 
         private bool CanInspect(Offer offer) => stage.CounterReady &&
-            (offer.Item is SkillBookDefinition) == stage.BooksFocused;
+            stage.FocusedCounter == (offer.Item is SkillBookDefinition ? ShopStage.Counter.Books : ShopStage.Counter.Equipment);
 
-        private void OpenCounter(bool books)
+        private void OpenCounter(ShopStage.Counter counter)
         {
-            if (!stage.CounterAvailable(books) || recruitmentWindow != null || saleWindow != null || replacementPanel != null) return;
+            if (!stage.CounterAvailable(counter) || recruitmentWindow != null || saleWindow != null || replacementPanel != null) return;
             ReleaseHeldRecruit();
             CancelPurchaseHold();
             Hover(null);
-            stage.FocusCounter(books);
+            CloseFusion();
+            stage.FocusCounter(counter);
             counterBackdrop.style.display = DisplayStyle.Flex;
-            counterVisits[books ? 1 : 0].style.display = DisplayStyle.None;
+            counterVisits[(int)counter].style.display = DisplayStyle.None;
+            if (counter == ShopStage.Counter.Fusion) OpenFusion();
             root.Focus();
         }
 
@@ -310,6 +314,7 @@ namespace RaidPartyManager.Presentation
         {
             CancelPurchaseHold();
             Hover(null);
+            CloseFusion();
             stage.CounterFocused = false;
             counterBackdrop.style.display = DisplayStyle.None;
             closeUpHint.style.display = DisplayStyle.None;
@@ -416,6 +421,7 @@ namespace RaidPartyManager.Presentation
                 SpendTestCoins(offer.Price, "购买 · " + offer.Item.Name);
             }
             offer.Sold = true;
+            TheatreAudience.Discuss(AudienceTopic.Purchase);
             GameAudio.Play(SoundCue.ShopCheckout);
             GameAudio.Play(SoundCue.ShopkeeperChuckle, .39f);
             stage.SellTableItem(offer.Index);
@@ -463,16 +469,18 @@ namespace RaidPartyManager.Presentation
             if (isWheelEvent) return;
             for (int i = 0; i < counterVisits.Length; i++)
             {
-                bool books = i == 1;
+                var counter = (ShopStage.Counter)i;
                 var button = counterVisits[i];
-                bool available = stage.CounterAvailable(books) && saleWindow == null;
+                bool available = stage.CounterAvailable(counter) && saleWindow == null;
                 button.style.display = available ? DisplayStyle.Flex : DisplayStyle.None;
-                if (available) stage.PlaceCounterVisit(button, books);
+                if (available) stage.PlaceCounterVisit(button, counter);
             }
 
             bool ready = stage.CounterReady;
-            closeUpHint.style.display = ready && saleWindow == null ? DisplayStyle.Flex : DisplayStyle.None;
-            sellEntry.style.display = ready && saleWindow == null ? DisplayStyle.Flex : DisplayStyle.None;
+            bool buying = ready && stage.FocusedCounter != ShopStage.Counter.Fusion && saleWindow == null;
+            closeUpHint.style.display = buying ? DisplayStyle.Flex : DisplayStyle.None;
+            sellEntry.style.display = buying ? DisplayStyle.Flex : DisplayStyle.None;
+            if (fusionPanel != null) fusionPanel.style.display = ready ? DisplayStyle.Flex : DisplayStyle.None;
             foreach (var offer in offers)
             {
                 if (offer.Sold) continue;
@@ -552,6 +560,7 @@ namespace RaidPartyManager.Presentation
             bool signed = adventure != null ? adventure.SignShopRecruit(candidate.Id, replacedMemberId, days, terms, signingFee) :
                 recruitment.TrySign(candidate.Id, replacedMemberId);
             if (!signed) return false;
+            TheatreAudience.React(AudienceDecision.Care, $"选{candidate.Name}入队");
             GameAudio.Play(SoundCue.CompanionJoin);
             if (adventure == null) BattlePrototype.MarkPartyEdited();
             else if (isWheelEvent) AdventureFlow.AutoSaveResolvedVisit(adventure);
@@ -570,6 +579,7 @@ namespace RaidPartyManager.Presentation
         {
             CloseSale();
             CloseRecruitment();
+            if (fusionPanel != null) CloseCounter();
             CancelPurchaseHold();
             topBar.EditParty(() => stage.ShowCompany(party, content), edited: adventure == null ? BattlePrototype.MarkPartyEdited : null);
         }

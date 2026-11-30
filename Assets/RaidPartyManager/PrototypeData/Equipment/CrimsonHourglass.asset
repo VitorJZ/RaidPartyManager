@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3e69d6322f0d4dd7a160fe2c6ff12661, type: 3}
+  m_Name: CrimsonHourglass
+  m_EditorClassIdentifier: RaidPartyManager.Content::RaidPartyManager.Content.EquipmentAsset
+  id: hunt-bloodprophet
+  displayName: 绯红沙漏
+  effect: 66
+  icon: {fileID: 2800000, guid: 30cee2375ee95db6aee86792f953e5fe, type: 3}
+  description: 回合结束时，每名存活队友（含自己）随机获得攻击、防御、特防中的两项各+1，持续本场战斗。
+  attackBonus: 0
+  defenseBonus: 0
+  specialDefenseBonus: 0
+  healthBonus: 0
+  shopTier: 0
+  shopPrice: 150
+  rewardBossId: EnemyBloodProphet

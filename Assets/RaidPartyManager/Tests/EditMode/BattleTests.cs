@@ -391,6 +391,22 @@ namespace RaidPartyManager.Tests
                 .Select(entry => (entry.Tick, entry.ActionName)), Is.EqualTo(new[] { (1, book.Name), (2, "basic") }));
         }
 
+        [TestCase(ItemQuality.Gold, 2)]
+        [TestCase(ItemQuality.Diamond, 4)]
+        public void FusedFireBooksScaleSkillPowerBeforeDefense(ItemQuality quality, int power)
+        {
+            var baseBook = new SkillBookDefinition("fire", "熊熊烈火", "", SkillRequirement.Mage, 2, 1, SkillEffect.BlazingFire);
+            var book = (SkillBookDefinition)baseBook.WithQuality(quality);
+            var stats = new Stats(5, 0, 0, 50);
+            var mage = new CharacterDefinition("mage", "mage", Profession.Mage, Personality.Theatrical, stats, 1, Basic);
+            var caster = new Combatant("mage", mage, Side.Party, 1, stats, 50, learnedSkills: new[] { book });
+            var foe = Unit("foe", Side.Enemy, 1, defense: 2, specialDefense: 9, maxHealth: 100);
+
+            var result = Fight(caster, foe);
+            var strike = result.Events.Single(entry => entry.SkillBookId == book.Id && entry.DamageTaken.Count != 0);
+            Assert.That(strike.DamageTaken, Is.EqualTo(new[] { (DamageType.Fire, 6 * power - 2) }));
+        }
+
         [Test]
         public void OrdinaryEnemyTargetingIgnoresTheAuthoredPersonality()
         {

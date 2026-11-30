@@ -80,7 +80,7 @@ namespace RaidPartyManager.Presentation
             int ascending = adventure.EvolutionCandidates.Count, training = adventure.TrainingCandidates.Count;
             AddChoice("升阶", "camp-evolve", "EmblemAscend", () => AdventureWidgets.EvolutionChoices(OpenChoice("升阶"), adventure, content,
                 adventure.EvolveAtCamp, CompleteChoice), ascending > 0, ascending > 0 ? $"{ascending} 名队员可以升阶" : "暂无可升阶的队员");
-            AddChoice("休息", "camp-rest", "EmblemRest", () => { if (adventure.Rest()) { GameAudio.Play(SoundCue.CampRest); Render(); } },
+            AddChoice("休息", "camp-rest", "EmblemRest", () => { if (adventure.Rest()) { TheatreAudience.Discuss(AudienceTopic.Rest); GameAudio.Play(SoundCue.CampRest); Render(); } },
                 true, "全队恢复 30% 最大生命");
             AddChoice("训练", "camp-train", "EmblemTrain", OpenTraining, training > 0,
                 training > 0 ? "一名队员随机属性永久提升" : "队员的训练次数已用完");
@@ -111,7 +111,11 @@ namespace RaidPartyManager.Presentation
             {
                 var button = AdventureWidgets.Character(list, member.Character, content, $"train-{member.Id}", () =>
                 {
-                    if (adventure.TrainAtCamp(member.Id)) CompleteChoice();
+                    if (adventure.TrainAtCamp(member.Id))
+                    {
+                        TheatreAudience.Discuss(AudienceTopic.Training);
+                        CompleteChoice();
+                    }
                 }, member: member);
                 button.text += $"  ·  剩余 {CampTraining.Limit - member.Training.Sessions} 次";
             }

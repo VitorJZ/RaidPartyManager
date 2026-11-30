@@ -230,6 +230,30 @@ namespace RaidPartyManager.Tests
             Assert.That(log.Any(e => e.ActionName == result), Is.True);
         }
 
+        [TestCase(BloodMoonHunt.Wolf)] [TestCase(BloodMoonHunt.Bear)] [TestCase(BloodMoonHunt.Spider)]
+        [TestCase(BloodMoonHunt.Bat)] [TestCase(BloodMoonHunt.Knight)] [TestCase(BloodMoonHunt.Twins)]
+        [TestCase(BloodMoonHunt.Prophet)] [TestCase(BloodMoonHunt.King)]
+        public void EachHuntBossCanPerformAllThreeAuthoredMoves(string id)
+        {
+            var chapter = AssetDatabase.LoadAssetAtPath<EncounterAsset>(
+                "Assets/RaidPartyManager/PrototypeData/BloodMoonEncounter.asset").ToData();
+            var boss = chapter.EnemyRoster.Single(enemy => enemy.Id == id);
+            var moves = boss.EnemyBehavior.Actions.Select(action => action.Name).ToArray();
+            Assert.That(moves.Distinct().Count(), Is.EqualTo(3));
+            var observed = new HashSet<string>();
+            foreach (int seed in new[] { 17, 33, 80, 91 })
+            {
+                var cast = new List<Combatant> { Dummy("front", 1), Dummy("rear", 4),
+                    new Combatant("hunter", boss, Side.Enemy, 1, boss.BaseStats, boss.BaseStats.Health / 2) };
+                if (id == BloodMoonHunt.Twins)
+                    cast.Add(new Combatant("twin", boss, Side.Enemy, 3, boss.BaseStats, boss.BaseStats.Health));
+                var fight = new BattleSimulator(random: new Random(seed)).Simulate(new BattleRequest("hunt", cast, 400));
+                observed.UnionWith(fight.Events.Where(e => e.ActorId == "hunter" || e.ActorId == "twin").Select(e => e.ActionName));
+                if (moves.All(observed.Contains)) break;
+            }
+            Assert.That(moves.Where(move => !observed.Contains(move)), Is.Empty, boss.Name);
+        }
+
         [Test]
         public void OpeningShieldsAreGrantedOnlyOnce()
         {

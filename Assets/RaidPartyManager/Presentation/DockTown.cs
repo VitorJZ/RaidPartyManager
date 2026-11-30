@@ -27,7 +27,9 @@ namespace RaidPartyManager.Presentation
             PrototypeStyle.ApplySystemFont(root, out localFont, out localFontAsset);
             run = AdventureFlow.ForScene("Town") ?? AdventureFlow.Select(assets, true);
             if (run.Current?.Kind != NodeKind.Town) run.Inspect(NodeKind.Town);
-            stage = new TownStage(transform, root, stageArt, run.InGraveyard, run.InCapital);
+            stage = new TownStage(transform, root, stageArt, run.InGraveyard, run.InCapital, run.InBloodMoon);
+            if (run.InBloodMoon)
+                TheatreAudience.Discuss(AudienceTopic.HuntArrival, run.Stage == 5 ? "第四猎后" : "先知之后");
             root.style.backgroundColor = Color.clear;
             town = new VisualElement { name = "town-content" };
             PrototypeStyle.Fill(town);
@@ -103,7 +105,10 @@ namespace RaidPartyManager.Presentation
             if (run.QuestActive)
             {
                 board.Accepted(run.Commission, run.QuestProgress, run.TownQuestGold, () => {
-                    if (topBar.CollectReward(board.Q("quest-payout"), run.ClaimCommission)) OpenQuest();
+                    string title = run.Commission.Title;
+                    if (!topBar.CollectReward(board.Q("quest-payout"), run.ClaimCommission)) return;
+                    TheatreAudience.React(AudienceDecision.Gain, $"领到「{title}」的赏金");
+                    OpenQuest();
                 });
             }
             else
@@ -112,6 +117,7 @@ namespace RaidPartyManager.Presentation
                 foreach (var job in run.Current.Commissions)
                     board.Offer(job, run.CommissionReward(job), order++, () => {
                         if (!run.AcceptCommission(job.Id)) return;
+                        TheatreAudience.React(job.Difficulty == 2 ? AudienceDecision.Risk : AudienceDecision.Trade, $"接下{job.Rank}委托「{job.Title}」");
                         topBar.Refresh();
                         OpenQuest();
                     });

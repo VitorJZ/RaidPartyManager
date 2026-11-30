@@ -78,7 +78,7 @@ namespace RaidPartyManager.Presentation
             CharacterCodexProgress.RecordIds(company.Members);
             var cast = company.Members?.Length > 0 ? company.Members :
                 content?.Party.OrderBy(unit => unit.Position).Take(2).Select(unit => unit.Character.Id).ToArray();
-            root.Add(new MainMenuMarch(menuBackdrop, content, cast ?? System.Array.Empty<string>()));
+            root.Add(new MainMenuMarch(menuBackdrop, content, cast ?? System.Array.Empty<string>(), company.Super));
 
             var shade = new VisualElement { pickingMode = PickingMode.Ignore };
             PrototypeStyle.Fill(shade);
@@ -106,9 +106,9 @@ namespace RaidPartyManager.Presentation
             string detail = null;
             if (company.Day > 0)
             {
-                string region = ((company.Floor - 1) % 3) switch
+                string region = ((company.Floor - 1) % 4) switch
                 {
-                    1 => "低语墓园", 2 => "机巧遗都", _ => "弥雾码头"
+                    1 => "低语墓园", 2 => "机巧遗都", 3 => "血月猎场", _ => "弥雾码头"
                 };
                 detail = $"{region} · 第 {company.Day} 天";
             }

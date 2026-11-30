@@ -73,12 +73,19 @@ namespace RaidPartyManager.Domain
             70, 85, 90, 80, 80, 60, 115, 110, 100, 95,
             85, 105, 110, 115 };
         private static readonly int[] skillRates = { 0, 15, 23, 20, 35, 15, 30, 13, 15, 18, 25, 18, 23, 10, 28, 8, 28, 10, 30, 20, 13, 20, 23, 30, 38, 40, 38, 43, 43, 50, 55, 30, 30, 35, 35, 0, 0, 0, 30 };
-        public static Stats GearAndPosition(PlayerTrait trait, int gear, int? position, Stats stats)
+        public static int Count(PlayerTrait wanted, PlayerTrait first, PlayerTrait second) =>
+            wanted == PlayerTrait.None ? 0 : (first == wanted ? 1 : 0) + (second == wanted ? 1 : 0);
+
+        public static string Describe(PlayerTrait first, PlayerTrait second) => second == PlayerTrait.None
+            ? Describe(first) : Describe(first) + "\n" + Describe(second);
+
+        public static Stats GearAndPosition(PlayerTrait trait, int gear, int? position, Stats stats, PlayerTrait second = PlayerTrait.None)
         {
-            if (trait is not (PlayerTrait.LightGear or PlayerTrait.BackWeighted)) return stats;
-            int gearBonus = trait != PlayerTrait.LightGear ? 0 : gear == 1 ? 1 : gear >= 3 ? -1 : 0;
-            int front = trait == PlayerTrait.BackWeighted && position is 1 or 2 ? -1 : 0;
-            int rear = trait == PlayerTrait.BackWeighted && position is 3 or 4 ? 1 : 0;
+            int light = Count(PlayerTrait.LightGear, trait, second), weighted = Count(PlayerTrait.BackWeighted, trait, second);
+            if (light + weighted == 0) return stats;
+            int gearBonus = light * (gear == 1 ? 1 : gear >= 3 ? -1 : 0);
+            int front = position is 1 or 2 ? -weighted : 0;
+            int rear = position is 3 or 4 ? weighted : 0;
             return new Stats(stats.Attack, Math.Max(0, stats.Defense + gearBonus + front),
                 Math.Max(0, stats.SpecialDefense + gearBonus + rear), stats.Health);
         }
@@ -99,14 +106,15 @@ namespace RaidPartyManager.Domain
         }
 
         public static int Value(CharacterDefinition character, PlayerTrait trait, IEnumerable<SkillBookDefinition> learned = null,
-            int trainingSessions = 0)
+            int trainingSessions = 0, PlayerTrait second = PlayerTrait.None)
         {
             var skills = (learned ?? Enumerable.Empty<SkillBookDefinition>()).Where(skill => skill != null).ToArray();
             var rates = skills.Where(skill => !skill.BossExclusive).Select(SkillPremium).Where(rate => rate > 0).ToList();
             double total = rates.Count == 0 ? 0 : .6 * rates.Sum() + .4 * rates.Max();
-            int ordinary = (int)Math.Round(BaseValue(character) * (1 + traits[(int)trait].Percent / 100d) * (1 + total / 100), MidpointRounding.AwayFromZero);
+            int ordinary = (int)Math.Round(BaseValue(character) * (1 + (traits[(int)trait].Percent + traits[(int)second].Percent) / 100d) * (1 + total / 100), MidpointRounding.AwayFromZero);
             int trainingPremium = Math.Max(trainingSessions, (int)Math.Round(ordinary * trainingSessions / 10d, MidpointRounding.AwayFromZero));
-            return (ordinary + trainingPremium) * (1 + skills.Count(skill => skill.BossExclusive));
+            int value = (ordinary + trainingPremium) * (1 + skills.Count(skill => skill.BossExclusive));
+            return character.IsSuper ? 3 * value : value;
         }
     }
 }

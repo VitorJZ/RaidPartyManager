@@ -61,6 +61,52 @@ namespace RaidPartyManager.Tests
         }
 
         [Test]
+        public void FusionPrefersLooseCopiesAndPreservesWornSlotsUntilConfirmed()
+        {
+            var run = MakeRun();
+            run.AddGold(100);
+            var worn = run.Inventory.Single();
+            Assert.That(run.TryEquip("a", 1, worn.Id), Is.True);
+            var second = run.AddEquipment(Armor);
+            var third = run.AddEquipment(Armor);
+            Assert.That(run.TryFuse(Armor.Id, out var looseGold), Is.True);
+            Assert.That(run.BackpackItems.Single().Id, Is.EqualTo(looseGold.Id));
+            Assert.That(run.Members[0].EquipmentIds[1], Is.EqualTo(worn.Id));
+            Assert.That(run.Inventory.Any(item => item.Id == second.Id || item.Id == third.Id), Is.False);
+
+            var fourth = run.AddEquipment(Armor);
+            Assert.That(run.TryFuse(Armor.Id, out _, new[] { second.Id, third.Id }), Is.False);
+            Assert.That(run.TryFuseFromWallet(Armor.Id, 19, out _, out _), Is.False);
+            int before = run.Gold;
+            Assert.That(run.TryFuse(Armor.Id, out var wornGold, new[] { fourth.Id, worn.Id }), Is.True);
+            Assert.That(run.Gold, Is.EqualTo(before - 20));
+            Assert.That(run.Members[0].EquipmentIds[1], Is.EqualTo(wornGold.Id));
+            Assert.That(run.TryEquip("b", 2, looseGold.Id), Is.True);
+            run.Rest(1);
+            Assert.That(run.TryFuse(wornGold.Definition.Id, out var diamond), Is.True);
+            Assert.That(run.Members[0].EquipmentIds[1], Is.EqualTo(diamond.Id));
+            Assert.That(run.Members[1].EquipmentIds[2], Is.Null);
+            Assert.That(run.Members[1].Health, Is.EqualTo(run.Members[1].EffectiveStats.Health));
+            Assert.That(run.Inventory.Single().Id, Is.EqualTo(diamond.Id));
+            Assert.That(run.Gold, Is.EqualTo(before - 20 - 50));
+        }
+
+        [TestCase(ItemQuality.Gold, 3, 2)]
+        [TestCase(ItemQuality.Diamond, 8, 4)]
+        public void FusedPricesScaleSeparatelyFromEffectStrength(ItemQuality quality, int priceFactor, int power)
+        {
+            var book = new SkillBookDefinition("test", "test", "", SkillRequirement.None, 1, 2, SkillEffect.WarCry);
+            var boss = new EquipmentDefinition("boss", "boss", default, effect: EquipmentEffect.FacelessCrown, price: 150, rewardBossId: "king");
+            foreach (var original in new EquipmentDefinition[] { Armor, book, boss })
+            {
+                var upgraded = original.WithQuality(ItemQuality.Gold).WithQuality(quality);
+                Assert.That(upgraded.Price, Is.EqualTo(original.Price * priceFactor));
+                Assert.That(upgraded.Multiplier, Is.EqualTo(power));
+                Assert.That(AdventureShopOffer.ResalePrice(upgraded), Is.EqualTo(original.BossExclusive ? 100 * priceFactor : upgraded.Price / 2));
+            }
+        }
+
+        [Test]
         public void EveryPersonalityHasItsOwnFirstPersonLineForEveryThought()
         {
             var personalities = (Personality[])Enum.GetValues(typeof(Personality));
@@ -101,7 +147,7 @@ namespace RaidPartyManager.Tests
             Assert.That(party.EmployeeProfileFor("a").Career.EquipmentWishFulfilled, Is.True);
             var ratings = party.Members[0].EmployeeAttributes;
             Assert.That(ratings.Loyalty + ratings.Obedience + ratings.PlayingTime + ratings.Hardiness + ratings.PayPreference + ratings.Satisfaction,
-                Is.EqualTo(18 + party.EmployeeProfileFor("a").Career.GoalsCompleted));
+                Is.EqualTo(18 + party.EmployeeProfileFor("a").Career.Appearances + party.EmployeeProfileFor("a").Career.GoalsCompleted));
             Assert.That(party.EmployeeProfileFor("a").Goals.Count, Is.EqualTo(2));
         }
 

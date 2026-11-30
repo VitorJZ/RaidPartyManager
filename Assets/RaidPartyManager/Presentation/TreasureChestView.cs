@@ -38,6 +38,7 @@ namespace RaidPartyManager.Presentation
                 {
                     if (!run.OpenTreasureChest()) return false;
                     GameAudio.Play(SoundCue.ChestLatchRelease);
+                    TheatreAudience.React(AudienceDecision.Inspect, "打开宝箱");
                     stage.UnlockChest();
                     return true;
                 });
@@ -87,7 +88,7 @@ namespace RaidPartyManager.Presentation
                 button.SetEnabled(false);
                 button.clicked += () =>
                 {
-                    if (ready && !run.Current.Resolved) collect(button,() => run.ClaimReward(index));
+                    if (ready && !run.Current.Resolved) collect(button, () => TheatreAudience.ReactIf(run.ClaimReward(index), AudienceDecision.Prepare, "从宝箱挑走" + item.Name));
                 };
                 button.RegisterCallback<PointerEnterEvent>(_ =>
                 {

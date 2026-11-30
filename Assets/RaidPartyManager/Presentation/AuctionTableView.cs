@@ -78,6 +78,7 @@ namespace RaidPartyManager.Presentation
             {
                 if (!run.ChooseGrave("peek" + slot)) return;
                 GameAudio.Play(SoundCue.ChestLatchRelease);
+                TheatreAudience.React(AudienceDecision.Inspect, "先验" + run.AuctionNameAt(slot), AudienceMoment.InspectCase);
                 stage.OpenCase(slot);
                 nextClick = Time.unscaledTime + .45f;
                 speech.text = visit.Message;
@@ -89,6 +90,7 @@ namespace RaidPartyManager.Presentation
                 speech.text = $"这只要 {run.AuctionPriceAt(slot)} 金币，您手上的钱还差一些。可以看看别的匣子，或点空白处退后。";
                 return;
             }
+            TheatreAudience.React(AudienceDecision.Trade, $"花 {run.AuctionPriceAt(slot)} 金币买{run.AuctionNameAt(slot)}", AudienceMoment.BuyCase);
             AdventureFlow.AutoSaveResolvedVisit(run);
             GameAudio.Play(SoundCue.ShopCheckout);
             stage.TakeCase(slot);

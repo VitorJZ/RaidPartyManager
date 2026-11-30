@@ -18,6 +18,7 @@ namespace RaidPartyManager.Battle
                 if (available.Length == 0)
                     continue;
                 var source = available[random.Next(available.Length)];
+                if (unit.Input.Character.IsSuper && source.CanSuperTrain) source = SuperTraining.Form(source, source.BaseStats);
                 unit.CopiedTraitSource = source;
                 Report(BattleEventKind.Effect, unit, unit, "复制被动", ActionKind.Shield, detail: source.Name, copiedTraitSource: source);
             }
@@ -30,9 +31,11 @@ namespace RaidPartyManager.Battle
                 if (allies.Length == 0)
                     continue;
 
-                var target = allies[random.Next(allies.Length)];
-                var forms = target.Input.Character.EvolutionIds.Where(request.CharacterCatalog.ContainsKey).ToArray();
-                ChangeForm(unit, target, request.CharacterCatalog[forms[random.Next(forms.Length)]], "本场进阶");
+                foreach (var target in allies.OrderBy(_ => random.Next()).Take(unit.PassiveMultiplier))
+                {
+                    var forms = target.Input.Character.EvolutionIds.Where(request.CharacterCatalog.ContainsKey).ToArray();
+                    ChangeForm(unit, target, request.CharacterCatalog[forms[random.Next(forms.Length)]], "本场进阶");
+                }
             }
         }
 
@@ -65,7 +68,7 @@ namespace RaidPartyManager.Battle
                             .OrderBy(ally => ally.Input.Position).FirstOrDefault();
                         if (behind != null)
                         {
-                            unit.BorrowedAttack = CurrentAttack(behind);
+                            unit.BorrowedAttack = CurrentAttack(behind) * unit.PassiveMultiplier;
                             behind.AttackBlockedRound = Round;
                             Report(BattleEventKind.Effect, unit, unit, "地煞借力", ActionKind.Shield,
                                 detail: $"借用{behind.Input.Character.Name}的攻击力，攻击 +{unit.BorrowedAttack}。该队友本回合无法攻击。",
@@ -131,14 +134,26 @@ namespace RaidPartyManager.Battle
         private void OnLifeLost(Unit source, Unit target, int amount)
         {
             if (amount > 0 && target.Health > 0 && target.Health * 2 <= target.Stats.Health && target.FirstTrigger(PlayerTrait.Grit))
-                GrantStatus(target, target, StatusKind.Resolve, 1, "硬撑");
+                GrantStatus(target, target, StatusKind.Resolve, target.TalentCount(PlayerTrait.Grit), "硬撑");
             if (amount == 0)
                 return;
 
+            if (target.Input.Character.Id == BloodMoonHunt.King && target.Health > 0 && target.Health * 2L < target.Stats.Health && !target.HuntPhaseAnnounced)
+            {
+                target.HuntPhaseAnnounced = true;
+                Report(BattleEventKind.Effect, target, target, "血月狂猎", ActionKind.Shield,
+                    detail: "生命低于一半，攻击、防御和特防翻倍");
+            }
             if (target.Health > 0 && target.Trait == GainEmberWhenHit)
                 GrantStatus(target, target, Ember, target.TraitPower);
             if (source == null || source.Input.Side == target.Input.Side)
                 return;
+            if (source.Input.Character.Id == BloodMoonHunt.Bat && source.Health > 0 && !source.ResolvingDamageHeal)
+            {
+                source.ResolvingDamageHeal = true;
+                Heal(source, source, amount, "噬月汲血", BattleEventKind.Effect, hostileTarget: target);
+                source.ResolvingDamageHeal = false;
+            }
             if (source.Trait == FirstDamageToTarget)
                 source.DamagedTargets.Add(target.Input.Id);
             if (target.Health == 0 && source.Trait == PermanentAttackOnKill)
@@ -147,11 +162,11 @@ namespace RaidPartyManager.Battle
                 Report(BattleEventKind.Effect, source, source, "击杀成长", ActionKind.Shield,
                     detail: $"攻击永久 +{source.TraitPower}");
             }
-            if (source.Trait == HealOnDamage && source.Health > 0 && amount >= 2 && !source.ResolvingDamageHeal)
+            if (source.Trait == HealOnDamage && source.Health > 0 && amount * source.PassiveMultiplier >= 2 && !source.ResolvingDamageHeal)
             {
                 // Equipment can turn healing into another hit. Settle that hit without re-entering lifesteal.
                 source.ResolvingDamageHeal = true;
-                Heal(source, source, amount / 2, "残晖汲取", BattleEventKind.Effect, hostileTarget: target);
+                Heal(source, source, amount * source.PassiveMultiplier / 2, "残晖汲取", BattleEventKind.Effect, hostileTarget: target);
                 source.ResolvingDamageHeal = false;
             }
         }

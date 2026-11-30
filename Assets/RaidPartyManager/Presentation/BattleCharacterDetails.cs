@@ -19,7 +19,7 @@ namespace RaidPartyManager.Presentation
 
         public BattleCharacterDetails(int position, CharacterDefinition character, IReadOnlyList<EquipmentDefinition> equipment,
             IReadOnlyList<SkillBookDefinition> skills, Func<string, Texture2D> iconFor, PlayerTrait talent, Personality personality,
-            IReadOnlyList<bool> disabledSlots = null)
+            IReadOnlyList<bool> disabledSlots = null, PlayerTrait second = PlayerTrait.None)
         {
             name = "battle-character-details";
             style.position = Position.Absolute;
@@ -37,7 +37,7 @@ namespace RaidPartyManager.Presentation
             if (!string.IsNullOrWhiteSpace(character.TraitText))
                 Add(Field("trait", $"被动：{character.TraitText}", 12, PrototypeStyle.Passive));
 
-            if (talent != PlayerTrait.None) Add(Field("random-trait", PlayerMarket.Describe(talent), 12, PrototypeStyle.Trait));
+            if (talent != PlayerTrait.None || second != PlayerTrait.None) Add(Field("random-trait", PlayerMarket.Describe(talent, second), 12, PrototypeStyle.Trait));
             health = Field("health", "", 15, PrototypeStyle.Ally);
             health.style.marginTop = 7;
             Add(health);

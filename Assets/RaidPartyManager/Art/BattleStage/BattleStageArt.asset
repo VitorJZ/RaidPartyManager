@@ -20,6 +20,10 @@ MonoBehaviour:
   apronWood: {fileID: 2800000, guid: 963780983bc943638ddd8fa53d870b07, type: 3}
   breakers: {fileID: 2800000, guid: 9031e200d3f0428fa5602e5416b25376, type: 3}
   sets:
+  - region: {fileID: 2800000, guid: e2a6ff6de15153c99b74e79d2b940861, type: 3}
+    backcloth: {fileID: 2800000, guid: e2a6ff6de15153c99b74e79d2b940861, type: 3}
+    turntable: 1
+    floor: {fileID: 2800000, guid: 46e1026e3786558b9d1c556d332b6656, type: 3}
   - region: {fileID: 2800000, guid: d1538346d12e4d88888e19ea36f54969, type: 3}
     moored: 1
     leftDressing: {fileID: 2800000, guid: 69f5550cd81e4ccb89f026f6e6f18bee, type: 3}

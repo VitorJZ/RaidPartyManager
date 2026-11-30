@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "巫医玩偶"
   effect: 17
   icon: {fileID: 2800000, guid: 6ed7d1f5f28b473bbc115517489a388e, type: 3}
-  description: "受到的中毒效果变为恢复生命值"
+  description: "场上任意单位受到中毒伤害时，装备者恢复等同于实际毒伤的生命值。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

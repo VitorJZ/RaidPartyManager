@@ -28,11 +28,11 @@ namespace RaidPartyManager.Presentation
         }
 
         public static void RecordItems(IEnumerable<EquipmentDefinition> items) =>
-            RecordIds(items.Where(item => item != null).Select(item => ItemPrefix + item.Id));
+            RecordIds(items.Where(item => item != null).Select(item => ItemPrefix + item.CatalogId));
 
         public static void RecordItem(EquipmentDefinition item)
         {
-            if (item != null && Read().Add(ItemPrefix + item.Id)) Save();
+            if (item != null && Read().Add(ItemPrefix + item.CatalogId)) Save();
         }
 
         public static void RecordIds(IEnumerable<string> ids)

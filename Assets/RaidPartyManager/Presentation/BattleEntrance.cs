@@ -36,7 +36,7 @@ namespace RaidPartyManager.Presentation
                     Cue = BossEntranceCue.For(unit.Character.Id);
                 if (Cue != null)
                 {
-                    EntranceSheet = Resources.Load<Texture2D>("BossEntrances/" + unit.Character.Id);
+                    EntranceSheet = Resources.Load<Texture2D>("BossEntrances/" + unit.Character.Id + (BloodMoonHunt.IsBoss(unit.Character.Id) ? "-8f" : ""));
                     Prop = LoadProp(unit.Character.Id, Cue.PropOrder);
                     if (Cue.HasCoffinRim)
                         CoffinRim = LoadProp(unit.Character.Id + "-Rim", 6);
@@ -45,10 +45,11 @@ namespace RaidPartyManager.Presentation
                 var art = content.BattleSpriteFor(unit.Character.Id);
                 UsesPortrait = content.BattlePortraitFor(unit.Character.Id) != null;
                 if (EntranceSheet == null && WalkSheet == null && art != null)
-                    Figure = new EntranceWalkPose(art, unit.Character.Profession, unit.Side == Side.Enemy, stage);
+                    Figure = new EntranceWalkPose(art, unit.Character.Profession, unit.Side == Side.Enemy, stage, unit.Character.IsSuper ? unit.Character.Id : null);
                 else
-                    Figure = new StageActorImage(stage, inMotion: true, keepsStageFocus: unit.Side == Side.Enemy)
+                    Figure = new StageActorImage(stage, inMotion: true)
                     {
+                        AuraId = unit.Character.IsSuper ? unit.Character.Id : null,
                         image = EntranceSheet ?? WalkSheet ?? content.PortraitFor(unit.Character.Id),
                         scaleMode = EntranceSheet != null || WalkSheet != null ? ScaleMode.StretchToFill : ScaleMode.ScaleToFit,
                         pickingMode = PickingMode.Ignore
@@ -160,7 +161,7 @@ namespace RaidPartyManager.Presentation
                         arrival.LastStep = 1;
                     }
 
-                    Place(arrival.Figure, body, cue.Actor(t), body.width, arrival.EntranceSheet ?? arrival.WalkSheet, t);
+                    Place(arrival.Figure, body, cue.Actor(t, arrival.Unit.Position > 1), body.width, arrival.EntranceSheet ?? arrival.WalkSheet, t);
                     if (arrival.Figure is EntranceWalkPose fallback)
                         fallback.ShowFrame(AnimationCels.At(t));
                     if (arrival.Prop != null)

@@ -15,6 +15,9 @@ namespace RaidPartyManager.Presentation
         private const int PageSize = Columns * Columns;
         private const float TileSize = 73;
         private const float SlotSize = 65;
+        private const float SlotGap = 5;
+        private const float SlotColumnGap = 8;
+        private const int FullSizeSlotRows = 5;
         private const float BagCellMargin = 2;
         private const float BackpackPadding = 9;
         private static readonly Color[] MemberColors =
@@ -122,7 +125,7 @@ namespace RaidPartyManager.Presentation
 
             var frame = PrototypeStyle.Row("character-details-frame");
             frame.style.width = Length.Percent(95);
-            frame.style.maxWidth = 774;
+            frame.style.maxWidth = displayDossier ? 774 : 774 + SlotSize + SlotColumnGap;
             frame.style.alignItems = Align.Stretch;
             frame.Add(BuildMemberBookmarks(members));
 
@@ -180,7 +183,7 @@ namespace RaidPartyManager.Presentation
 
             var inventory = run.Inventory.ToDictionary(item => item.Id);
             if (selected.Trait != PlayerTrait.None)
-                dialog.Add(PrototypeStyle.Text(PlayerMarket.Describe(selected.Trait), 13, PrototypeStyle.Trait));
+                dialog.Add(PrototypeStyle.Text(selected.TraitDescription, 13, PrototypeStyle.Trait));
 
             var body = PrototypeStyle.Row();
             body.style.alignItems = Align.Stretch;
@@ -216,24 +219,37 @@ namespace RaidPartyManager.Presentation
 
         private VisualElement BuildSlots(MemberView member, IReadOnlyDictionary<string, EquipmentInstance> inventory)
         {
-            var slots = new VisualElement { name = "character-slots" };
+            var slots = PrototypeStyle.Row("character-slots");
             slots.style.marginLeft = 12;
             slots.style.flexShrink = 0;
+            slots.style.alignItems = Align.FlexStart;
 
-            var equipped = new VisualElement { name = "character-equipment" };
+            int rows = Math.Max(member.EquipmentIds.Count, member.SkillSlotCount);
+            float size = Mathf.Min(SlotSize, Mathf.Floor(FullSizeSlotRows * (SlotSize + SlotGap) / rows) - SlotGap);
+            var equipped = SlotColumn("character-equipment", "装备", PrototypeStyle.EquipmentSilver);
             for (int slot = 0; slot < member.EquipmentIds.Count; slot++)
             {
                 var id = member.EquipmentIds[slot];
-                equipped.Add(BuildCell(CellKind.EquipmentSlot, slot, id == null ? null : inventory[id]));
+                equipped.Add(BuildCell(CellKind.EquipmentSlot, slot, size, id == null ? null : inventory[id]));
             }
             slots.Add(equipped);
 
-            var skills = new VisualElement { name = "details-skill-slots" };
-            skills.style.marginTop = 4;
+            var skills = SlotColumn("details-skill-slots", "技能", PrototypeStyle.SkillGold);
+            skills.style.marginLeft = SlotColumnGap;
             for (int slot = 0; slot < member.SkillSlotCount; slot++)
-                skills.Add(BuildCell(CellKind.SkillSlot, slot, learned: member.LearnedSkills[slot]));
+                skills.Add(BuildCell(CellKind.SkillSlot, slot, size, learned: member.LearnedSkills[slot]));
             slots.Add(skills);
             return slots;
+
+            static VisualElement SlotColumn(string id, string title, Color color)
+            {
+                var column = new VisualElement { name = id };
+                var heading = PrototypeStyle.Text(title, 12, color);
+                PrototypeStyle.Middle(heading);
+                heading.style.marginBottom = SlotGap;
+                column.Add(heading);
+                return column;
+            }
         }
 
         private VisualElement BuildCharacter(MemberView member)
@@ -257,6 +273,7 @@ namespace RaidPartyManager.Presentation
                 PrototypeStyle.Middle(caption);
                 portrait.Add(caption);
             }
+            if (member.Character.IsSuper) SuperAura.Overlay(portrait, member.Character.Id);
             column.Add(portrait);
 
             var stats = member.EffectiveStats;
@@ -430,7 +447,7 @@ namespace RaidPartyManager.Presentation
                     var item = showSkillBooks ? (index < books.Count ? books[index] : null)
                         : (index < bag.Count && bag[index] != null ? inventory[bag[index]] : null);
                     var wearer = item == null || wearers == null ? default : wearers.GetValueOrDefault(item.Id);
-                    line.Add(BuildCell(showSkillBooks ? CellKind.BookBag : CellKind.EquipmentBag, index, item, wearer: wearer));
+                    line.Add(BuildCell(showSkillBooks ? CellKind.BookBag : CellKind.EquipmentBag, index, TileSize, item, wearer: wearer));
                 }
                 grid.Add(line);
             }
@@ -455,18 +472,18 @@ namespace RaidPartyManager.Presentation
             _ => $"skill-slot-{index}"
         };
 
-        private VisualElement BuildCell(CellKind kind, int index, EquipmentInstance item = null,
+        private VisualElement BuildCell(CellKind kind, int index, float size, EquipmentInstance item = null,
             SkillBookDefinition learned = null, (string Label, Color Color) wearer = default)
         {
             bool selectable = item != null || kind is CellKind.EquipmentSlot or CellKind.SkillSlot;
             var view = new VisualElement { name = CellName(kind, index), focusable = selectable, tabIndex = selectable ? 0 : -1 };
             var cell = new Cell { View = view, Kind = kind, Index = index, Item = item, LearnedSkill = learned, Wearer = wearer };
             view.userData = cell;
-            view.style.width = view.style.height = cell.IsSlot ? SlotSize : TileSize;
+            view.style.width = view.style.height = size;
             view.style.flexShrink = cell.IsSlot ? 0 : 1;
             view.style.minWidth = 0;
             view.style.marginLeft = view.style.marginRight = cell.IsSlot ? 0 : BagCellMargin;
-            view.style.marginBottom = cell.IsSlot ? 5 : BagCellMargin;
+            view.style.marginBottom = cell.IsSlot ? SlotGap : BagCellMargin;
             if (!cell.IsSlot)
                 view.style.marginTop = BagCellMargin;
             view.style.backgroundColor = cell.Definition == null ? PrototypeStyle.Inset : (Color)new Color32(36, 38, 45, 255);
@@ -689,6 +706,8 @@ namespace RaidPartyManager.Presentation
             {
                 if (!run.TryLearnSkill(memberId, target.Index, from.Item.Id))
                     return;
+                var learner = run.Members.First(m => m.Id == memberId);
+                TheatreAudience.React(AudienceDecision.Prepare, $"让{learner.Character.Name}学会{from.Item.Definition.Name}");
                 FirstRunGuide.Practiced(run, GuideStep.Learned);
                 GameAudio.Play(SoundCue.SkillLearn);
             }

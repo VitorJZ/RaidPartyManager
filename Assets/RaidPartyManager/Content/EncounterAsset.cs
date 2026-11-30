@@ -105,7 +105,7 @@ namespace RaidPartyManager.Content
         }
 
         public Texture2D IconFor(string itemId) =>
-            itemId != null && equipmentIcons.TryGetValue(itemId, out var icon) ? icon : null;
+            itemId != null && equipmentIcons.TryGetValue(EquipmentDefinition.ArtworkId(itemId), out var icon) ? icon : null;
 
         public Texture2D SkillEffectFor(string skillBookId, BattleVisualCue visual = BattleVisualCue.None)
         {
@@ -115,13 +115,13 @@ namespace RaidPartyManager.Content
                 BattleVisualCue.SkillLightningImpact => SkillEffect.LightningWhip,
                 _ => SkillEffect.None
             };
-            string artworkId = impact == SkillEffect.None ? skillBookId :
+            string artworkId = impact == SkillEffect.None ? EquipmentDefinition.ArtworkId(skillBookId) :
                 SkillBooks.FirstOrDefault(book => book.SkillEffect == impact)?.Id;
             return artworkId != null && skillEffects.TryGetValue(artworkId, out var artwork) ? artwork : null;
         }
 
         public (Texture2D Flight, Texture2D Fragments) SkillProjectileFor(string skillBookId) =>
-            skillBookId != null && skillProjectiles.TryGetValue(skillBookId, out var artwork) ? artwork : default;
+            skillBookId != null && skillProjectiles.TryGetValue(EquipmentDefinition.ArtworkId(skillBookId), out var artwork) ? artwork : default;
 
         public Texture2D StatusIcon(StatusKind kind) =>
             (int)kind >= 0 && (int)kind < statusIcons.Length ? statusIcons[(int)kind] : null;

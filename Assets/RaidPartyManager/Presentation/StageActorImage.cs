@@ -11,14 +11,13 @@ namespace RaidPartyManager.Presentation
         public Vector4 Walk { get; set; }
         internal float RideHeight { get; set; }
         internal DockSet.Player Performer { get; set; }
+        internal string AuraId { get; set; }
         public bool InMotion { get; }
         internal int? SceneryOrder { get; }
 
-        internal bool KeepsStageFocus { get; }
 
-        public StageActorImage(BattleStage stage, bool inMotion = false, int? sceneryOrder = null, bool keepsStageFocus = false)
+        public StageActorImage(BattleStage stage, bool inMotion = false, int? sceneryOrder = null)
         {
-            KeepsStageFocus = keepsStageFocus;
             InMotion = inMotion;
             SceneryOrder = sceneryOrder;
             if (stage == null)

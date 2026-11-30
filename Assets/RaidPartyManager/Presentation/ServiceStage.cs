@@ -21,7 +21,6 @@ namespace RaidPartyManager.Presentation
         private readonly Material backdropPaint, softPaint, paperPaint;
         protected readonly DockPlayhouse house;
         protected readonly MaterialPropertyBlock properties = new MaterialPropertyBlock();
-        private readonly StageTiltShift tiltShift;
         private readonly Vector3 previousEye;
         private readonly Quaternion previousRotation;
         private readonly float previousFov;
@@ -53,6 +52,7 @@ namespace RaidPartyManager.Presentation
                     actor = Flat("Company " + place, CompanyCentre(place), CompanySpriteSize, CompanySpriteSize, image);
                     company[place] = actor;
                 }
+                SuperAura.Set(actor, unit.Character.IsSuper ? unit.Character.Id : null);
                 actor.enabled = true;
                 if (idle == null) SetFrame(actor, image, 1, 0);
                 Dressing.Cast[actor] = new DockSet.Player(false, content.BattleWalkFor(unit.Character.Id), idle);
@@ -64,22 +64,8 @@ namespace RaidPartyManager.Presentation
         private static Vector3 CompanyCentre(int place) =>
             new(-1.83f - .86f * (place - 1), .80f, -5.3f + .42f * ((place - 1) % 2));
 
-        protected static void IncludeActor(ref Bounds marks, MeshRenderer actor)
-        {
-            if (!actor.enabled || !actor.gameObject.activeInHierarchy) return;
-            if (marks.size.y == 0) marks = actor.bounds;
-            else marks.Encapsulate(actor.bounds);
-        }
 
-        protected virtual Bounds FocusBounds()
-        {
-            var marks = new Bounds();
-            foreach (var actor in company.Values) IncludeActor(ref marks, actor);
-            return marks.size.y > 0 ? marks : UnoccupiedMarks();
-        }
 
-        protected virtual Bounds UnoccupiedMarks() =>
-            new(stage.TransformPoint(CompanyCentre(1) * PropScale), Vector3.up * (CompanySpriteSize * PropScale));
 
         internal void HideCompany()
         {
@@ -105,7 +91,7 @@ namespace RaidPartyManager.Presentation
         }
         protected virtual float PropScale => 1f;
 
-        protected ServiceStage(Transform owner, VisualElement panel, ServiceStageArt art, StageLighting lighting, float tiltShiftStrength = 1f)
+        protected ServiceStage(Transform owner, VisualElement panel, ServiceStageArt art, StageLighting lighting)
         {
             this.art = art;
             camera = Camera.main;
@@ -125,7 +111,6 @@ namespace RaidPartyManager.Presentation
             softPaint = new Material(paint) { renderQueue = 3000 };
             softPaint.SetFloat("_DepthWrite", 0);
             house = DockPlayhouse.Bind(stage, panel);
-            tiltShift = new StageTiltShift(camera, () => house.FocusOn(FocusBounds()), tiltShiftStrength);
             house.SetLighting(lighting);
             lighting.Apply(paint);
             // Leave one queue between solid scenery and the cast for the travelling wave.
@@ -319,7 +304,6 @@ namespace RaidPartyManager.Presentation
 
         public virtual void Dispose()
         {
-            tiltShift.Dispose();
             house.Unbind(stage);
             stage.gameObject.SetActive(false);
             UnityEngine.Object.Destroy(stage.gameObject);

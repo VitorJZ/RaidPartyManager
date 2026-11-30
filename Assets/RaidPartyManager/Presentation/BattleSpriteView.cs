@@ -59,7 +59,7 @@ namespace RaidPartyManager.Presentation
         public Translate PoseTranslate => figure.style.translate.value;
 
         public BattleSpriteView(Texture2D sheet, Texture2D attackSheet, Profession profession, int position, bool facesLeft,
-            BattleStage stage, bool usesPortrait = false, SoundCue fallSound = SoundCue.None)
+            BattleStage stage, bool usesPortrait = false, SoundCue fallSound = SoundCue.None, string auraId = null)
         {
             name = "profession-portrait-art";
             Stage = stage;
@@ -85,9 +85,9 @@ namespace RaidPartyManager.Presentation
             style.bottom = 3;
             style.left = style.right = 5;
 
-            figure = new StageActorImage(stage, keepsStageFocus: facesLeft)
+            figure = new StageActorImage(stage)
             {
-                name = "battle-sprite",
+                name = "battle-sprite", AuraId = auraId,
                 image = sheet,
                 scaleMode = ScaleMode.StretchToFill,
                 pickingMode = PickingMode.Ignore
@@ -114,7 +114,7 @@ namespace RaidPartyManager.Presentation
                 return;
 
             float ratio = UsesPortrait ? (float)Sheet.width / Sheet.height :
-                (float)(Sheet.width / Columns) / (Sheet.height / Rows);
+                (float)(Sheet.width / (AnimationCels.EightFrames(Sheet) ? 8 : Columns)) / (Sheet.height / Rows);
             float width = Mathf.Min(size.x, size.y * ratio);
             float height = width / ratio;
             figure.style.left = (size.x - width) * 0.5f;
@@ -145,7 +145,7 @@ namespace RaidPartyManager.Presentation
         }
 
         public Vector2 PoseSize(Vector2 idleSize) => UsesPortrait ? idleSize : Vector2.Scale(idleSize,
-            new Vector2(Figure.sourceRect.width / (Sheet.width / Columns), Figure.sourceRect.height / (Sheet.height / Rows)));
+            new Vector2(Figure.sourceRect.width / (Sheet.width / (AnimationCels.EightFrames(Sheet) ? 8 : Columns)), Figure.sourceRect.height / (Sheet.height / Rows)));
 
         public void PlayHit(double now)
         {
@@ -404,6 +404,12 @@ namespace RaidPartyManager.Presentation
             int columns = usingAttack || rising ? AttackColumns : Columns;
             int rows = usingAttack || rising ? AttackRows : Rows;
             int index = rising ? frame - Rows * Columns : usingAttack ? frame - Columns : frame;
+            if (AnimationCels.EightFrames(texture))
+            {
+                index /= 2;
+                if (usingAttack || rising) rows = 2;
+                else columns = 8;
+            }
             int width = texture.width / columns;
             int height = texture.height / rows;
             figure.image = texture;

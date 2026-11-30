@@ -16,12 +16,12 @@ namespace RaidPartyManager.Tests
             var catalog = AssetDatabase.LoadAssetAtPath<SkillCatalogAsset>(
                 "Assets/RaidPartyManager/PrototypeData/SkillCatalog.asset");
             Assert.That(catalog, Is.Not.Null);
-            Assert.That(catalog.Skills.Select(skill => skill.Number), Is.EqualTo(Enumerable.Range(1, 38)));
-            Assert.That(catalog.Skills.Select(skill => skill.DisplayName).Distinct().Count(), Is.EqualTo(38));
+            Assert.That(catalog.Skills.Select(skill => skill.Number), Is.EqualTo(Enumerable.Range(1, 45)));
+            Assert.That(catalog.Skills.Select(skill => skill.DisplayName).Distinct().Count(), Is.EqualTo(45));
             Assert.That(catalog.Skills.All(skill => skill.Cost is >= 1 and <= 8 && skill.Description.Length > 0 &&
                 skill.ToBook().SkillEffect != SkillEffect.None && skill.Icon != null && skill.Icon.width == skill.Icon.height), Is.True);
-            Assert.That(catalog.Skills.Select(s => s.Icon).Distinct().Count(), Is.EqualTo(38));
-            Assert.That(catalog.Skills.Skip(20).Select(s => s.Cost), Is.EqualTo(new[] { 3, 3, 3, 4, 4, 4, 6, 6, 7, 8, 1, 1, 2, 2, 2, 3, 2, 1 }));
+            Assert.That(catalog.Skills.Select(s => s.Icon).Distinct().Count(), Is.EqualTo(45));
+            Assert.That(catalog.Skills.Skip(20).Select(s => s.Cost), Is.EqualTo(new[] { 3, 3, 3, 4, 4, 4, 6, 6, 7, 8, 1, 1, 2, 2, 2, 3, 2, 1, 1, 1, 1, 1, 2, 1, 3 }));
             Assert.That(catalog.Skills.Single(skill => skill.DisplayName == "熊熊烈火")
                 .CanLearn(Fighter("guard", Side.Party, 1, Personality.Stoic).Character), Is.False);
         }
@@ -29,14 +29,14 @@ namespace RaidPartyManager.Tests
         [Test]
         public void EveryLearnedSkillHasAUniqueImportedEffectStrip()
         {
-            var effects = LoadSkills().Skills.Select(skill => skill.BattleEffect).ToArray();
-            Assert.That(effects, Has.Length.EqualTo(38));
-            Assert.That(effects.Distinct().Count(), Is.EqualTo(38));
+            var effects = LoadSkills().Skills.Where(skill => skill.Requirement != SkillRequirement.Unlearnable).Select(skill => skill.BattleEffect).ToArray();
+            Assert.That(effects, Has.Length.EqualTo(44));
+            Assert.That(effects.Distinct().Count(), Is.EqualTo(44));
             foreach (var sheet in effects)
             {
                 Assert.That(sheet, Is.Not.Null);
                 Assert.That(sheet.height, Is.EqualTo(96).Or.EqualTo(128), "Both the original and repainted battle effects use square cels.");
-                Assert.That(sheet.width, Is.EqualTo(16 * sheet.height));
+                Assert.That(sheet.width, Is.EqualTo((sheet.name.EndsWith("-8f") ? 8 : 16) * sheet.height));
                 var importer = (TextureImporter)AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(sheet));
                 Assert.That(importer.DoesSourceTextureHaveAlpha(), Is.True);
                 Assert.That(importer.mipmapEnabled, Is.False);
@@ -47,7 +47,7 @@ namespace RaidPartyManager.Tests
         [TestCase(2, PlayerTrait.Distracted, 3)]
         public void VenomSurgeUsesRemainingEnergyAndCanFuelTheWearersDoll(int bonusEnergy, PlayerTrait talent, int spent)
         {
-            var book = LoadSkills().Skills.Single(skill => skill.ToBook().SpendsAllEnergy).ToBook();
+            var book = LoadSkills().Skills.Single(skill => skill.ToBook().SkillEffect == SkillEffect.VenomSurge).ToBook();
             var doll = new EquipmentDefinition("doll", "巫医玩偶", default, effect: EquipmentEffect.WitchDoctorDoll);
             var model = Fighter("caster", Side.Party, 1, Personality.Stoic, health: 15);
             var caster = new Combatant(model.Id, model.Character, model.Side, model.Position, model.Stats, model.Health,
@@ -65,8 +65,8 @@ namespace RaidPartyManager.Tests
                 {
                     (front.Id, $"中毒 {3 * spent}"), (rear.Id, $"中毒 {3 * spent}"), (caster.Id, $"中毒 {spent}")
                 }));
-            Assert.That(round.Single(entry => entry.ActorId == caster.Id && entry.ActionName == "巫医玩偶").Amount,
-                Is.EqualTo(spent));
+            Assert.That(round.Where(entry => entry.ActorId == caster.Id && entry.ActionName == "巫医玩偶")
+                .Select(entry => entry.Amount), Is.EqualTo(new[] { spent, 3 * spent, 3 * spent }));
             Assert.That(battle.AdvanceRound().Any(entry => entry.SkillBookId == book.Id), Is.False);
         }
 
@@ -87,8 +87,8 @@ namespace RaidPartyManager.Tests
             var poison = result.Events.Single(entry => entry.SkillBookId == book.Id && !entry.ActorEnergy.HasValue);
             Assert.That(poison.TargetId, Is.EqualTo(expected));
             Assert.That(poison.TargetStatuses, Does.Contain("中毒 2"));
-            if (expected != foe.Id)
-                Assert.That(result.Events.Single(entry => entry.ActionName == "巫医玩偶").TargetId, Is.EqualTo(expected));
+            var heal = result.Events.Single(entry => entry.ActionName == "巫医玩偶");
+            Assert.That((heal.TargetId, heal.Amount), Is.EqualTo((wearIt ? caster.Id : ally.Id, 2)));
         }
 
         [TestCase(5, true)]
@@ -306,6 +306,66 @@ namespace RaidPartyManager.Tests
             session.AdvanceRound();
             Assert.That(session.Formation.Single(unit => unit.Id == first.Id).Position, Is.EqualTo(1));
             Assert.That(session.Formation.Single(unit => unit.Id == last.Id).Position, Is.EqualTo(4));
+        }
+
+        [Test]
+        public void CrownBlocksAttacksPoisonAndDoomForThreeRoundsRegardlessOfHitCount()
+        {
+            var crown = new EquipmentDefinition("crown", "断首冠冕", default, effect: EquipmentEffect.HeadlessCrown);
+            var body = Fighter("wearer", Side.Party, 1, Personality.Stoic);
+            var wearer = new Combatant(body.Id, body.Character, body.Side, 1, body.Stats, 30, new[] { crown },
+                startingStatuses: new Dictionary<StatusKind, int> { [StatusKind.Poison] = 7, [StatusKind.Doom] = 1 });
+            var battle = new BattleSimulator(random: new System.Random(23)).Start(new BattleRequest("crown",
+                new[] { wearer, Fighter("a", Side.Enemy, 1, Personality.Frank), Fighter("b", Side.Enemy, 2, Personality.Frank) }, 200));
+            for (int remaining = 2; remaining >= 0; remaining--)
+            {
+                var turn = battle.AdvanceRound();
+                Assert.That(turn.Where(e => e.TargetId == wearer.Id && e.ActionKind == ActionKind.Attack)
+                    .All(e => e.Amount == 0), Is.True);
+                var last = turn.Last(e => e.TargetId == wearer.Id);
+                Assert.That(last.StatusStacks.Where(st => st.Kind == StatusKind.Invincible).Sum(st => st.Layers), Is.EqualTo(remaining));
+                Assert.That(battle.ReadHealth().Single(h => h.Id == wearer.Id).Health, Is.EqualTo(30));
+            }
+            Assert.That(battle.AdvanceRound().Any(e => e.TargetId == wearer.Id && e.Amount > 0 && e.ActionName == "终焉诅咒"), Is.True);
+        }
+
+        [Test]
+        public void HuntCloneTakesARealFormationSlotButIsNotRecruitedOrSettledAsAnEmployee()
+        {
+            var book = LoadSkills().Skills.Single(s => s.ToBook().SkillEffect == SkillEffect.TwinHunt).ToBook();
+            var caster = Fighter("hunter", Side.Party, 1, Personality.Stoic, book: book);
+            var target = Fighter("quarry", Side.Enemy, 1, Personality.Frank);
+            var battle = new BattleSimulator(new PreferBooks(), new System.Random(3)).Start(
+                new BattleRequest("shadow", new[] { caster, target }, 5));
+            battle.AdvanceRound();
+            var shadow = battle.Formation.Single(u => u.Id != caster.Id && u.Side == Side.Party);
+            Assert.That(shadow.Position, Is.EqualTo(2));
+            Assert.That(shadow.Character, Is.SameAs(caster.Character));
+            while (battle.Result == null) battle.AdvanceRound();
+            Assert.That(battle.Result.Recruits, Is.Empty);
+            Assert.That(battle.Result.HealthById.ContainsKey(shadow.Id), Is.False);
+            Assert.That(battle.Result.PartyPositionsById.ContainsKey(shadow.Id), Is.False);
+        }
+
+        [Test]
+        public void FangAndKissOnlyUpgradeTheMatchingBloodMoonRewardType()
+        {
+            var encounter = AssetDatabase.LoadAssetAtPath<EncounterAsset>("Assets/RaidPartyManager/PrototypeData/BloodMoonEncounter.asset").ToData();
+            var gear = encounter.StartingEquipment.GroupBy(i => i.Effect).ToDictionary(g => g.Key,g => g.First());
+            var hunter = encounter.Party.First();
+            var party = new RaidPartyManager.Run.PartyRun(new[] { new RaidPartyManager.Run.PartyMemberStart(hunter.Id, hunter.Character, 1, hunter.Health) },
+                new EquipmentDefinition[0]);
+            party.AddGold(100);
+            var target = party.AddEquipment(gear[EquipmentEffect.HeadlessCrown]);
+            var fang = party.AddEquipment(gear[EquipmentEffect.MoonFang]);
+            var kiss = party.AddEquipment(encounter.SkillBooks.Single(s => s.SkillEffect == SkillEffect.MoonKiss));
+            var prophecy = party.AddEquipment(encounter.SkillBooks.Single(s => s.SkillEffect == SkillEffect.DoomProphecy));
+            Assert.That(party.TryFuse(target.Definition.Id, out _, new[] { target.Id, kiss.Id }), Is.False);
+            Assert.That(party.TryFuse(prophecy.Definition.Id, out _, new[] { prophecy.Id, fang.Id }), Is.False);
+            Assert.That(party.TryFuse(target.Definition.Id, out var crown, new[] { target.Id, fang.Id }), Is.True);
+            Assert.That(crown.Definition.Quality, Is.EqualTo(ItemQuality.Diamond));
+            Assert.That(party.TryFuse(prophecy.Definition.Id, out var spell, new[] { prophecy.Id, kiss.Id }), Is.True);
+            Assert.That(spell.Definition.Quality, Is.EqualTo(ItemQuality.Diamond));
         }
 
         private static SkillCatalogAsset LoadSkills() => AssetDatabase.LoadAssetAtPath<SkillCatalogAsset>(

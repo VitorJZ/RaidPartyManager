@@ -67,7 +67,7 @@ namespace RaidPartyManager.Tests
                 var roll = BossSpoils.Roll(boss.Id, catalogue, new Random(82));
                 Assert.That(roll.Choices.All(x => x.RewardBossId == boss.Id && !x.CanDropInBattle), Is.True);
                 Assert.That(roll.Choices.Count(x => x is SkillBookDefinition), Is.EqualTo(1));
-                Assert.That(roll.Equipment.BossExclusive, Is.False);
+                Assert.That(roll.Equipment.Single().BossExclusive, Is.False);
                 Assert.That(PlayerMarket.SkillPremium(roll.Choices.OfType<SkillBookDefinition>().Single()), Is.EqualTo(100));
             }
         }

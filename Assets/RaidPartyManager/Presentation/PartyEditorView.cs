@@ -215,6 +215,7 @@ namespace RaidPartyManager.Presentation
                 bool swapWithReserve = side == Side.Party && from.Position.HasValue && !to.Position.HasValue && to.MemberId != null;
                 if (swapWithReserve ? run.TryPlace(to.MemberId, from.Position) : run.TryPlace(from.MemberId, destination))
                 {
+                    if (side == Side.Party) TheatreAudience.Discuss(AudienceTopic.Formation);
                     GameAudio.Play(SoundCue.UiSwapPositions);
                     RenderEditedRoster();
                 }
@@ -380,6 +381,7 @@ namespace RaidPartyManager.Presentation
             }
             if (member != null && member.Health == 0)
                 portrait.style.opacity = 0.55f;
+            if (member?.Character.IsSuper == true) SuperAura.Overlay(portrait, member.Character.Id);
             card.Add(portrait);
 
             var life = new VisualElement { name = "character-health" };

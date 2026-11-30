@@ -33,10 +33,17 @@ namespace RaidPartyManager.Run
         public const int Stages = 10;
         public IReadOnlyList<RouteNode> Nodes { get; }
 
-        public DockRoute(Random random)
+        public DockRoute(Random random, bool bloodMoon = false)
         {
             var nodes = Enumerable.Range(1, Stages).Select(n => new RouteNode(n,
                 n == Stages ? NodeKind.Boss : NodeKind.NormalBattle)).ToArray();
+            if (bloodMoon)
+            {
+                foreach (var node in nodes)
+                    node.Kind = BloodMoonHunt.BossAt(node.Number) == null ? NodeKind.Town : NodeKind.Boss;
+                Nodes = Array.AsReadOnly(nodes);
+                return;
+            }
             int chest = random.Next(3, 9);
             nodes[chest - 1].Kind = NodeKind.TreasureChest;
 
@@ -110,32 +117,35 @@ namespace RaidPartyManager.Run
     {
         public const int EquipmentSlots = 5;
         public const int BookSlots = 3;
-        private readonly Func<bool> shouldDiscount;
+        private readonly Func<int> pricePercent;
         public EquipmentDefinition Item { get; }
         internal int ListedPrice { get; }
-        internal bool UsesRosterDiscount => shouldDiscount != null;
-        public int Price => shouldDiscount?.Invoke() == true ? (int)((4L * ListedPrice + 4) / 5) : ListedPrice;
+        internal bool UsesRosterDiscount => pricePercent != null;
+        public int Price => (int)(((long)ListedPrice * (pricePercent?.Invoke() ?? 100) + 99) / 100);
         public bool Sold { get; internal set; }
-        internal AdventureShopOffer(EquipmentDefinition item, int price, Func<bool> shouldDiscount = null)
+        internal AdventureShopOffer(EquipmentDefinition item, int price, Func<int> pricePercent = null)
         {
             Item = item;
             ListedPrice = price;
-            this.shouldDiscount = shouldDiscount;
+            this.pricePercent = pricePercent;
         }
 
         public static int BasePrice(EquipmentDefinition item) => item.Price;
 
         public static int ResalePrice(EquipmentDefinition item, int recoveryPercent = 50) =>
-            item.BossExclusive ? 100 : Math.Max(1, (int)((long)BasePrice(item) * recoveryPercent / 100));
+            item.BossExclusive ? 100 * item.PriceMultiplier : (int)Math.Clamp((long)BasePrice(item) * recoveryPercent / 100, 1, int.MaxValue);
 
         public static IReadOnlyList<AdventureShopOffer> Draw(IEnumerable<EquipmentDefinition> catalogue, Random random, bool discount) =>
             Draw(catalogue, random, discount ? () => true : null);
 
         public static IReadOnlyList<AdventureShopOffer> Draw(IEnumerable<EquipmentDefinition> catalogue, Random random, Func<bool> shouldDiscount) =>
-            FillStock(Array.Empty<AdventureShopOffer>(), catalogue, random, shouldDiscount);
+            DrawAtRate(catalogue, random, shouldDiscount == null ? null : () => shouldDiscount() ? 80 : 100);
+
+        public static IReadOnlyList<AdventureShopOffer> DrawAtRate(IEnumerable<EquipmentDefinition> catalogue, Random random, Func<int> pricePercent) =>
+            FillStock(Array.Empty<AdventureShopOffer>(), catalogue, random, pricePercent);
 
         internal static IReadOnlyList<AdventureShopOffer> FillStock(IEnumerable<AdventureShopOffer> existing,
-            IEnumerable<EquipmentDefinition> catalogue, Random random, Func<bool> shouldDiscount)
+            IEnumerable<EquipmentDefinition> catalogue, Random random, Func<int> pricePercent)
         {
             var offers = existing.ToList();
             int books = offers.Count(o => o.Item is SkillBookDefinition);
@@ -155,7 +165,7 @@ namespace RaidPartyManager.Run
                 int minimum = (int)((9L * basePrice + 9) / 10);
                 int maximum = (int)Math.Min(int.MaxValue, 6L * basePrice / 5);
                 int price = minimum + (int)((maximum - minimum + 1L) * random.NextDouble());
-                offers.Add(new AdventureShopOffer(item, price, shouldDiscount));
+                offers.Add(new AdventureShopOffer(item, price, pricePercent));
             }
             return offers.AsReadOnly();
         }
@@ -208,6 +218,7 @@ namespace RaidPartyManager.Run
         public BattleRewards Reward { get; internal set; }
         public IReadOnlyList<BattleRating> Ratings { get; internal set; } = Array.Empty<BattleRating>();
         internal EquipmentDefinition BonusEquipment { get; set; }
+        public IReadOnlyList<EquipmentDefinition> GrantedEquipment { get; internal set; } = Array.Empty<EquipmentDefinition>();
         public string BloomWearer { get; internal set; }
         public bool BloomWaitingForRoom { get; internal set; }
         public IReadOnlyList<Combatant> Enemies { get; internal set; }
@@ -254,7 +265,7 @@ namespace RaidPartyManager.Run
 
     public sealed partial class AdventureRun
     {
-        private const int CampaignFloors = 3;
+        private const int CampaignFloors = 4;
         private Random random;
         public const string TideSingerId = "DeepSeaWhisper";
         private readonly CharacterDefinition tideSinger;
@@ -281,17 +292,19 @@ namespace RaidPartyManager.Run
         private readonly List<FloorBattleRating> floorBattles = new();
         private int shopRecruitPrice = ShopRecruitment.StartingPrice;
 
+        public string[] AudienceSeats { get; set; }
         public PartyRun Party { get; }
         public bool IsInspection { get; }
         public int Floor { get; private set; } = 1;
         public int FirstRatedStage { get; private set; } = 1;
         public IReadOnlyList<FloorBattleRating> FloorBattles => floorBattles;
-        public bool InGraveyard => (Floor - 1) % 3 == 1;
-        public bool InCapital => (Floor - 1) % 3 == 2;
-        public string RegionName => InCapital ? "机巧遗都" : InGraveyard ? "低语墓园" : "弥雾码头";
-        public bool CrossingChapter => !IsInspection && Floor <= 2 && Stage == DockRoute.Stages &&
+        public bool InGraveyard => (Floor - 1) % CampaignFloors == 1;
+        public bool InCapital => (Floor - 1) % CampaignFloors == 2;
+        public bool InBloodMoon => (Floor - 1) % CampaignFloors == 3;
+        public string RegionName => InBloodMoon ? "血月猎场" : InCapital ? "机巧遗都" : InGraveyard ? "低语墓园" : "弥雾码头";
+        public bool CrossingChapter => !IsInspection && Floor < CampaignFloors && Stage == DockRoute.Stages &&
             !Failed && Current is { Kind: NodeKind.Boss, Resolved: true, Battle: { Settled: true } };
-        private bool AtCampaignFinalStage => !IsInspection && InCapital && !Failed && Stage == DockRoute.Stages;
+        private bool AtCampaignFinalStage => !IsInspection && InBloodMoon && !Failed && Stage == DockRoute.Stages;
         private bool FinalBossDayAlreadyCounted => SuspendedChoice.HasValue && nodeCheckpoint.HasFinalBossPreparation;
         public bool PreparingFinalBoss => AtCampaignFinalStage &&
             Current is { Kind: NodeKind.Boss, Battle: { Settled: false, RequestId: null } };
@@ -364,7 +377,15 @@ namespace RaidPartyManager.Run
             if (foundingGrant) Party.FundFoundingContracts();
         }
 
-        public AdventureCheckpoint CheckpointForExit()
+        public AdventureCheckpoint BeforeVisitCheckpoint => Current != null &&
+            nodeCheckpoint is { HasShopVisit: false, HasWheelVisit: false, HasBattleReward: false }
+                ? nodeCheckpoint : null;
+
+        public AdventureCheckpoint CheckpointForExit() =>
+            !Failed && (Current is { Resolved: false } || HasBattleRewardScreen)
+                ? BeforeVisitCheckpoint ?? CaptureProgressCheckpoint() : CaptureProgressCheckpoint();
+
+        public AdventureCheckpoint CaptureProgressCheckpoint()
         {
             if (IsInspection)
                 throw new InvalidOperationException("An inspection cannot be saved.");
@@ -381,6 +402,7 @@ namespace RaidPartyManager.Run
                     Resolved = Current.Resolved, Message = Current.Message,
                     NeedsEvolution = Current.NeedsEvolution, EvolutionMember = Current.EvolutionMemberId,
                     Gold = reward.Gold, Items = reward.Items.Select(item => item?.Id).ToArray(),
+                    GrantedEquipment = Current.Battle.GrantedEquipment.Select(item => item.Id).ToArray(),
                     Choices = Current.Resolved ? Array.Empty<string>() : Current.Rewards.Select(item => item.Id).ToArray()
                 };
                 return saved;
@@ -404,7 +426,7 @@ namespace RaidPartyManager.Run
                     Stock = Current.Stock.Select(offer => new ShopOfferCheckpoint
                         { Item = offer.Item.Id, Price = offer.ListedPrice, Sold = offer.Sold, UsesRosterDiscount = offer.UsesRosterDiscount }).ToArray(),
                     UsedServices = Current.UsedServices.ToArray(),
-                    TownRecruits = Current.Recruits.Select(candidate => candidate.Id).ToArray(),
+                    HasTerminalRecruitOffers = true, TownRecruits = Current.Recruits.Select(candidate => candidate.Id).ToArray(),
                     TownRecruitPricePercents = Current.Recruits.Select(TownRecruitPricePercent).ToArray(),
                     BrokerRefusals = Current.BrokerRefusals, BrokerCounter = Current.BrokerCounter, BrokerMember = Current.BrokerMember,
                     BrokerLastAsk = Current.BrokerLastAsk,
@@ -417,8 +439,8 @@ namespace RaidPartyManager.Run
             if (Current is { Resolved: false })
                 return nodeCheckpoint;
 
-            var checkpoint = CaptureCheckpoint(SuspendedChoice.HasValue ? nodeCheckpoint.Seed : random.Next(),
-                SuspendedChoice ?? (Current != null ? nodeCheckpoint.Choice : -1), Current?.Resolved == true);
+            int seed = Current == null && nodeCheckpoint != null ? nodeCheckpoint.Seed : random.Next();
+            var checkpoint = CaptureCheckpoint(seed, nodeCheckpoint?.Choice ?? -1, Current?.Resolved == true);
             checkpoint.HasFinalBossPreparation = FinalBossDayAlreadyCounted;
             return checkpoint;
         }
@@ -426,7 +448,7 @@ namespace RaidPartyManager.Run
         private AdventureCheckpoint CaptureCheckpoint(int seed, int choice, bool finishVisit = false) =>
             new AdventureCheckpoint
             {
-                Party = Party.CaptureCheckpoint(), Seed = seed, Floor = Floor, Stage = Stage, CompletedNodes = CompletedNodes,
+                AudienceSeats = AudienceSeats?.ToArray(), Party = Party.CaptureCheckpoint(), Seed = seed, Floor = Floor, Stage = Stage, CompletedNodes = CompletedNodes,
                 FirstRatedStage = FirstRatedStage, FloorBattles = floorBattles.ToArray(),
                 EventsTaken = eventsTaken, GraveSeedStage = graveSeedStage, ElitesTaken = elitesTaken, Investment = Investment, InvestmentPaid = InvestmentPaid,
                 HasVisitedTown = HasVisitedTown,
@@ -449,7 +471,7 @@ namespace RaidPartyManager.Run
             };
 
         public static AdventureRun RestoreCheckpoint(AdventureCheckpoint saved, IEnumerable<CharacterDefinition> characters,
-            IEnumerable<EquipmentDefinition> equipment, bool contractsEnabled = true)
+            IEnumerable<EquipmentDefinition> equipment, bool contractsEnabled = true, AdventureCheckpoint beforeVisit = null)
         {
             if (saved == null || saved.Version != AdventureCheckpoint.CurrentVersion || saved.Nodes?.Length != DockRoute.Stages ||
                 saved.Stage is < 1 or > DockRoute.Stages || saved.Floor < 1 || saved.CompletedNodes < 0 ||
@@ -458,6 +480,13 @@ namespace RaidPartyManager.Run
                 saved.Choice < -1 || (saved.Choice >= 0 && (saved.Options == null || saved.Choice >= saved.Options.Length)) ||
                 ((saved.FinishVisit || saved.HasBattleReward || saved.HasShopVisit || saved.HasWheelVisit || saved.HasFinalBossPreparation) && saved.Choice < 0))
                 throw new ArgumentException("Invalid adventure checkpoint.");
+
+            if (beforeVisit is not { Version: AdventureCheckpoint.CurrentVersion, Party: not null, Options: not null,
+                    HasShopVisit: false, HasWheelVisit: false, HasBattleReward: false, FinishVisit: false } ||
+                beforeVisit.Floor != saved.Floor || beforeVisit.Stage != saved.Stage ||
+                beforeVisit.CompletedNodes != saved.CompletedNodes || beforeVisit.Choice != saved.Choice ||
+                beforeVisit.Nodes?.Length != DockRoute.Stages || saved.Options == null || !beforeVisit.Options.SequenceEqual(saved.Options))
+                beforeVisit = null;
 
             var catalog = characters.ToArray();
             var items = equipment.GroupBy(item => item.Id).ToDictionary(group => group.Key, group => group.First());
@@ -475,7 +504,7 @@ namespace RaidPartyManager.Run
             party.StartContracts(saved.Seed, saved.CompletedNodes + (insideNode ? 2 : 1));
             var run = new AdventureRun(party, catalog, items.Values, false, new Random(saved.Seed))
             {
-                Floor = saved.Floor, Stage = saved.Stage, CompletedNodes = saved.CompletedNodes, eventsTaken = saved.EventsTaken,
+                AudienceSeats = saved.AudienceSeats?.ToArray(), Floor = saved.Floor, Stage = saved.Stage, CompletedNodes = saved.CompletedNodes, eventsTaken = saved.EventsTaken,
                 FirstRatedStage = saved.FirstRatedStage > 0 ? saved.FirstRatedStage : saved.Stage + (saved.FinishVisit ? 1 : 0),
                 graveSeedStage = saved.GraveSeedStage, elitesTaken = saved.ElitesTaken, Investment = saved.Investment, InvestmentPaid = saved.InvestmentPaid,
                 HasVisitedTown = saved.IncludesTownVisit(),
@@ -510,7 +539,7 @@ namespace RaidPartyManager.Run
                     reward.Items == null || reward.Choices == null)
                     throw new ArgumentException("Invalid battle rewards.");
                 run.RouteDestination = run.RouteChoice(saved.Choice);
-                run.nodeCheckpoint = saved;
+                run.nodeCheckpoint = beforeVisit ?? saved;
                 var eventKind = reward.Event < 0 ? (AdventureEventKind?)null : (AdventureEventKind)reward.Event;
                 run.RecordEvent(eventKind);
                 run.Current = new AdventureVisit(run.RouteDestination.Value.Kind.Value, eventKind)
@@ -521,11 +550,29 @@ namespace RaidPartyManager.Run
                     Battle = new AdventureBattle(reward.Kind)
                     {
                         Ratings = Array.AsReadOnly(BattleRating.ScoreBattle(reward.Ratings ?? Array.Empty<BattleRating>())),
+                        GrantedEquipment = (reward.GrantedEquipment ?? Array.Empty<string>()).Select(id => items[id]).ToArray(),
                         Settled = true, BloomWaitingForRoom = reward.BloomWaitingForRoom,
                         Reward = new BattleRewards(reward.Gold,
                             reward.Items.Select(id => string.IsNullOrEmpty(id) ? null : items[id]))
                     }
                 };
+                // Earlier hunt settlements offered the three regular items as a second choice.
+                if (run.InBloodMoon && reward.Kind == NodeKind.Boss && (reward.GrantedEquipment?.Length ?? 0) == 0 &&
+                    (reward.RegularChoices?.Length > 0 ||
+                     reward.Choices.Length == 3 && run.Current.Rewards.All(item => !item.BossExclusive)))
+                {
+                    string[] offered = reward.RegularChoices?.Length > 0 ? reward.RegularChoices : reward.Choices;
+                    var replacements = BossSpoils.Roll(BloodMoonHunt.BossAt(saved.Stage), run.bossCatalogue, run.random);
+                    var granted = offered.Select(id => items[id]).Where(item => item.CanDropInBattle && item.Tier <= 2)
+                        .Concat(replacements.Equipment).GroupBy(item => item.Id).Select(group => group.First()).Take(3).ToArray();
+                    run.Current.Battle.GrantedEquipment = granted;
+                    foreach (var item in granted) party.AddEquipment(item);
+                    if (reward.Choices.Length == 3)
+                    {
+                        run.Current.Rewards = Array.Empty<EquipmentDefinition>();
+                        run.Current.Resolved = true;
+                    }
+                }
                 // Reward saves made before floor history still contain this fight's raw contributions.
                 if (saved.FirstRatedStage == 0)
                     run.RecordFloorBattle();
@@ -536,7 +583,7 @@ namespace RaidPartyManager.Run
                 if (destination.Kind != NodeKind.Event || saved.HasShopVisit)
                     throw new ArgumentException("Invalid recruitment wheel visit.");
                 run.RouteDestination = destination;
-                run.nodeCheckpoint = saved;
+                run.nodeCheckpoint = beforeVisit ?? saved;
                 run.RecordEvent(AdventureEventKind.RecruitmentWheel);
                 run.Current = new AdventureVisit(NodeKind.Event, AdventureEventKind.RecruitmentWheel)
                 {
@@ -555,9 +602,10 @@ namespace RaidPartyManager.Run
                     throw new ArgumentException("Invalid shop visit.");
 
                 var byId = catalog.ToDictionary(character => character.Id);
+                bool currentBoard = shop.HasTerminalRecruitOffers && shop.TownRecruitPricePercents?.Length == shop.TownRecruits.Length;
                 var recruitment = ShopRecruitment.Restore(party, byId, shop, run.shopRecruitPrice);
                 run.RouteDestination = destination;
-                run.nodeCheckpoint = saved;
+                run.nodeCheckpoint = beforeVisit ?? saved;
                 run.Current = new AdventureVisit(destination.Kind.Value, null)
                 {
                     BrokerRefusals = Math.Clamp(shop.BrokerRefusals, 0, BrokerPatience),
@@ -567,9 +615,9 @@ namespace RaidPartyManager.Run
                     ShopRecruitment = recruitment, Rested = shop.Rested, Message = shop.Message ?? "",
                     Stock = AdventureShopOffer.FillStock(shop.Stock.Select(offer => new AdventureShopOffer(items[offer.Item],
                         offer.Price == 0 ? items[offer.Item].Price : offer.Price,
-                        offer.UsesRosterDiscount ? () => party.HasShopDiscount : null)
-                        { Sold = offer.Sold }), run.shopCatalogue, run.random, () => party.HasShopDiscount),
-                    Recruits = shop.TownRecruits.Select(id => byId[id]).Where(c => party.Members.All(m => m.Character.Id != c.Id)).ToArray(),
+                        offer.UsesRosterDiscount ? () => party.ShopPricePercent : null)
+                        { Sold = offer.Sold }), run.shopCatalogue, run.random, () => party.ShopPricePercent),
+                    Recruits = shop.TownRecruits.Select(id => byId[id]).Where(c => currentBoard && c.CanSuperTrain || party.Members.All(m => m.Character.Id != c.Id)).ToArray(),
                     PendingRecruit = string.IsNullOrEmpty(shop.PendingRecruit) ? null : byId[shop.PendingRecruit]
                 };
                 // A standalone shop checkpoint has stock but never had a talent market.
@@ -601,9 +649,9 @@ namespace RaidPartyManager.Run
             else if (saved.Choice >= 0)
             {
                 if (saved.HasFinalBossPreparation &&
-                    (!run.AtCampaignFinalStage || run.FloorCleared || run.RouteChoice(saved.Choice).Kind != NodeKind.Boss))
+                    (!(run.AtCampaignFinalStage || run.Floor == 3 && run.Stage == DockRoute.Stages) || run.FloorCleared || run.RouteChoice(saved.Choice).Kind != NodeKind.Boss))
                     throw new ArgumentException("Invalid final boss visit.");
-                run.SuspendedChoice = saved.Choice;
+                if (saved.HasFinalBossPreparation) run.SuspendedChoice = saved.Choice;
                 run.nodeCheckpoint = saved;
             }
             // Previously a save could be parked on the cleared dock waiting for a next-floor sign.
@@ -611,7 +659,7 @@ namespace RaidPartyManager.Run
             return run;
         }
 
-        private bool PactAhead => tideSinger != null && !InGraveyard && !InCapital &&
+        private bool PactAhead => tideSinger != null && !InGraveyard && !InCapital && !InBloodMoon &&
             !seenEvents.Contains(AdventureEventKind.TidePact);
         private bool LeavingForPact => PactAhead && RouteCurrent.Kind == NodeKind.Town && RouteCurrent.Number == Stage;
         private static readonly IReadOnlyList<NodeKind> PactStop = Array.AsReadOnly(new[] { NodeKind.Event });
@@ -690,7 +738,7 @@ namespace RaidPartyManager.Run
                 return false;
 
             // Keep the generated node stable when a checkpoint is reentered.
-            int seed = SuspendedChoice.HasValue ? nodeCheckpoint.Seed : random.Next();
+            int seed = nodeCheckpoint?.Seed ?? random.Next();
             nodeCheckpoint = CaptureCheckpoint(seed, choice);
             nodeCheckpoint.HasFinalBossPreparation = dayAlreadyCounted;
             if (!dayAlreadyCounted) Party.AdvanceDay();
@@ -852,7 +900,7 @@ namespace RaidPartyManager.Run
             if (Party.ContractsEnabled && draft == null) return false;
             int price = TownRecruitPrice(candidate);
             long total = price + (draft?.DueAtSigning ?? 0);
-            if (total > Party.Gold || !Party.TryRecruit(candidate, training)) return false;
+            if (total > Party.Gold || !Party.TryRecruit(candidate, training, market: true)) return false;
             Party.TrySpendGold(price, candidate.Name + " · 人才市场转会费");
             if (draft != null)
             {
@@ -1033,6 +1081,16 @@ namespace RaidPartyManager.Run
                 NodeKind.EliteBattle => EnemyRank.Elite,
                 _ => EnemyRank.Normal
             };
+            if (InBloodMoon && rank == EnemyRank.Boss)
+            {
+                var boss = roster.Single(character => character.Id == BloodMoonHunt.BossAt(Stage));
+                int countBosses = boss.Id == BloodMoonHunt.Twins ? 2 : 1;
+                ticket.Enemies = Enumerable.Range(0, countBosses).Select(i => new Combatant(
+                    "route-enemy-" + (i + 1), boss, Side.Enemy, 1 + i * boss.PositionSlots,
+                    boss.BaseStats, boss.BaseStats.Health)).ToArray();
+                foreach (var enemy in ticket.Enemies) ticket.EliteIds.Add(enemy.Id);
+                return ticket.Enemies;
+            }
             bool fullFormation = HasVisitedTown && Current.Event != AdventureEventKind.AscensionTrial;
             int count = Rules.Positions;
             if (!fullFormation)
@@ -1117,11 +1175,17 @@ namespace RaidPartyManager.Run
                 ticket.Enemies.Any(e => !result.HealthById.ContainsKey(e.Id))) return false;
             ticket.Ratings = result.Ratings;
             bool victory = result.Outcome == BattleOutcome.Victory;
-            if (victory && ticket.Kind == NodeKind.Boss)
+            if (victory && ticket.Kind == NodeKind.Boss && ticket.Enemies[0].Character.Id != BloodMoonHunt.King)
             {
                 var spoils = BossSpoils.Roll(ticket.Enemies[0].Character.Id, bossCatalogue, random);
                 Current.Rewards = spoils.Choices;
-                ticket.BonusEquipment = spoils.Equipment;
+                if (InBloodMoon)
+                {
+                    ticket.GrantedEquipment = spoils.Equipment;
+                    foreach (var item in ticket.GrantedEquipment) Party.AddEquipment(item);
+                }
+                else
+                    ticket.BonusEquipment = spoils.Equipment.Single();
             }
             ticket.Settled = true;
             RecordFloorBattle();
@@ -1130,11 +1194,16 @@ namespace RaidPartyManager.Run
             {
                 var fallen = result.Events.Where(e => e.Kind == BattleEventKind.Defeated).Select(e => e.TargetId).ToHashSet();
                 int fees = Party.Members.Sum(m => result.HealthById.TryGetValue(m.Id, out int hp) &&
-                    ticket.Kind == NodeKind.NormalBattle && Current.Event == null && hp > 0 && m.Trait == PlayerTrait.AppearanceFee ? 1 :
-                    fallen.Contains(m.Id) && m.Trait == PlayerTrait.Compensation ? 2 : 0);
+                    ticket.Kind == NodeKind.NormalBattle && Current.Event == null && hp > 0 && m.TraitCount(PlayerTrait.AppearanceFee) > 0 ? m.TraitCount(PlayerTrait.AppearanceFee) :
+                    fallen.Contains(m.Id) && m.TraitCount(PlayerTrait.Compensation) > 0 ? 2 * m.TraitCount(PlayerTrait.Compensation) : 0);
                 gold = Math.Max(0, gold - fees);
             }
             Current.Message = $"战斗获得 {gold} 金币。";
+            if (InBloodMoon)
+            {
+                Party.RecoverAfterBoss(full: true);
+                Current.Message += "血月退潮，全队已恢复全部生命。";
+            }
             if (!victory)
             {
                 Current.Resolved = true;
@@ -1151,7 +1220,7 @@ namespace RaidPartyManager.Run
             }
             if (bloom.WaitingForRoom)
                 Current.Message += "种子已经成熟。讨伐队有空位后，再装备它赢下一场战斗即可招募花匠。";
-            if (ticket.Kind == NodeKind.Boss)
+            if (!InBloodMoon && ticket.Kind == NodeKind.Boss)
             {
                 Party.RecoverAfterBoss();
                 Current.Message += "全队每人恢复了相当于最大生命值一半的生命。";
@@ -1190,6 +1259,7 @@ namespace RaidPartyManager.Run
                 (3, NodeKind.NormalBattle) => (7, 10),
                 (3, NodeKind.EliteBattle) => (10, 15),
                 (3, NodeKind.Boss) => (15, 20),
+                (4, NodeKind.Boss) => (40, 50),
                 _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Expected a battle kind.")
             };
             return random.Next(minimum, maximum + 1);
@@ -1247,7 +1317,7 @@ namespace RaidPartyManager.Run
         {
             var member = Party.Members.FirstOrDefault(m => m.Id == memberId);
             return member == null || member.IsAway || member.Health <= 0 ? Array.Empty<CharacterDefinition>() : roster.Where(c =>
-                member.Character.EvolutionIds.Contains(c.Id) && !Party.Members.Any(other => other.Character.Id == c.Id))
+                member.Character.EvolutionIds.Contains(c.Id) && (c.CanSuperTrain || !Party.Members.Any(other => other.Character.Id == c.Id)))
                 .Select(c => c.WithPersonality(member.Personality)).ToArray();
         }
 
@@ -1327,7 +1397,7 @@ namespace RaidPartyManager.Run
             (service is TownService.Recruit or TownService.Shop or TownService.Quest ||
                 service == TownService.Camp && !Current.Rested && !Current.UsedServices.Contains(TownService.Camp));
 
-        public int CommissionReward(TownCommission job) => job.Gold + 2 * Party.Members.Count(m => m.Trait == PlayerTrait.Contractor && m.Health > 0);
+        public int CommissionReward(TownCommission job) => job.Gold + 2 * Party.Members.Where(m => m.Health > 0).Sum(m => m.TraitCount(PlayerTrait.Contractor));
         public int TownQuestGold => !QuestActive ? 0 : commissionGold > 0 ? commissionGold : CommissionReward(Commission);
 
         public bool AcceptCommission(string id)
@@ -1363,7 +1433,8 @@ namespace RaidPartyManager.Run
         private IReadOnlyList<CharacterDefinition> DrawTownRecruits()
         {
             var owned = Party.Members.Select(member => member.Character.Id).ToHashSet();
-            return characters.Where(character => !owned.Contains(character.Id)).OrderBy(_ => random.Next()).Take(8).ToArray();
+            return roster.Where(character => (character.Id != TideSingerId && !IsGardenerForm(character.Id) ||
+                character.CanSuperTrain && owned.Contains(character.Id)) && (character.CanSuperTrain || !owned.Contains(character.Id))).OrderBy(_ => random.Next()).Take(8).ToArray();
         }
 
         private static void RollTownRecruitSpecials(AdventureVisit visit, Random random)
@@ -1425,14 +1496,14 @@ namespace RaidPartyManager.Run
             var offer = Current.Stock[index];
             if (offer.Sold || !Party.TrySpendGold(offer.Price, "购买 · " + offer.Item.Name)) return false;
             if (offer.Item is not SkillBookDefinition && !Current.Stock.Any(o => o.Sold && o.Item is not SkillBookDefinition))
-                Party.AddGold(2 * Party.Members.Count(m => m.Trait == PlayerTrait.Rebate));
+                Party.AddGold(2 * Party.Members.Sum(m => m.TraitCount(PlayerTrait.Rebate)));
             Party.AddEquipment(offer.Item); offer.Sold = true;
             Current.UsedServices.Add(TownService.Shop);
             return true;
         }
 
         private IReadOnlyList<AdventureShopOffer> CreateStock() =>
-            AdventureShopOffer.Draw(shopCatalogue, random, () => Party.HasShopDiscount);
+            AdventureShopOffer.DrawAtRate(shopCatalogue, random, () => Party.ShopPricePercent);
 
         public bool Leave()
         {
@@ -1475,7 +1546,7 @@ namespace RaidPartyManager.Run
 
         private void EnterClearedChapter()
         {
-            if (Floor <= 2 && FloorCleared && !IsInspection && !Failed && Current == null)
+            if (Floor < CampaignFloors && FloorCleared && !IsInspection && !Failed && Current == null)
                 NextFloor();
         }
 
@@ -1496,7 +1567,7 @@ namespace RaidPartyManager.Run
             RouteCurrent = default;
             RoutePrevious = RouteDestination = null;
             routeOptions = null;
-            Route = new DockRoute(random);
+            Route = new DockRoute(random, InBloodMoon);
             if (InGraveyard && !IsInspection) PlanGraveSeed(firstStage: 2);
             return true;
         }

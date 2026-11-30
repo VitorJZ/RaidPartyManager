@@ -147,7 +147,9 @@ namespace RaidPartyManager.Presentation
         {
             var visit = run.Current;
             if (!stage.AtTable || moving || visit.Resolved || visit.HatStep != visit.HatSwaps.Count) return;
-            collect(hats[id], () => run.PickHat(Array.IndexOf(visit.HatPositions, id)));
+            int position = Array.IndexOf(visit.HatPositions, id);
+            string hat = position switch { 0 => "左边", 1 => "中间", _ => "右边" };
+            collect(hats[id], () => TheatreAudience.ReactIf(run.PickHat(position), AudienceDecision.Risk, $"押{hat}的帽子"));
         }
 
         private void ShowPrize(int slot)

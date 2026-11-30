@@ -30,6 +30,314 @@ namespace RaidPartyManager.Tests
             return new AdventureRun(party, content.CharacterCatalog, gear, inspection, random ?? new Random(seed));
         }
 
+        [Test]
+        public void CapitalVictoryLeadsThroughEightHuntsAndTwoTownsToTheFinalCurtain()
+        {
+            EncounterData Chapter(string name) => AssetDatabase.LoadAssetAtPath<EncounterAsset>(
+                $"Assets/RaidPartyManager/PrototypeData/{name}Encounter.asset").ToData();
+            var capital = Chapter("ClockworkCapital");
+            var hunt = Chapter("BloodMoon");
+            var catalog = gear.Concat(content.SkillBooks).ToArray();
+            var saved = Create(91, false).CaptureProgressCheckpoint();
+            saved.Floor = 3;
+            saved.Stage = DockRoute.Stages;
+            saved.Options = new[] { NodeKind.Boss };
+            var run = AdventureRun.RestoreCheckpoint(saved, content.CharacterCatalog, catalog);
+
+            void Win(EncounterData region, string expected)
+            {
+                Assert.That(run.EnterRoute(0), Is.True);
+                var enemies = run.PrepareEnemies(region.EnemyRoster, region.EnemyFormations);
+                if (expected != null)
+                {
+                    Assert.That(enemies.Select(e => e.Character.Id).Distinct(), Is.EqualTo(new[] { expected }));
+                    Assert.That(enemies.Count, Is.EqualTo(expected == BloodMoonHunt.Twins ? 2 : 1));
+                }
+                var request = run.Party.BeginBattle(enemies, 400, null);
+                run.BindBattle(request.Id);
+                var hp = request.Combatants.ToDictionary(u => u.Id, u => u.Side == Side.Party ? 1 : 0);
+                var result = new BattleResult(request.Id, BattleOutcome.Victory, hp, Array.Empty<BattleEvent>());
+                Assert.That(run.Party.TryFinishBattle(result, out _), Is.True);
+                int gearBefore = run.Party.Inventory.Count;
+                Assert.That(run.SettleBattle(result, out int coins), Is.True);
+                if (expected != null) Assert.That(coins, Is.InRange(40, 50));
+                if (expected == BloodMoonHunt.King)
+                {
+                    Assert.That(run.Current.Rewards, Is.Empty);
+                    Assert.That(run.Current.Battle.GrantedEquipment, Is.Empty);
+                    Assert.That(run.Party.Inventory.Count, Is.EqualTo(gearBefore));
+                }
+                else
+                {
+                    Assert.That(run.Current.Rewards.Select(item => item.RewardBossId), Is.All.EqualTo(enemies[0].Character.Id));
+                    Assert.That(run.Current.Rewards.Count, Is.EqualTo(2));
+                    if (expected != null)
+                    {
+                        var awarded = run.Current.Battle.GrantedEquipment;
+                        Assert.That(awarded.Select(item => item.Id).Distinct().Count(), Is.EqualTo(3));
+                        Assert.That(awarded.All(item => item.AvailableInRegularPool && item.Tier <= 2), Is.True);
+                        Assert.That(run.Party.Inventory.Count, Is.EqualTo(gearBefore + 3));
+                        run.RecordBattleRewards(coins, Array.Empty<EquipmentDefinition>());
+                        run = AdventureRun.RestoreCheckpoint(RoundTrip(run.CaptureProgressCheckpoint()), content.CharacterCatalog, catalog);
+                        Assert.That(run.Current.Battle.GrantedEquipment.Select(item => item.Id), Is.EqualTo(awarded.Select(item => item.Id)));
+                        Assert.That(run.Party.Inventory.Count, Is.EqualTo(gearBefore + 3));
+                    }
+                    Assert.That(run.ClaimReward(0), Is.True);
+                    Assert.That(run.ClaimReward(1), Is.False);
+                    Assert.That(run.Current.Resolved, Is.True);
+                    if (expected != null) run.Current.Battle.Reward.ClaimGold(run.Party);
+                }
+                if (expected != null)
+                    Assert.That(run.Party.Members.All(m => m.Health == m.EffectiveStats.Health), Is.True);
+                Assert.That(run.CloseVisit(), Is.True);
+            }
+
+            Win(capital, null);
+            Assert.That(run.InBloodMoon, Is.True);
+            string[] trail = { BloodMoonHunt.Wolf, BloodMoonHunt.Bear, BloodMoonHunt.Spider, BloodMoonHunt.Bat,
+                null, BloodMoonHunt.Knight, BloodMoonHunt.Twins, BloodMoonHunt.Prophet, null, BloodMoonHunt.King };
+            int[] slots = { 2,4,2,3,0,3,2,2,0,2 };
+            for (int i = 0; i < trail.Length; i++)
+            {
+                run = AdventureRun.RestoreCheckpoint(RoundTrip(run.CaptureProgressCheckpoint()), content.CharacterCatalog, catalog);
+                Assert.That(run.Stage, Is.EqualTo(i + 1));
+                Assert.That(run.RouteOptions, Is.EqualTo(new[] { trail[i] == null ? NodeKind.Town : NodeKind.Boss }));
+                Assert.That(run.CampaignWon, Is.False);
+                if (trail[i] == null)
+                {
+                    Assert.That(run.EnterRoute(0), Is.True);
+                    Assert.That(run.CanUseTown(TownService.Shop), Is.True);
+                    Assert.That(run.Leave(), Is.True);
+                }
+                else
+                {
+                    Assert.That(hunt.EnemyRoster.Single(c => c.Id == trail[i]).PositionSlots, Is.EqualTo(slots[i]));
+                    Win(hunt, trail[i]);
+                }
+            }
+            Assert.That(run.CampaignWon, Is.True);
+        }
+
+        [TestCase(BattleOutcome.Victory)]
+        [TestCase(BattleOutcome.PartyDefeated)]
+        [TestCase(BattleOutcome.Timeout)]
+        public void EachParticipantGrowsOnceEvenWithoutAGoalAndBenchDoesNot(BattleOutcome outcome)
+        {
+            var saved = Create(14, false).CaptureProgressCheckpoint();
+            var entries = saved.Party.Members;
+            var attainable = new EmployeeAttributes { Loyalty = 5, Obedience = 5, PayPreference = 5, PlayingTime = 5, Satisfaction = 5, Hardiness = 4 };
+            entries[0].EmployeeAttributes = attainable;
+            entries[0].Slots = new string[Rules.PersonalEquipmentSlots(entries[0].Trait, true)];
+            var run = AdventureRun.RestoreCheckpoint(saved, content.CharacterCatalog, gear);
+            var party = run.Party;
+            var bench = entries[1].Id;
+            Assert.That(party.TryPlace(bench, null), Is.True);
+            var benchBefore = party.Members.Single(m => m.Id == bench).EmployeeAttributes;
+            var actor = entries[0].Id;
+            var request = party.BeginBattle(content.Enemies, 1, null);
+            var health = request.Combatants.ToDictionary(u => u.Id, u => u.Id == actor ? 0 : u.Health);
+            var result = new BattleResult(request.Id, outcome, health, Array.Empty<BattleEvent>());
+            Assert.That(party.TrySettle(result, out _), Is.True);
+            Assert.That(party.TrySettle(result, out _), Is.False);
+            var profile = party.EmployeeProfileFor(actor).Career;
+            Assert.That((profile.LastBattleGrowth, profile.LastBattleGrowthLevel), Is.EqualTo((EmployeeRating.Hardiness, 5)));
+            Assert.That(party.Members.Single(m => m.Id == bench).EmployeeAttributes, Is.EqualTo(benchBefore));
+            var restored = AdventureRun.RestoreCheckpoint(RoundTrip(run.CaptureProgressCheckpoint()), content.CharacterCatalog, gear).Party;
+            Assert.That(restored.Members.Single(m => m.Id == actor).EmployeeAttributes.Hardiness, Is.EqualTo(5));
+            var second = restored.BeginBattle(content.Enemies, 1, null);
+            Assert.That(restored.TrySettle(new BattleResult(second.Id, outcome, health, Array.Empty<BattleEvent>()), out _), Is.True);
+            Assert.That(restored.EmployeeProfileFor(actor).Career.LastBattleGrowth, Is.EqualTo(EmployeeRating.None));
+        }
+
+        [Test]
+        public void UltimateTrainingRequiresTwoChosenBooksAndPreservesTheProductThroughSaveAndBattle()
+        {
+            var run = Create(17, false);
+            var saved = run.CaptureProgressCheckpoint();
+            saved.Options = new[] { NodeKind.Town };
+            var mage = content.CharacterCatalog.Single(c => c.Id == "MistAlchemist");
+            var mageBooks = content.SkillBooks.Where(s => s.Requirement == SkillRequirement.Mage).ToArray();
+            var books = mageBooks.Where(s => !s.BossExclusive).Take(2).Append(mageBooks.First(s => s.BossExclusive)).ToArray();
+            var pair = saved.Party.Members.Take(2).ToArray();
+            for (int i = 0; i < 2; i++)
+            {
+                pair[i].Character = mage.Id;
+                pair[i].Trait = PlayerTrait.Bargaining;
+                pair[i].Health = 1;
+                pair[i].Skills = i == 0 ? new[] { books[0].Id, books[1].Id } : new[] { books[2].Id, "" };
+                pair[i].EmployeeAttributes = EmployeeAttributes.Starting;
+            }
+            pair[0].EmployeeAttributes.Loyalty = 5;
+            pair[1].EmployeeAttributes.Obedience = 5;
+            pair[0].Training = new CampTraining { Defense = 1, CompletedSessions = 1 };
+            var catalog = gear.Concat(content.SkillBooks).ToArray();
+            var party = (run = AdventureRun.RestoreCheckpoint(saved, content.CharacterCatalog, catalog)).Party;
+            Assert.That(run.EnterRoute(0), Is.True);
+            Assert.That(run.DiscussSale(pair[0].Id), Is.True);
+            int previousOffer = run.Current.BrokerCounter;
+            var attacks = party.Members.Take(2).Sum(m => m.EffectiveStats.Attack);
+            int balance = party.Gold;
+            Assert.That(party.TrySuperTrain(pair[0].Id, pair[1].Id, new[] { books[0].Id }), Is.False);
+            Assert.That(party.Gold, Is.EqualTo(balance));
+            var keep = new[] { books[0].Id, books[2].Id };
+            Assert.That(party.TrySuperTrain(pair[0].Id, pair[1].Id, keep), Is.True);
+            Assert.That(party.TrySuperTrain(pair[0].Id, pair[1].Id, keep), Is.False);
+            run = AdventureRun.RestoreCheckpoint(RoundTrip(run.CaptureProgressCheckpoint()), content.CharacterCatalog, catalog);
+            party = run.Party;
+            var product = party.Members.Single(m => m.Id == pair[0].Id);
+            int comparableValue = PlayerMarket.Value(mage, product.Trait, product.LearnedSkills, product.Training.Sessions, product.SecondTrait);
+            Assert.That(product.MarketValue, Is.EqualTo(3 * comparableValue));
+            Assert.That(run.DiscussSale(product.Id), Is.True);
+            Assert.That(run.Current.BrokerCounter, Is.EqualTo(party.TransferOffer(product.Id)).And.GreaterThan(previousOffer));
+            Assert.That(party.Members.Any(m => m.Id == pair[1].Id), Is.False);
+            Assert.That(party.Gold, Is.EqualTo(balance - 50));
+            Assert.That((product.Character.Name, product.Character.Stage), Is.EqualTo(("超级" + mage.Name, 3)));
+            Assert.That((product.EmployeeAttributes.Loyalty, product.EmployeeAttributes.Obedience), Is.EqualTo((5, 5)));
+            Assert.That(product.EffectiveStats.Attack, Is.EqualTo(attacks));
+            Assert.That(product.TraitCount(PlayerTrait.Bargaining), Is.EqualTo(2));
+            Assert.That(party.ResalePercent, Is.GreaterThanOrEqualTo(90));
+            Assert.That(product.LearnedSkills.Select(b => b.Id), Is.EqualTo(keep));
+            Assert.That((product.EquipmentIds.Count, product.SkillSlotCount), Is.EqualTo((4, 2)));
+            var battle = party.BeginBattle(content.Enemies, content.TickLimit, null);
+            Assert.That(product.BonusEnergy, Is.Zero);
+            var energy = new BattleSimulator().Start(battle).ReadPartyEnergy().Single(e => e.Key == product.Id).Value;
+            Assert.That((energy.Remaining, energy.Capacity), Is.EqualTo((4, 4)));
+            var result = new BattleSimulator().Simulate(battle);
+            Assert.That(result.Events.Any(e => e.ActorId == product.Id && e.ActionName == "幽雾炼药"), Is.True);
+        }
+
+        [Test]
+        public void LegacySuperEnergyKeepsOnlyPermanentBonusesAcrossRepeatedSaves()
+        {
+            var saved = Create(47, false).CaptureProgressCheckpoint();
+            var mage = content.CharacterCatalog.Single(c => c.Id == "MistAlchemist");
+            var member = saved.Party.Members[0];
+            saved.Party.HasStageBasedEnergy = false;
+            member.Character = mage.Id;
+            member.Super = true;
+            member.SuperHealth = mage.BaseStats.Health * 2;
+            member.SuperAttack = mage.BaseStats.Attack * 2;
+            member.Trait = PlayerTrait.Bargaining;
+            member.Slots = new string[4];
+            member.InheritedEnergy = 3; // Two legacy base points and one energy training from the other member.
+            member.EmployeeAttributes.PayPreference = 5;
+            var run = AdventureRun.RestoreCheckpoint(saved, content.CharacterCatalog, gear);
+            Assert.That(run.Party.Members[0].BonusEnergy, Is.EqualTo(2));
+            var migrated = RoundTrip(run.CaptureProgressCheckpoint());
+            Assert.That(migrated.Party.HasStageBasedEnergy, Is.True);
+            Assert.That(migrated.Party.Members[0].InheritedEnergy, Is.EqualTo(1));
+            run = AdventureRun.RestoreCheckpoint(migrated, content.CharacterCatalog, gear);
+            Assert.That(StartingEnergy().Capacity, Is.EqualTo(6));
+            var cup = run.Party.AddEquipment(gear.Single(item => item.Effect == EquipmentEffect.EchoChalice));
+            Assert.That(run.Party.TryEquip(member.Id, 0, cup.Id), Is.True);
+            var full = StartingEnergy();
+            Assert.That((full.Remaining, full.Capacity), Is.EqualTo((8, 8)));
+
+            BattleEnergy StartingEnergy()
+            {
+                var units = run.Party.CaptureFormation(Side.Party).Concat(content.Enemies);
+                var battle = new BattleSimulator().Start(new BattleRequest("super-energy", units, 2));
+                return battle.ReadPartyEnergy().Single(e => e.Key == member.Id).Value;
+            }
+        }
+
+        [Test]
+        public void EveryTerminalFormHasItsOwnSuperArtworkAndCanTrainExactlyOnce()
+        {
+            var forms = content.CharacterCatalog.Where(c => c.CanSuperTrain).ToArray();
+            foreach (var form in forms)
+            {
+                var texture = UnityEngine.Resources.Load<UnityEngine.Texture2D>("SuperTraining/" + form.Id);
+                Assert.That(texture, Is.Not.Null, form.Id);
+                var product = SuperTraining.Form(form, form.BaseStats + form.BaseStats);
+                Assert.That(product.CanSuperTrain, Is.False);
+            }
+            Assert.That(forms.Any(c => c.Stage == 1), Is.True);
+        }
+
+        [Test]
+        public void CheckpointRetainsTheEightSpectatorsInTheirSeatOrder()
+        {
+            var run = Create(42, false);
+            run.AudienceSeats = new[] { "Fan", "Kid", "Teacher", "Mechanic", "Chess", "Drummer", "Coder", "Courier" };
+            var saved = RoundTrip(run.CaptureProgressCheckpoint());
+            run.AudienceSeats[0] = "Nurse";
+            var restored = AdventureRun.RestoreCheckpoint(saved, content.CharacterCatalog, gear.Concat(content.SkillBooks));
+            Assert.That(restored.AudienceSeats, Is.EqualTo(saved.AudienceSeats));
+            Assert.That(restored.AudienceSeats[0], Is.EqualTo("Fan"));
+        }
+
+        [Test]
+        public void FusedEquipmentAndLearnedBooksRoundTripWithTheirQuality()
+        {
+            var run = Create(17, false);
+            var armor = gear.Single(item => item.Effect == EquipmentEffect.StoneArmor);
+            var spell = content.SkillBooks.Single(item => item.SkillEffect == SkillEffect.BlazingFire);
+            foreach (var item in new EquipmentDefinition[] { armor, spell })
+                for (int i = 0; i < 4; i++) run.Party.AddEquipment(item);
+            int balance = run.Party.Gold;
+            Assert.That(run.Party.TryFuseFromWallet(armor.Id, 19, out _, out _), Is.False);
+            Assert.That(run.Party.BackpackItems.Count(item => item.Definition.Id == armor.Id), Is.EqualTo(4));
+            var member = run.Party.Members.First(candidate => spell.CanLearn(candidate.Character));
+            var upgradedArmor = ToDiamond(armor);
+            var upgradedBook = ToDiamond(spell);
+            Assert.That(run.Party.TryEquip(member.Id, 0, upgradedArmor.Id), Is.True);
+            Assert.That(run.Party.TryLearnSkill(member.Id, 0, upgradedBook.Id), Is.True);
+
+            run = AdventureRun.RestoreCheckpoint(RoundTrip(run.CheckpointForExit()), content.CharacterCatalog, gear.Concat(content.SkillBooks));
+            var restored = run.Party.Members.Single(candidate => candidate.Id == member.Id);
+            Assert.That(run.Party.Gold, Is.EqualTo(balance - 180));
+            Assert.That(run.Party.Inventory.Single(item => item.Id == restored.EquipmentIds[0]).Definition.Quality, Is.EqualTo(ItemQuality.Diamond));
+            Assert.That(restored.LearnedSkills[0].Quality, Is.EqualTo(ItemQuality.Diamond));
+            Assert.That(restored.LearnedSkills[0].Cost, Is.EqualTo(spell.Cost));
+            Assert.That(content.IconFor(restored.LearnedSkills[0].Id), Is.SameAs(content.IconFor(spell.Id)));
+
+            EquipmentInstance ToDiamond(EquipmentDefinition item)
+            {
+                Assert.That(run.Party.TryFuse(item.Id, out var first), Is.True);
+                Assert.That((first.Definition.Name, first.Definition.Multiplier), Is.EqualTo(("高级" + item.Name, 2)));
+                Assert.That(run.Party.TryFuse(item.Id, out var second), Is.True);
+                Assert.That(second.Definition.Id, Is.EqualTo(first.Definition.Id));
+                Assert.That(run.Party.TryFuse(first.Definition.Id, out var result), Is.True);
+                Assert.That((result.Definition.Name, result.Definition.Multiplier), Is.EqualTo(("终极" + item.Name, 4)));
+                Assert.That(result.Definition.CanDropInBattle, Is.False);
+                return result;
+            }
+        }
+
+        [Test]
+        public void FusedDescriptionsShowTheScaledQuantityAndBlockedRecipesKeepBothCopies()
+        {
+            var run = Create();
+            var prism = gear.Single(item => item.Effect == EquipmentEffect.StaticPrism);
+            var eye = gear.Single(item => item.Effect == EquipmentEffect.ThunderEye);
+            foreach (var (quality, hits, bonus) in new[] { (ItemQuality.Gold, 2, 4), (ItemQuality.Diamond, 4, 8) })
+            {
+                Assert.That(prism.WithQuality(quality).Description, Does.Contain(hits + "n 次雷电伤害，每次 1 点"));
+                Assert.That(eye.WithQuality(quality).Description, Is.EqualTo($"造成的雷电伤害+{bonus}。"));
+            }
+            foreach (var kind in new[] { EquipmentEffect.FireRing, EquipmentEffect.LightningRing, EquipmentEffect.ElementalQuartz,
+                EquipmentEffect.InsulatingOrb, EquipmentEffect.StealthCloak })
+            {
+                var item = gear.Single(i => i.Effect == kind);
+                foreach (var quality in new[] { ItemQuality.Standard, ItemQuality.Gold })
+                {
+                    var copy = item.WithQuality(quality);
+                    run.Party.AddEquipment(copy);
+                    run.Party.AddEquipment(copy);
+                    var before = run.Party.BackpackItems.Select(i => i.Id).ToArray();
+                    int balance = run.Party.Gold;
+                    Assert.That(run.Party.TryFuse(copy.Id, out var result), Is.False);
+                    Assert.That(result, Is.Null);
+                    Assert.That(run.Party.Gold, Is.EqualTo(balance));
+                    Assert.That(run.Party.BackpackItems.Select(i => i.Id), Is.EquivalentTo(before));
+                }
+            }
+            var bottle = gear.Single(i => i.Effect == EquipmentEffect.PanaceaBottle);
+            Assert.That(bottle.CanFuse, Is.True);
+            Assert.That(bottle.WithQuality(ItemQuality.Gold).CanFuse, Is.False);
+        }
+
         [TestCase("Roadside")]
         [TestCase("WhisperingGraveyard")]
         [TestCase("ClockworkCapital")]
@@ -80,7 +388,7 @@ namespace RaidPartyManager.Tests
             var run = Restore(saved);
             Assert.That(run.HasVisitedTown, Is.False);
             Assert.That(run.EnterRoute(0), Is.True);
-            var inTown = run.CheckpointForExit();
+            var inTown = run.CaptureProgressCheckpoint();
             Assert.That(inTown.HasVisitedTown, Is.True);
             inTown.HasVisitedTown = false; // The visit is still recognizable in a pre-change save.
             run = Restore(inTown);
@@ -144,8 +452,8 @@ namespace RaidPartyManager.Tests
         public void DockTownGuaranteesOneTidePactAndTheFreeContractSurvivesReload()
         {
             var opening = Create(42, false);
-            Assert.That(opening.DaysUntilFinalPayroll, Is.EqualTo(31));
-            var saved = opening.CheckpointForExit();
+            Assert.That(opening.DaysUntilFinalPayroll, Is.EqualTo(41));
+            var saved = opening.CaptureProgressCheckpoint();
             saved.Stage = 9;
             saved.Nodes[8].Kind = NodeKind.Town;
             saved.Nodes[8].Fork = true;
@@ -154,19 +462,19 @@ namespace RaidPartyManager.Tests
             AdventureRun Restore(AdventureCheckpoint data) =>
                 AdventureRun.RestoreCheckpoint(data, content.CharacterCatalog, catalog);
             var run = Restore(saved);
-            Assert.That(run.DaysUntilFinalPayroll, Is.EqualTo(23));
+            Assert.That(run.DaysUntilFinalPayroll, Is.EqualTo(33));
             Assert.That(run.RouteOptions, Is.EqualTo(new[] { NodeKind.Town }));
             Assert.That(run.EnterRoute(0), Is.True);
-            Assert.That(run.DaysUntilFinalPayroll, Is.EqualTo(22));
+            Assert.That(run.DaysUntilFinalPayroll, Is.EqualTo(32));
             var equipment = run.Party.AddEquipment(gear.First(e => !e.IsPotion && e.Effect != EquipmentEffect.RecruitmentNotice));
             var book = run.Party.AddEquipment(content.SkillBooks.First());
             Assert.That(run.OfferTidePact(equipment.Id, book.Id), Is.False);
-            run = Restore(run.CheckpointForExit());
+            run = Restore(run.CaptureProgressCheckpoint());
             Assert.That(run.EnterFollowing(0), Is.True);
             Assert.That(run.Current.Event, Is.EqualTo(AdventureEventKind.TidePact));
-            Assert.That(run.DaysUntilFinalPayroll, Is.EqualTo(21));
-            run = Restore(run.CheckpointForExit());
-            Assert.That(run.DaysUntilFinalPayroll, Is.EqualTo(22));
+            Assert.That(run.DaysUntilFinalPayroll, Is.EqualTo(31));
+            run = Restore(run.CaptureProgressCheckpoint());
+            Assert.That(run.DaysUntilFinalPayroll, Is.EqualTo(32));
             Assert.That(run.EnterRoute(0), Is.True);
             Assert.That(run.Current.Event, Is.EqualTo(AdventureEventKind.TidePact));
             Assert.That(run.OfferTidePact(equipment.Id, equipment.Id), Is.False);
@@ -175,7 +483,7 @@ namespace RaidPartyManager.Tests
             Assert.That(run.OfferTidePact(equipment.Id, book.Id), Is.False);
             Assert.That(run.Party.BackpackItems.Select(i => i.Id), Does.Not.Contain(equipment.Id).And.Not.Contain(book.Id));
             Assert.That(run.Party.Gold, Is.EqualTo(gold));
-            run = Restore(run.CheckpointForExit());
+            run = Restore(run.CaptureProgressCheckpoint());
             var contract = run.Party.Members.Single(m => m.Character.Id == AdventureRun.TideSingerId).Contract;
             Assert.That((contract.StartDay, contract.Days, contract.BaseTotal, contract.DailyWage),
                 Is.EqualTo((run.Party.Day, 99, 0L, 0)));
@@ -304,7 +612,7 @@ namespace RaidPartyManager.Tests
             Assert.That(run.DiscussSale(member.Id), Is.True);
             Assert.That(run.OfferSale(member.Id, int.MaxValue), Is.EqualTo(MarketReply.Counteroffer));
             int offer = run.Current.BrokerCounter;
-            var resumed = UnityEngine.JsonUtility.FromJson<AdventureCheckpoint>(UnityEngine.JsonUtility.ToJson(run.CheckpointForExit()));
+            var resumed = UnityEngine.JsonUtility.FromJson<AdventureCheckpoint>(UnityEngine.JsonUtility.ToJson(run.CaptureProgressCheckpoint()));
             run = AdventureRun.RestoreCheckpoint(resumed, content.CharacterCatalog, gear);
             Assert.That(run.Current.BrokerRefusals, Is.EqualTo(1));
             int before = run.Party.Gold;
@@ -317,7 +625,7 @@ namespace RaidPartyManager.Tests
             Assert.That(run.OfferSale(next.Id, int.MaxValue), Is.EqualTo(MarketReply.Closed));
             Assert.That(run.DiscussSale(next.Id), Is.False);
             Assert.That(run.Leave(), Is.True);
-            var nextTown = run.CheckpointForExit();
+            var nextTown = run.CaptureProgressCheckpoint();
             nextTown.Options = new[] { NodeKind.Town };
             run = AdventureRun.RestoreCheckpoint(nextTown, content.CharacterCatalog, gear);
             Assert.That(run.EnterRoute(0), Is.True);
@@ -334,7 +642,7 @@ namespace RaidPartyManager.Tests
             Assert.That(run.EnterRoute(0), Is.True);
             string id = run.Party.Members[0].Id;
             Assert.That(run.DiscussSale(id), Is.True);
-            var startingQuote = run.CheckpointForExit();
+            var startingQuote = run.CaptureProgressCheckpoint();
             int opening = run.Current.BrokerCounter;
             int moderate = opening + Math.Max(12, opening * 40 / 100);
             Assert.That(run.OfferSale(id, moderate), Is.EqualTo(MarketReply.Counteroffer));
@@ -344,7 +652,7 @@ namespace RaidPartyManager.Tests
             int cautious = run.Current.BrokerCounter;
             Assert.That(cautious, Is.GreaterThanOrEqualTo(opening + 3));
             Assert.That(engaged, Is.GreaterThan(cautious));
-            run = AdventureRun.RestoreCheckpoint(run.CheckpointForExit(), content.CharacterCatalog, gear);
+            run = AdventureRun.RestoreCheckpoint(run.CaptureProgressCheckpoint(), content.CharacterCatalog, gear);
             Assert.That(run.Current.BrokerLastAsk, Is.EqualTo(int.MaxValue));
             Assert.That(run.OfferSale(id, cautious + 3), Is.EqualTo(MarketReply.Sold));
         }
@@ -474,7 +782,7 @@ namespace RaidPartyManager.Tests
             Assert.That(party.TrySellItem(normal.Id), Is.True);
             Assert.That(party.TrySellItem(bossBook.Id), Is.True);
             Assert.That(party.TrySellItem(bossGear.Id), Is.True);
-            var json = UnityEngine.JsonUtility.ToJson(route.CheckpointForExit());
+            var json = UnityEngine.JsonUtility.ToJson(route.CaptureProgressCheckpoint());
             route = AdventureRun.RestoreCheckpoint(UnityEngine.JsonUtility.FromJson<AdventureCheckpoint>(json),
                 content.CharacterCatalog, catalogue);
             Assert.That(route.Party.Gold, Is.EqualTo(gold + 32 + 26 + 200));
@@ -595,7 +903,7 @@ namespace RaidPartyManager.Tests
         public void FinalBossDismissesUnpaidMembersBeforeStartingAndResumesAtPreviousStop(bool saveOneMember)
         {
             var saved = Create(42, false).CheckpointForExit();
-            saved.Floor = 3;
+            saved.Floor = 4;
             saved.Stage = DockRoute.Stages;
             saved.Options = new[] { NodeKind.Boss };
             saved.Party.Day = 30;
@@ -945,7 +1253,7 @@ namespace RaidPartyManager.Tests
             var renewed = run.Party.Members.Single(member => member.Id == starter.Id);
             Assert.That(renewed.Renewals.Last().DailyWage, Is.EqualTo(raise.Target));
 
-            var json = UnityEngine.JsonUtility.ToJson(run.CheckpointForExit());
+            var json = UnityEngine.JsonUtility.ToJson(run.CaptureProgressCheckpoint());
             run = AdventureRun.RestoreCheckpoint(UnityEngine.JsonUtility.FromJson<AdventureCheckpoint>(json), content.CharacterCatalog, gear);
             profile = run.Party.EmployeeProfileFor(starter.Id);
             Assert.That(profile.Career.ServiceDays, Is.EqualTo(3));
@@ -1110,22 +1418,22 @@ namespace RaidPartyManager.Tests
             Assert.That(run.TrainAtCamp(before.Id), Is.False);
 
             // Saving after the completed camp advances the route and keeps the training.
-            saved = RoundTrip(run.CheckpointForExit());
+            saved = RoundTrip(run.CaptureProgressCheckpoint());
             run = AdventureRun.RestoreCheckpoint(saved, content.CharacterCatalog, gear);
             Assert.That(run.Floor, Is.EqualTo(1));
             Assert.That(run.Party.Members.First().Training, Is.EqualTo(trained.Training));
-            saved = run.CheckpointForExit();
+            saved = run.CaptureProgressCheckpoint();
             saved.Options = new[] { NodeKind.Town };
             run = AdventureRun.RestoreCheckpoint(saved, content.CharacterCatalog, gear);
             Assert.That(run.EnterRoute(0), Is.True);
             Assert.That(run.TrainAtCamp(before.Id), Is.True);
             Assert.That(run.CanUseTown(TownService.Camp), Is.False);
-            run = AdventureRun.RestoreCheckpoint(RoundTrip(run.CheckpointForExit()), content.CharacterCatalog, gear);
+            run = AdventureRun.RestoreCheckpoint(RoundTrip(run.CaptureProgressCheckpoint()), content.CharacterCatalog, gear);
             Assert.That(run.CanUseTown(TownService.Camp), Is.False);
             Assert.That(run.Party.Members.First().Training.Sessions, Is.EqualTo(2));
             Assert.That(run.TrainingCandidates.Select(member => member.Id), Does.Not.Contain(before.Id));
             Assert.That(run.Leave(), Is.True);
-            saved = run.CheckpointForExit();
+            saved = run.CaptureProgressCheckpoint();
             saved.Options = new[] { NodeKind.Camp };
             run = AdventureRun.RestoreCheckpoint(saved, content.CharacterCatalog, gear);
             Assert.That(run.EnterRoute(0), Is.True);
@@ -1169,7 +1477,7 @@ namespace RaidPartyManager.Tests
             var candidate = run.Current.Recruits.First(c => run.Party.TownCandidateTraining(c).Sessions == 2);
             var training = run.Party.TownCandidateTraining(candidate);
             var price = run.TownRecruitPrice(candidate);
-            var savedTown = RoundTrip(run.CheckpointForExit());
+            var savedTown = RoundTrip(run.CaptureProgressCheckpoint());
             run = AdventureRun.RestoreCheckpoint(savedTown, content.CharacterCatalog, gear);
             Assert.That(run.Party.TownCandidateTraining(candidate), Is.EqualTo(training));
             Assert.That(run.TownRecruitPrice(candidate), Is.EqualTo(price));
@@ -1209,7 +1517,7 @@ namespace RaidPartyManager.Tests
             int balance = run.Party.Gold;
             Assert.That(run.ChooseTownRecruit(half.Id), Is.True);
             Assert.That(run.Party.Gold, Is.EqualTo(balance - prices[half.Id]));
-            run = AdventureRun.RestoreCheckpoint(RoundTrip(run.CheckpointForExit()), content.CharacterCatalog, gear, contractsEnabled: false);
+            run = AdventureRun.RestoreCheckpoint(RoundTrip(run.CaptureProgressCheckpoint()), content.CharacterCatalog, gear, contractsEnabled: false);
             Assert.That(run.Current.Recruits.Any(c => run.TownRecruitPricePercent(c) == 50), Is.False);
             Assert.That(run.TownRecruitPricePercent(tenth), Is.EqualTo(10));
             Assert.That(run.Current.Recruits.ToDictionary(c => c.Id, run.TownRecruitPrice),
@@ -1254,7 +1562,7 @@ namespace RaidPartyManager.Tests
             Assert.That(run.Party.Gold, Is.EqualTo(saved.Party.Gold - price + 20));
             Assert.That(run.Party.PayrollDebt, Is.EqualTo(11));
 
-            var reloaded = AdventureRun.RestoreCheckpoint(RoundTrip(run.CheckpointForExit()),
+            var reloaded = AdventureRun.RestoreCheckpoint(RoundTrip(run.CaptureProgressCheckpoint()),
                 content.CharacterCatalog, gear, contractsEnabled: false);
             Assert.That(reloaded.Party.Members.Any(m => m.Character.Id == candidate.Id), Is.True);
             Assert.That(reloaded.Party.ContractDay, Is.EqualTo(saved.Party.Day));
@@ -1294,7 +1602,7 @@ namespace RaidPartyManager.Tests
             var ratings = run.Party.Members.Single(m => m.Character.Id == candidate.Id).EmployeeAttributes;
             Assert.That(FiveRatings(ratings), Is.All.InRange(1, 5));
             Assert.That(ratings.Satisfaction, Is.EqualTo(3));
-            var json = UnityEngine.JsonUtility.ToJson(run.CheckpointForExit());
+            var json = UnityEngine.JsonUtility.ToJson(run.CaptureProgressCheckpoint());
             var restored = UnityEngine.JsonUtility.FromJson<AdventureCheckpoint>(json);
             Assert.That(restored.Party.Members.Single(m => m.Character == candidate.Id).EmployeeAttributes,
                 Is.EqualTo(ratings));
@@ -1510,7 +1818,7 @@ namespace RaidPartyManager.Tests
 
             AdventureRun ResumeShop(AdventureRun current)
             {
-                string json = UnityEngine.JsonUtility.ToJson(current.CheckpointForExit());
+                string json = UnityEngine.JsonUtility.ToJson(current.CaptureProgressCheckpoint());
                 var saved = UnityEngine.JsonUtility.FromJson<AdventureCheckpoint>(json);
                 return AdventureRun.RestoreCheckpoint(saved, content.CharacterCatalog, gear);
             }
@@ -1523,7 +1831,7 @@ namespace RaidPartyManager.Tests
             checkpoint.Options = new[] { NodeKind.Town };
             var original = AdventureRun.RestoreCheckpoint(checkpoint, content.CharacterCatalog, gear);
             Assert.That(original.EnterRoute(0) && original.Buy(0), Is.True);
-            var saved = original.CheckpointForExit();
+            var saved = original.CaptureProgressCheckpoint();
             saved.Options[0] = saved.Nodes[0].Kind = NodeKind.Shop;
             saved.ShopVisit.TownRecruits = Array.Empty<string>();
             saved.ShopVisit.Stock[1].Price = 0;
@@ -1542,7 +1850,7 @@ namespace RaidPartyManager.Tests
             Assert.That(run.FollowingOptions, Is.EqualTo(new[] { NodeKind.Event }));
             Assert.That(run.Route.Nodes[1].Kind, Is.EqualTo(NodeKind.Camp));
 
-            var secondSave = run.CheckpointForExit();
+            var secondSave = run.CaptureProgressCheckpoint();
             secondSave.ShopVisit.TownRecruits = Array.Empty<string>(); // A real town with a sold-out market.
             run = AdventureRun.RestoreCheckpoint(secondSave, content.CharacterCatalog, gear);
             Assert.That(run.Current.Recruits, Is.Empty);
@@ -1631,7 +1939,8 @@ namespace RaidPartyManager.Tests
             Assert.That(run.EnterRoute(0) && run.AtRecruitmentWheel, Is.True);
             Assert.That(run.DrawShopRecruit(), Is.False);
             int day = run.Party.Day, gold = run.Party.Gold;
-            var arrived = run.CheckpointForExit();
+            var beforeWheel = run.CheckpointForExit();
+            var arrived = run.CaptureProgressCheckpoint();
             Assert.That(arrived.SeenEvents, Has.Member(wheel));
             Assert.That(arrived.HasWheelVisit && !arrived.HasShopVisit, Is.True);
             Assert.That(arrived.WheelLanded || arrived.HasVisitedTown, Is.False);
@@ -1648,18 +1957,24 @@ namespace RaidPartyManager.Tests
                 .Where(kind => kind != AdventureEventKind.Ambush).ToArray();
             Assert.That(Restore(exhausted).AvailableEvents(), Has.No.Member(wheel));
 
-            run = Restore(arrived);
+            run = AdventureRun.RestoreCheckpoint(RoundTrip(arrived), content.CharacterCatalog, gear, beforeVisit: RoundTrip(beforeWheel));
             Assert.That(run.Party.Day, Is.EqualTo(day));
             run.LandRecruitmentWheel();
             Assert.That(run.DrawShopRecruit(), Is.True);
             var slots = run.Current.ShopRecruitment.Slots.Select(character => character?.Id).ToArray();
             string first = run.Current.ShopRecruitment.Candidates.Single().Id;
-            run = Restore(run.CheckpointForExit());
+            var drawCheckpoint = run.CaptureProgressCheckpoint();
+            run = AdventureRun.RestoreCheckpoint(RoundTrip(drawCheckpoint), content.CharacterCatalog, gear, beforeVisit: RoundTrip(beforeWheel));
             Assert.That(run.Current.WheelLanded, Is.True);
             Assert.That(run.Current.ShopRecruitment.Slots.Select(character => character?.Id), Is.EqualTo(slots));
             Assert.That(run.Current.ShopRecruitment.Candidates.Single().Id, Is.EqualTo(first));
             Assert.That(run.Party.Day, Is.EqualTo(day));
             Assert.That(run.Party.Gold, Is.EqualTo(gold - 15));
+            var rewound = Restore(run.CheckpointForExit());
+            Assert.That(rewound.Current, Is.Null);
+            Assert.That(rewound.Party.Day, Is.EqualTo(day - 1));
+            Assert.That(rewound.Party.Gold, Is.EqualTo(beforeWheel.Party.Gold));
+            Assert.That(rewound.AvailableEvents(), Has.Member(wheel));
             Assert.That(run.DrawShopRecruit(), Is.True);
             Assert.That(run.Party.Gold, Is.EqualTo(gold - 35));
             Assert.That(run.Current.ShopRecruitment.Candidates.Last().Id, Is.Not.EqualTo(first));
@@ -1898,7 +2213,7 @@ namespace RaidPartyManager.Tests
 
             Assert.That(run.Party.TryRecruit(merchant), Is.True);
             Assert.That(run.Party.Members.Single(m => m.Character.Id == merchant.Id).Position, Is.Null);
-            saved = UnityEngine.JsonUtility.FromJson<AdventureCheckpoint>(UnityEngine.JsonUtility.ToJson(run.CheckpointForExit()));
+            saved = UnityEngine.JsonUtility.FromJson<AdventureCheckpoint>(UnityEngine.JsonUtility.ToJson(run.CaptureProgressCheckpoint()));
             run = AdventureRun.RestoreCheckpoint(saved, content.CharacterCatalog, gear);
 
             Assert.That(run.Current.Stock.Select(o => o.Price), Is.EqualTo(undiscounted.Select(price => (int)Math.Ceiling(price * 0.8m))));
@@ -1951,7 +2266,7 @@ namespace RaidPartyManager.Tests
             var candidates = run.Current.Recruits.Select(c => c.Id).ToArray();
             Assert.That(run.ChooseTownRecruit(candidates[0]), Is.True);
             int day = run.Party.Day, gold = run.Party.Gold;
-            var saved = run.CheckpointForExit();
+            var saved = run.CaptureProgressCheckpoint();
             // Older town saves kept signed names on the board.
             saved.ShopVisit.TownRecruits = candidates;
             run = AdventureRun.RestoreCheckpoint(saved, content.CharacterCatalog, gear);
@@ -2116,7 +2431,8 @@ namespace RaidPartyManager.Tests
             run = Reload(interrupted);
             Assert.That(run.EnterRoute(0), Is.True);
             Settle(Rated(a, 30));
-            run = Reload(run.CheckpointForExit());
+            Assert.That(Reload(run.CheckpointForExit()).FloorBattles.Select(fight => fight.Stage), Is.EqualTo(new[] { 1 }));
+            run = Reload(run.CaptureProgressCheckpoint());
             Assert.That(run.FloorBattles.Select(f => f.Kind), Is.EqualTo(new[] { NodeKind.NormalBattle, NodeKind.EliteBattle }));
             Assert.That(run.FloorBattles.Select(f => f.ScoreFor(null)), Is.EqualTo(new int?[] { 40, 60 }));
             Assert.That(BattleRating.AverageTenths(run.FloorBattles.Select(f => f.ScoreFor(null))), Is.EqualTo(50));
@@ -2182,7 +2498,7 @@ namespace RaidPartyManager.Tests
             var choice = route.Current.Rewards[1];
             Assert.That(choice, Is.InstanceOf<SkillBookDefinition>());
             Assert.That(route.ClaimReward(1), Is.True);
-            string json = UnityEngine.JsonUtility.ToJson(route.CheckpointForExit());
+            string json = UnityEngine.JsonUtility.ToJson(route.CaptureProgressCheckpoint());
             route = AdventureRun.RestoreCheckpoint(UnityEngine.JsonUtility.FromJson<AdventureCheckpoint>(json),
                 content.CharacterCatalog, catalogue);
             Assert.That(route.Current.Battle.Ratings, Is.EqualTo(victory.Ratings));
@@ -2197,6 +2513,17 @@ namespace RaidPartyManager.Tests
             Assert.That(guaranteed.HasUnclaimed, Is.False);
         }
 
+        [TestCase(0, 0)] [TestCase(19, 0)] [TestCase(20, 1)] [TestCase(49, 1)]
+        [TestCase(50, 2)] [TestCase(99, 2)]
+        public void HuntAwardsThreeDistinctItemsWithItsOwnTierWeights(int roll, int tier)
+        {
+            var reward = BossSpoils.Roll(BloodMoonHunt.Wolf, gear.Concat(content.SkillBooks),
+                new RewardSample { Fraction = (roll + .5) / 100 });
+            Assert.That(reward.Equipment.Select(item => item.Tier), Is.All.EqualTo(tier));
+            Assert.That(reward.Equipment.Select(item => item.Id).Distinct().Count(), Is.EqualTo(3));
+            Assert.That(reward.Equipment.All(item => item.CanDropInBattle && !item.BossExclusive), Is.True);
+        }
+
         [TestCase(0, 0)] [TestCase(14, 0)] [TestCase(15, 1)] [TestCase(44, 1)]
         [TestCase(45, 2)] [TestCase(99, 2)]
         public void BossBonusRollUsesExactTierBoundariesAndIncludesRegularStoneArmor(int roll, int expectedTier)
@@ -2208,7 +2535,7 @@ namespace RaidPartyManager.Tests
             var catalogue = gear.Where(item => item.BossExclusive).Concat(content.SkillBooks)
                 .Concat(new[] { ordinaryT0, stone, ordinaryT2 });
             var reward = BossSpoils.Roll("EnemyBlockadeAdmiral", catalogue,
-                new RewardSample { Fraction = (roll + .5) / 100 }).Equipment;
+                new RewardSample { Fraction = (roll + .5) / 100 }).Equipment.Single();
             Assert.That(reward.Tier, Is.EqualTo(expectedTier));
             Assert.That(reward, Is.Not.InstanceOf<SkillBookDefinition>());
             Assert.That(reward.BossExclusive, Is.False);
@@ -2421,7 +2748,7 @@ namespace RaidPartyManager.Tests
             Assert.That(run.AcceptCommission(offers[0].Id), Is.False);
 
             AdventureRun Restore(AdventureRun previous) => AdventureRun.RestoreCheckpoint(
-                UnityEngine.JsonUtility.FromJson<AdventureCheckpoint>(UnityEngine.JsonUtility.ToJson(previous.CheckpointForExit())),
+                UnityEngine.JsonUtility.FromJson<AdventureCheckpoint>(UnityEngine.JsonUtility.ToJson(previous.CaptureProgressCheckpoint())),
                 content.CharacterCatalog, gear);
         }
 

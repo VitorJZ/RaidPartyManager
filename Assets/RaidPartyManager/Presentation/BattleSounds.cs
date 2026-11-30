@@ -21,6 +21,7 @@ namespace RaidPartyManager.Presentation
         // Book numbers 1–20 and 21–38 occupy consecutive blocks in the bank.
         private static SoundCue Book(string id)
         {
+            id = EquipmentDefinition.ArtworkId(id);
             const string prefix = "skill-book-";
             if (id?.StartsWith(prefix, StringComparison.Ordinal) != true ||
                 !int.TryParse(id.Substring(prefix.Length), out int number)) return None;

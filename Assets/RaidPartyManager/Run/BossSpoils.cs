@@ -7,7 +7,7 @@ namespace RaidPartyManager.Run
 {
     public static class BossSpoils
     {
-        public static (EquipmentDefinition[] Choices, EquipmentDefinition Equipment) Roll(string bossId,
+        public static (EquipmentDefinition[] Choices, EquipmentDefinition[] Equipment) Roll(string bossId,
             IEnumerable<EquipmentDefinition> catalogue, Random random)
         {
             var items = catalogue.GroupBy(item => item.Id).Select(group => group.First()).ToArray();
@@ -16,11 +16,24 @@ namespace RaidPartyManager.Run
             if (choices.Length != 2 || choices.Count(item => item is SkillBookDefinition) != 1)
                 throw new InvalidOperationException($"Missing equipment or skill book reward for {bossId}.");
 
-            int roll = random.Next(100);
-            var pool = items.Where(item => item.CanDropInBattle && !item.IsPotion && item.Effect != EquipmentEffect.RecruitmentNotice && item is not SkillBookDefinition &&
-                (roll < 15 ? item.Tier == 0 : roll < 45 ? item.Tier == 1 : item.Tier >= 2)).ToArray();
-            if (pool.Length == 0) throw new InvalidOperationException("Missing boss bonus equipment tier.");
-            return (choices, pool[random.Next(pool.Length)]);
+            bool hunt = BloodMoonHunt.IsBoss(bossId);
+            var stock = items.Where(item => item.CanDropInBattle && !item.IsPotion &&
+                item.Effect != EquipmentEffect.RecruitmentNotice && item is not SkillBookDefinition &&
+                (!hunt || item.Tier <= 2)).ToList();
+            int count = hunt ? 3 : 1;
+            if (stock.Count < count) throw new InvalidOperationException("Not enough distinct boss reward equipment.");
+            var picked = new EquipmentDefinition[count];
+            for (int i = 0; i < count; i++)
+            {
+                int roll = random.Next(100);
+                int t0 = hunt ? 20 : 15;
+                int tier = roll < t0 ? 0 : roll < t0 + 30 ? 1 : 2;
+                var pool = stock.Where(item => Math.Min(item.Tier, 2) == tier).ToList();
+                if (pool.Count == 0) pool = stock;
+                picked[i] = pool[random.Next(pool.Count)];
+                stock.Remove(picked[i]);
+            }
+            return (choices, picked);
         }
     }
 }

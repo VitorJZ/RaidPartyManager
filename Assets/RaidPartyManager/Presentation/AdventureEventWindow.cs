@@ -151,6 +151,7 @@ namespace RaidPartyManager.Presentation
             if (run.IsInspection) Leave();
             else if (run.DeclineEvent())
             {
+                TheatreAudience.React(AudienceDecision.Pass, $"离开「{AdventureFlow.EventName(run.Current.Event.Value)}」");
                 leftTable = run.Current.Event is AdventureEventKind.HatTrick or AdventureEventKind.Alchemist;
                 if (leftTable)
                 {
@@ -284,6 +285,12 @@ namespace RaidPartyManager.Presentation
                     {
                         if (!(city ? run.ChooseCapital(int.Parse(option.key)) : run.ChooseGrave(option.key))) return;
                         var kind = visit.Event.Value;
+                        var tone = city ? AudienceVoice.CapitalDecision(CapitalStories.For(kind).Choices[int.Parse(option.key)])
+                            : AudienceVoice.GraveDecision(kind, option.key);
+                        var moment = kind == AdventureEventKind.ElectionPress
+                            ? (option.key == "1" ? AudienceMoment.ClinicVote : AudienceMoment.LibraryVote)
+                            : AudienceMoment.Other;
+                        TheatreAudience.React(tone, option.key == "pass" ? $"离开「{AdventureFlow.EventName(kind)}」" : option.text, moment);
                         var sound = StorySounds.Choice(kind, option.key, visit.Resolved);
                         if (kind == AdventureEventKind.SoulWard)
                         {
@@ -318,28 +325,35 @@ namespace RaidPartyManager.Presentation
                     choices.Note(amount);
                     choices.Note(PaperText($"可投入 1～{run.Party.Gold} 金币", 13, PaperMuted));
                     AdventureWidgets.Action(choices, "投入填写的金额", "event-invest",
-                        () => Collect("event-invest", () => run.Donate(amount.value)), run.Party.Gold > 0);
+                        () => Collect("event-invest", () => Invest(amount.value)), run.Party.Gold > 0);
                     AdventureWidgets.Action(choices, "投入全部金币", "event-invest-all",
-                        () => Collect("event-invest-all", () => run.Donate(run.Party.Gold)), run.Party.Gold > 0);
+                        () => Collect("event-invest-all", () => Invest(run.Party.Gold)), run.Party.Gold > 0);
                     break;
                 case AdventureEventKind.GraveSeed:
                     choices.Choice("拿走 50 金币", "grave-seed-gold",
-                        () => Collect("grave-seed-gold", () => run.TakeGraveSeedReward(false)));
+                        () => Collect("grave-seed-gold", () => TheatreAudience.ReactIf(run.TakeGraveSeedReward(false), AudienceDecision.Gain, "拿走 50 金币", AudienceMoment.SeedGold)));
                     choices.Choice("拿走奇怪的种子", "grave-seed-item",
-                        () => Collect("grave-seed-item", () => run.TakeGraveSeedReward(true)));
+                        () => Collect("grave-seed-item", () => TheatreAudience.ReactIf(run.TakeGraveSeedReward(true), AudienceDecision.Risk, "留下金币，带走奇怪的种子", AudienceMoment.Seed)));
                     break;
                 case AdventureEventKind.TidePact:
                     ShowTidePact();
                     break;
                 case AdventureEventKind.FoundCoins:
-                    AdventureWidgets.Action(choices, "拾起钱袋", "event-collect-coins", () => Collect("event-collect-coins", run.CollectCoins));
+                    AdventureWidgets.Action(choices, "拾起钱袋", "event-collect-coins", () => Collect("event-collect-coins", () => TheatreAudience.ReactIf(run.CollectCoins(), AudienceDecision.Gain, "拾起钱袋")));
                     break;
                 case AdventureEventKind.LostTraveler:
                     foreach (var recruit in visit.Recruits)
                     {
                         var profession = recruit.Profession;
                         AdventureWidgets.Action(choices, $"邀请{AdventureFlow.ProfessionName(profession)}同行",
-                            "event-profession-" + profession, () => { if (run.ChooseProfession(profession) && run.Current.PendingRecruit == null) GameAudio.Play(SoundCue.CompanionJoin); RenderChoices(); },
+                            "event-profession-" + profession, () => {
+                                if (run.ChooseProfession(profession))
+                                {
+                                    TheatreAudience.React(AudienceDecision.Care, $"邀请{recruit.Name}同行");
+                                    GameAudio.Play(SoundCue.CompanionJoin);
+                                }
+                                RenderChoices();
+                            },
                             !run.Party.Members.Any(member => member.Character.Id == recruit.Id));
                     }
                     if (visit.Professions.Count == 0) choices.Note(PaperText("这次没有可以邀请的旅人，可以继续赶路。", 15));
@@ -354,6 +368,7 @@ namespace RaidPartyManager.Presentation
                                 RenderChoices();
                                 return false;
                             }
+                            TheatreAudience.React(AudienceDecision.Trade, "把两件旧装备投进熔炉");
                             GameAudio.Play(SoundCue.ForgeComplete);
                             return true;
                         }), forge.Count == 2);
@@ -380,14 +395,14 @@ namespace RaidPartyManager.Presentation
                     choices.Note(PaperText("谁留下开锁，晚些再跟上？", 18, PaperAccent));
                     foreach (var member in present)
                         AdventureWidgets.Character(choices, member.Character, content, "leave-companion-" + member.Id, () =>
-                        { if (run.LeaveCompanion(member.Id)) GameAudio.Play(SoundCue.ChestLatchRelease); RenderChoices(); }, run.Party.CanSendAway(member.Id), member);
+                        { if (TheatreAudience.ReactIf(run.LeaveCompanion(member.Id), AudienceDecision.Risk, $"留{member.Character.Name}开锁")) GameAudio.Play(SoundCue.ChestLatchRelease); RenderChoices(); }, run.Party.CanSendAway(member.Id), member);
                     AdventureWidgets.Action(choices, "返回", "chest-back", () =>
                     { choosingChestCompanion = false; RenderChoices(); });
                     break;
                 }
                 case AdventureEventKind.AscensionTrial:
                     AdventureWidgets.Action(choices, "拿包裹离开", "event-trial-gift",
-                        () => Collect("event-trial-gift", run.TakeTrialGift));
+                        () => Collect("event-trial-gift", () => TheatreAudience.ReactIf(run.TakeTrialGift(), AudienceDecision.Prepare, "拿包裹离开")));
                     AdventureWidgets.Action(choices, "挑战精英，争取升阶", "event-trial-battle", StartBattle,
                         run.Party.CanStartBattle && run.EvolutionCandidates.Count > 0);
                     break;
@@ -399,6 +414,8 @@ namespace RaidPartyManager.Presentation
                     break;
             }
         }
+
+        private bool Invest(int amount) => TheatreAudience.ReactIf(run.Donate(amount), AudienceDecision.Risk, $"给船主投 {amount} 金币");
 
         private void ShowTidePact()
         {
@@ -420,6 +437,7 @@ namespace RaidPartyManager.Presentation
             {
                 if (run.OfferTidePact(tideGear, tideBook))
                 {
+                    TheatreAudience.React(AudienceDecision.Trade, "用装备和技能书请深海轻语入队");
                     stage.HideTideSinger();
                     GameAudio.Play(SoundCue.CompanionJoin);
                 }
@@ -485,6 +503,7 @@ namespace RaidPartyManager.Presentation
                     CollectFrom(bottle, () =>
                     {
                         if (!run.ChoosePotion(index)) return false;
+                        TheatreAudience.React(AudienceDecision.Prepare, "选了" + clue.Name);
                         stage.TakeBottle(index);
                         return true;
                     });
@@ -517,7 +536,10 @@ namespace RaidPartyManager.Presentation
 
         private void StartBattle()
         {
-            if (run.StartEventBattle()) startEncounter();
+            bool trial = run.Current.Event == AdventureEventKind.AscensionTrial;
+            if (!run.StartEventBattle()) return;
+            TheatreAudience.React(AudienceDecision.Risk, trial ? "挑战精英争取升阶" : "迎战伏兵");
+            startEncounter();
         }
     }
 }

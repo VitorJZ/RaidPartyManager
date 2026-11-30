@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "蓝祭祀面具"
   effect: 22
   icon: {fileID: 2800000, guid: fb8a7d68b3a24a158640a4c215735ee2, type: 3}
-  description: "回合结束的效果额外触发一次"
+  description: "全场回合结束效果额外结算1次，包括双方的被动、装备效果、中毒伤害和状态衰减。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

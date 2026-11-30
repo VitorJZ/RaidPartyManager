@@ -236,7 +236,8 @@ namespace RaidPartyManager.Presentation
                 {
                     var feedback = PrototypeStyle.Text("", 13, PrototypeStyle.Accent);
                     feedback.style.display = DisplayStyle.None;
-                    panel.AddOption("保存并退出", "save-and-exit", () => ShowError(AdventureFlow.SaveAndExit(party)));
+                    panel.AddOption("保存并退出", "save-and-exit", () => ShowError(AdventureFlow.SaveAndExit(party))).tooltip =
+                        "继续讨伐时从最近完成的节点出发，可以重新选择路线。";
                     var abandon = panel.AddOption("放弃", "abandon-run", () => ShowError(AdventureFlow.Abandon(party)));
                     SettingsPanel.MarkDanger(abandon);
                     abandon.tooltip = "结束当前讨伐并删除续玩进度";

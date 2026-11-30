@@ -42,7 +42,7 @@ namespace RaidPartyManager.Presentation
             InspectionMode = true;
         }
 
-        private static bool IsBattleScene(string scene) => scene is "BattlePrototype" or "WhisperingGraveyard" or "ClockworkCapital";
+        private static bool IsBattleScene(string scene) => scene is "BattlePrototype" or "WhisperingGraveyard" or "ClockworkCapital" or "BloodMoonHunt";
 
         internal static void ClearSceneContext()
         {
@@ -134,19 +134,20 @@ namespace RaidPartyManager.Presentation
         private static AdventureCheckpoint ReadCheckpoint() =>
             JsonUtility.FromJson<AdventureCheckpoint>(File.ReadAllText(CheckpointPath));
 
-        internal static (string[] Members, int Day, int Floor) MenuCompany()
+        internal static (string[] Members, int Day, int Floor, bool[] Super) MenuCompany()
         {
             if (!HasSave)
                 return route == null ? default : (
                     route.Party.Members.OrderBy(member => member.Position ?? int.MaxValue).Select(member => member.Character.Id).ToArray(),
-                    route.Party.Day, route.Floor);
+                    route.Party.Day, route.Floor, route.Party.Members.OrderBy(member => member.Position ?? int.MaxValue).Select(member => member.Character.IsSuper).ToArray());
             try
             {
                 var saved = ReadCheckpoint();
                 if (saved is { Version: AdventureCheckpoint.CurrentVersion, Failed: false, Party: { Members: { } members } })
                     return (members.Where(member => member != null && !string.IsNullOrEmpty(member.Character))
                         .OrderBy(member => member.Position == 0 ? int.MaxValue : member.Position)
-                        .Select(member => member.Character).ToArray(), saved.Party.Day, saved.Floor);
+                        .Select(member => member.Character).ToArray(), saved.Party.Day, saved.Floor, members.Where(member => member != null && !string.IsNullOrEmpty(member.Character))
+                            .OrderBy(member => member.Position == 0 ? int.MaxValue : member.Position).Select(member => member.Super).ToArray());
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
             {
@@ -168,7 +169,9 @@ namespace RaidPartyManager.Presentation
                 }
                 var items = content.StartingEquipment.Concat(content.SkillBooks)
                     .Append(content.VictoryReward).Where(item => item != null);
-                var restored = AdventureRun.RestoreCheckpoint(saved, content.CharacterCatalog, items, ContractsEnabled);
+                var beforeVisit = string.IsNullOrEmpty(saved?.BeforeVisitJson) ? null :
+                    JsonUtility.FromJson<AdventureCheckpoint>(saved.BeforeVisitJson);
+                var restored = AdventureRun.RestoreCheckpoint(saved, content.CharacterCatalog, items, ContractsEnabled, beforeVisit);
                 resumeMarket = saved.HasShopVisit && saved.ShopVisit.InTalentMarket && restored.Current?.Kind == NodeKind.Town;
                 return restored;
             }
@@ -188,7 +191,7 @@ namespace RaidPartyManager.Presentation
             if (!CanSave(party))
                 return "当前没有可保存的讨伐。";
 
-            string error = WriteCheckpoint(Active);
+            string error = WriteCheckpoint(Active.CheckpointForExit());
             if (error == null) EndRouteAndOpenMenu();
             return error;
         }
@@ -200,17 +203,23 @@ namespace RaidPartyManager.Presentation
             if (AutoSave(run)) savedResolvedVisit = visit;
         }
 
-        internal static bool AutoSave(AdventureRun run) =>
-            OnRoute && ReferenceEquals(Active, run) && !run.Failed && WriteCheckpoint(run) == null;
+        internal static bool AutoSave(AdventureRun run)
+        {
+            if (!OnRoute || !ReferenceEquals(Active, run) || run.Failed) return false;
+            var checkpoint = run.CaptureProgressCheckpoint();
+            if ((checkpoint.HasWheelVisit || checkpoint.HasShopVisit || checkpoint.HasBattleReward) &&
+                run.BeforeVisitCheckpoint is { } beforeVisit)
+                checkpoint.BeforeVisitJson = JsonUtility.ToJson(beforeVisit);
+            return WriteCheckpoint(checkpoint) == null;
+        }
 
-        private static string WriteCheckpoint(AdventureRun run)
+        private static string WriteCheckpoint(AdventureCheckpoint checkpoint)
         {
             string path = CheckpointPath;
             string temporary = path + ".tmp";
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
-                var checkpoint = run.CheckpointForExit();
                 if (checkpoint.HasShopVisit)
                     checkpoint.ShopVisit.InTalentMarket = destination == "TalentMarket";
                 File.WriteAllText(temporary, JsonUtility.ToJson(checkpoint));
@@ -358,7 +367,7 @@ namespace RaidPartyManager.Presentation
             NodeKind.Event when Active?.AtRecruitmentWheel == true => "DockShop",
             NodeKind.Event or NodeKind.TreasureChest => "EventSelect",
             NodeKind.Camp => "Camp", NodeKind.Shop or NodeKind.Town => "Town",
-            _ => Active?.InCapital == true ? "ClockworkCapital" : Active?.InGraveyard == true ? "WhisperingGraveyard" : "BattlePrototype"
+            _ => Active?.InBloodMoon == true ? "BloodMoonHunt" : Active?.InCapital == true ? "ClockworkCapital" : Active?.InGraveyard == true ? "WhisperingGraveyard" : "BattlePrototype"
         };
 
         internal static void AddFollowingSigns(VisualElement parent, RunTopBar bar)

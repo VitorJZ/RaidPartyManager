@@ -106,7 +106,6 @@ Shader "RaidPartyManager/Dock Playhouse"
                     ink = StageAir(StageExposure(ink,i.world,normalize(i.n),false,0), i.world);
                 return half4(ink,1);
             }
-            half4 LensMask(Out i):SV_Target { return 1; }
         ENDCG
 
         Pass
@@ -120,16 +119,6 @@ Shader "RaidPartyManager/Dock Playhouse"
             #pragma fragment frag
             ENDCG
         }
-        Pass
-        {
-            Tags { "LightMode"="StageLensMask" }
-            Cull Off
-            ZTest [_DepthTest]
-            ZWrite Off
-            CGPROGRAM
-            #pragma vertex vert
-            #pragma fragment LensMask
-            ENDCG
-        }
+
     }
 }

@@ -1,0 +1,82 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 82af80acb3844d9dbafd53411b9e3df4, type: 3}
+  m_Name: EnemyTwinHunter
+  m_EditorClassIdentifier: RaidPartyManager.Content::RaidPartyManager.Content.CharacterAsset
+  id: EnemyTwinHunter
+  displayName: 双生猎魔人
+  portrait: {fileID: 2800000, guid: a1e9a0c0ed9e5ca1b99ab5a1d920d0e4, type: 3}
+  battleSpriteSheet: {fileID: 2800000, guid: a028b4c822ba59b3bee3a017a9b5813a, type: 3}
+  battleAttackSheet: {fileID: 2800000, guid: 51015c1906c75c549788aeb42c4050a5, type: 3}
+  battleWalkSheet: {fileID: 2800000, guid: 435f7735f60557e38fa42cc1191476f3, type: 3}
+  battleSpecialSheet: {fileID: 2800000, guid: 1a8e323ce78c5feaa2436bd07e6f1f35, type: 3}
+  battleSpecialEffect: {fileID: 0}
+  usePortraitInBattle: 0
+  profession: 1
+  enemyRank: 3
+  positionSlots: 2
+  rosterNumber: 0
+  stage: 1
+  reach: 2
+  fixedTrait: 0
+  traitPower: 0
+  traitText: 开战时分为两名猎魔人。任何一人损失生命，另一人也承受等量伤害。
+  personality: 1
+  attack: 17
+  defense: 7
+  specialDefense: 6
+  health: 281
+  actionInterval: 10
+  basicAttack:
+    id: basic
+    displayName: 普攻
+    kind: 0
+    target: 0
+    power: 0
+    cooldown: 0
+    damageType: 1
+  hasSkill: 0
+  enemyBehavior:
+    actions:
+    - name: 十字银弹
+      weight: 55
+      kind: 0
+      target: 14
+      power: 0
+      damageType: 1
+      status: -1
+      layers: 0
+      requiresCharge: 0
+      delayDecay: 0
+    - name: 烙下猎印
+      weight: 30
+      kind: 1
+      target: 1
+      power: 0
+      damageType: 1
+      status: 8
+      layers: 2
+      requiresCharge: 0
+      delayDecay: 0
+    - name: 穿心咒弹
+      weight: 15
+      kind: 0
+      target: 14
+      power: 4
+      damageType: 1
+      status: -1
+      layers: 0
+      requiresCharge: 1
+      delayDecay: 0
+    openingShield: 0
+    phaseThresholdPercent: 0
+    phaseAttackBonus: 0

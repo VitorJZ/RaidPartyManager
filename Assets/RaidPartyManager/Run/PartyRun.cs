@@ -49,25 +49,30 @@ namespace RaidPartyManager.Run
         public IReadOnlyList<string> EquipmentIds { get; }
         public IReadOnlyList<SkillBookDefinition> LearnedSkills { get; }
         public PlayerTrait Trait { get; }
+        public PlayerTrait SecondTrait { get; }
+        public int TraitCount(PlayerTrait trait) => PlayerMarket.Count(trait, Trait, SecondTrait);
+        public string TraitDescription => PlayerMarket.Describe(Trait, SecondTrait);
         public Personality Personality { get; }
         public EmployeeAttributes EmployeeAttributes { get; }
         public CrewContract Contract { get; }
         public IReadOnlyList<CrewContract> Renewals { get; }
         public int ContractEndDay => (Renewals.LastOrDefault() ?? Contract)?.EndDay ?? 0;
         public CampTraining Training { get; }
-        public int BonusEnergy => Training.Energy + EmployeeAttributes.BonusEnergy;
-        public int MarketValue => PlayerMarket.Value(Character, Trait, LearnedSkills, Training.Sessions);
-        public int SkillSlotCount => SkillSlotsFor(Character) + (Trait == PlayerTrait.Scholar ? 1 : 0);
+        public int BonusEnergy { get; }
+        public int MarketValue => PlayerMarket.Value(Character, Trait, LearnedSkills, Training.Sessions, SecondTrait);
+        public int SkillSlotCount => SkillSlotsFor(Character, Trait);
 
         public bool IsAway { get; }
 
-        internal static int SkillSlotsFor(CharacterDefinition character) => character.Stage >= 2 ? 2 : 1;
+        internal static int SkillSlotsFor(CharacterDefinition character, PlayerTrait trait = PlayerTrait.None) => character.IsSuper ? 2 : (character.Stage >= 2 ? 2 : 1) + (trait == PlayerTrait.Scholar ? 1 : 0);
 
         internal MemberView(string id, CharacterDefinition character, int? position, int health, Stats stats, string[] slots,
             SkillBookDefinition[] learnedSkills, bool isAway, PlayerTrait trait, CrewContract contract,
-            EmployeeAttributes employeeAttributes, Personality personality, CampTraining training, CrewContract[] renewals)
+            EmployeeAttributes employeeAttributes, Personality personality, CampTraining training, CrewContract[] renewals, PlayerTrait secondTrait, int inheritedEnergy)
         {
             Trait = trait;
+            SecondTrait = secondTrait;
+            BonusEnergy = training.Energy + inheritedEnergy + employeeAttributes.BonusEnergy;
             EmployeeAttributes = employeeAttributes;
             Personality = personality;
             Contract = contract;
@@ -79,7 +84,7 @@ namespace RaidPartyManager.Run
             Health = health;
             EffectiveStats = stats;
             EquipmentIds = Array.AsReadOnly((string[])slots.Clone());
-            LearnedSkills = Array.AsReadOnly(learnedSkills.Take(trait == PlayerTrait.Scholar ? 3 : 2).ToArray());
+            LearnedSkills = Array.AsReadOnly(learnedSkills.Take(!character.IsSuper && trait == PlayerTrait.Scholar ? 3 : 2).ToArray());
             IsAway = isAway;
         }
     }
@@ -97,7 +102,9 @@ namespace RaidPartyManager.Run
             public CampTraining Training;
             public bool IsAway;
             public IReadOnlyDictionary<StatusKind, int> StartingStatuses;
-            public PlayerTrait Trait;
+            public PlayerTrait Trait, SecondTrait;
+            public int InheritedEnergy;
+            public int TraitCount(PlayerTrait trait) => PlayerMarket.Count(trait, Trait, SecondTrait);
             public EmployeeAttributes Attributes;
             public EmployeeCareer Career;
             public CrewContract Contract;
@@ -151,6 +158,7 @@ namespace RaidPartyManager.Run
             var assigned = AssignedEquipmentIds();
             return new PartyCheckpoint
             {
+                HasStageBasedEnergy = true,
                 GravePromises = grave.Copy(), Day = Day, PayrollPausedDays = payrollPausedDays, PayrollDebt = PayrollDebt, TalentSeed = talentSeed,
                 Expenses = expenses.ToArray(), Gold = Gold, NextItemId = nextItemId, NextBookId = nextBookId,
                 NextEditorItemId = nextEditorItemId, NextBattleId = nextBattleId,
@@ -163,7 +171,12 @@ namespace RaidPartyManager.Run
                     }).ToArray(),
                 Members = members.Select(member => new CheckpointMember
                 {
-                    Trait = member.Trait, Contract = member.Contract?.Copy(), Renewals = member.Renewals.Select(c => c.Copy()).ToArray(), EmployeeAttributes = member.Attributes, UnpaidWages = member.UnpaidWages,
+                    Trait = member.Trait, SecondTrait = member.SecondTrait, Super = member.Character.IsSuper,
+                    SuperAttack = member.Character.IsSuper ? member.Character.BaseStats.Attack : 0,
+                    SuperDefense = member.Character.IsSuper ? member.Character.BaseStats.Defense : 0,
+                    SuperSpecialDefense = member.Character.IsSuper ? member.Character.BaseStats.SpecialDefense : 0,
+                    SuperHealth = member.Character.IsSuper ? member.Character.BaseStats.Health : 0, InheritedEnergy = member.InheritedEnergy,
+                    Contract = member.Contract?.Copy(), Renewals = member.Renewals.Select(c => c.Copy()).ToArray(), EmployeeAttributes = member.Attributes, UnpaidWages = member.UnpaidWages,
                     EmployeeCareer = member.Career,
                     Id = member.Id, StartingCharacter = member.Start.Character.Id, StartingPosition = member.Start.Position,
                     StartingHealth = member.Start.Health, InitialStatuses = CaptureStatuses(member.Start.StartingStatuses),
@@ -195,7 +208,7 @@ namespace RaidPartyManager.Run
             if (saved.Expenses != null) party.expenses.AddRange(saved.Expenses.Where(e => e.Amount > 0 && e.Day >= Math.Max(1, saved.Day - 2) && e.Day <= Math.Max(1, saved.Day)));
             foreach (var item in saved.Inventory)
             {
-                var definition = items[item.Definition];
+                var definition = EquipmentDefinition.Restore(items, item.Definition);
                 int bloomFrom = item.SeedBloomFromNode;
                 if (bloomFrom == 0 && definition.Effect == EquipmentEffect.StrangeSeed && item.BattlesToBloom >= 3)
                     bloomFrom = legacySeedBloomFromNode;
@@ -207,7 +220,7 @@ namespace RaidPartyManager.Run
             }
             foreach (var entry in saved.Members)
             {
-                if (entry == null || string.IsNullOrWhiteSpace(entry.Id) || entry.Slots == null || !(Rules.ValidEquipmentSlots(entry.Slots.Length, entry.Trait, entry.EmployeeAttributes.ExtraEquipmentSlot) ||
+                if (entry == null || (int)entry.SecondTrait < 0 || (int)entry.SecondTrait > PlayerMarket.TraitCount || (!entry.Super && entry.SecondTrait != PlayerTrait.None) || entry.InheritedEnergy < 0 || string.IsNullOrWhiteSpace(entry.Id) || entry.Slots == null || !(Rules.ValidEquipmentSlots(entry.Slots.Length, entry.Trait, entry.EmployeeAttributes.ExtraEquipmentSlot, entry.Super, entry.SecondTrait) ||
                     entry.EmployeeAttributes.ExtraEquipmentSlot && entry.Slots.Length == Rules.PersonalEquipmentSlots(entry.Trait)) ||
                     (int)entry.Trait < 0 || (int)entry.Trait > PlayerMarket.TraitCount ||
                     saved.Day > 0 && (entry.Contract == null || !entry.Contract.ValidAt(party.ContractDay)) ||
@@ -215,12 +228,20 @@ namespace RaidPartyManager.Run
                     entry.Position != 0 && !Rules.IsPosition(entry.Position) || entry.Health < 0 || entry.PermanentHealth < 0 ||
                     entry.UnpaidWages < 0 || !entry.Training.IsValid)
                     throw new ArgumentException("Invalid saved party member.");
+                var form = characters[entry.Character];
+                int inheritedEnergy = entry.InheritedEnergy;
+                if (entry.Super)
+                {
+                    form = SuperTraining.Form(form, new Stats(entry.SuperAttack, entry.SuperDefense, entry.SuperSpecialDefense, entry.SuperHealth));
+                    // Earlier fusions recorded the second member’s two base points as an inherited bonus.
+                    if (!saved.HasStageBasedEnergy) inheritedEnergy = Math.Max(0, inheritedEnergy - 2);
+                }
                 var member = new Member(new PartyMemberStart(entry.Id, characters[entry.StartingCharacter], entry.StartingPosition,
                     entry.StartingHealth, RestoreStatuses(entry.InitialStatuses)))
                 {
-                    Trait = entry.Trait, Contract = saved.Day == 0 ? null : entry.Contract.Copy(), Slots = new string[entry.Slots.Length],
+                    Trait = entry.Trait, SecondTrait = entry.SecondTrait, InheritedEnergy = inheritedEnergy, Contract = saved.Day == 0 ? null : entry.Contract.Copy(), Slots = new string[entry.Slots.Length],
                     UnpaidWages = entry.UnpaidWages,
-                    Character = characters[entry.Character].WithPersonality(characters[entry.StartingCharacter].Personality),
+                    Character = form.WithPersonality(characters[entry.StartingCharacter].Personality),
                     Position = entry.Position == 0 ? (int?)null : entry.Position,
                     Health = entry.Health, PermanentAttack = entry.PermanentAttack, PermanentHealth = entry.PermanentHealth, IsAway = entry.IsAway,
                     Training = entry.Training,
@@ -244,7 +265,7 @@ namespace RaidPartyManager.Run
                 {
                     if (string.IsNullOrEmpty(entry.Skills[i]))
                         continue;
-                    if (!(items[entry.Skills[i]] is SkillBookDefinition skill))
+                    if (!(EquipmentDefinition.Restore(items, entry.Skills[i]) is SkillBookDefinition skill))
                         throw new ArgumentException("Invalid saved skill.");
                     member.LearnedSkills[i] = skill;
                 }
@@ -300,7 +321,7 @@ namespace RaidPartyManager.Run
                 if (member.IsAway)
                     continue;
                 member.Health = Math.Min(member.Start.Health + member.Training.Bonus.Health + member.Attributes.Bonus.Health +
-                    (member.Trait == PlayerTrait.Sturdy ? 2 : 0), PersonalStats(member).Health);
+                    2 * member.TraitCount(PlayerTrait.Sturdy), PersonalStats(member).Health);
                 member.StartingStatuses = member.Start.StartingStatuses;
                 if (!IsRooted(member) || member.Health == 0 || !member.Position.HasValue)
                     member.Position = null;
@@ -340,9 +361,9 @@ namespace RaidPartyManager.Run
                 var formationStats = EquipmentFormation.Resolve(CaptureFormation(Side.Party));
                 return members.Select(member => new MemberView(member.Id, member.Character, member.Position, member.Health,
                     PlayerMarket.GearAndPosition(member.Trait, member.Slots.Count(s => s != null), member.Position,
-                        formationStats.TryGetValue(member.Id, out var stats) ? stats : PersonalStats(member)), member.Slots,
+                        formationStats.TryGetValue(member.Id, out var stats) ? stats : PersonalStats(member), member.SecondTrait), member.Slots,
                     member.LearnedSkills, member.IsAway, member.Trait, member.Contract, member.Attributes, member.Start.Character.Personality,
-                    member.Training, member.Renewals.ToArray())).ToArray();
+                    member.Training, member.Renewals.ToArray(), member.SecondTrait, member.InheritedEnergy)).ToArray();
             }
         }
 
@@ -482,10 +503,12 @@ namespace RaidPartyManager.Run
         {
             var member = FindMember(memberId);
             return activeBattle == null && member != null && !member.IsAway && member.Health > 0 &&
-                slot >= 0 && slot < MemberView.SkillSlotsFor(member.Character) + (member.Trait == PlayerTrait.Scholar ? 1 : 0) &&
-                (member.Trait != PlayerTrait.Tuition || Gold >= 2) &&
+                slot >= 0 && slot < MemberView.SkillSlotsFor(member.Character, member.Trait) &&
+                (Gold >= 2 * member.TraitCount(PlayerTrait.Tuition)) &&
                 bookId != null && inventory.TryGetValue(bookId, out var item) && item.Definition is SkillBookDefinition book &&
-                book.CanLearn(member.Character) && !member.LearnedSkills.Any(known => known?.Id == book.Id);
+                book.CanLearn(member.Character) &&
+                !member.LearnedSkills.Where((_, index) => index != slot).Any(known => known?.CatalogId == book.CatalogId) &&
+                (member.LearnedSkills[slot] is not { } knownBook || knownBook.CatalogId != book.CatalogId || knownBook.Quality < book.Quality);
         }
 
         public bool TryLearnSkill(string memberId, int slot, string bookId)
@@ -494,7 +517,7 @@ namespace RaidPartyManager.Run
                 return false;
 
             var member = FindMember(memberId);
-            if (member.Trait == PlayerTrait.Tuition) TrySpendGold(2, member.Character.Name + " · 学习技能");
+            if (member.TraitCount(PlayerTrait.Tuition) > 0) TrySpendGold(2 * member.TraitCount(PlayerTrait.Tuition), member.Character.Name + " · 学习技能");
             member.LearnedSkills[slot] = (SkillBookDefinition)inventory[bookId].Definition;
             inventory.Remove(bookId);
             RefreshEmployeeGoals(member);
@@ -579,8 +602,8 @@ namespace RaidPartyManager.Run
                 recruitmentPool = null;
             int reserveArchers = members.Count(member => member.Health > 0 && !IsDeployed(member) &&
                 member.Character.Profession == Profession.Archer);
-            int reserveAccessoryHunters = members.Count(member => member.Health > 0 && !IsDeployed(member) &&
-                member.Character.Trait == CharacterTrait.AccessoryOnSurvival);
+            int reserveAccessoryHunters = members.Where(member => member.Health > 0 && !IsDeployed(member) &&
+                member.Character.Trait == CharacterTrait.AccessoryOnSurvival).Sum(m => m.Character.PassiveMultiplier);
             var request = new BattleRequest($"battle-{nextBattleId + 1}", party.Concat(enemyUnits), tickLimit,
                 recruitmentPool, characterCatalog, Gold, Math.Max(0, RosterLimit - members.Count), hardFight, grave.Porter,
                 grave.Bell, capitalField, reserveArcherCount: reserveArchers, reserveAccessoryHunterCount: reserveAccessoryHunters,
@@ -603,13 +626,14 @@ namespace RaidPartyManager.Run
             var equipped = loadout.Slots.Values.SelectMany(slots => slots).Where(id => id != null).ToArray();
             bool summonedSingerPossible = activeBattle.RecruitmentPool.Any(c => c.Trait == CharacterTrait.ChorusArmory) &&
                 loadout.Slots.Keys.Any(id => deployed.All(unit => unit.Id != id));
-            bool deployedSinger = deployed.Any(unit => unit.Character.Trait == CharacterTrait.ChorusArmory);
+            int chorus = deployed.Where(unit => unit.Character.Trait == CharacterTrait.ChorusArmory)
+                .Select(unit => unit.Character.PassiveMultiplier).DefaultIfEmpty().Max();
             bool SlotCountMatches(string id, int count)
             {
                 var unit = deployed.FirstOrDefault(originalUnit => originalUnit.Id == id);
                 int expected = unit?.EquipmentSlots.Count ?? Rules.EquipmentSlots;
-                return count == expected || count == Rules.PersonalEquipmentSlots(unit?.Talent ?? PlayerTrait.None, unit?.ExtraEquipmentSlot ?? false) + 1 &&
-                    (summonedSingerPossible || unit == null && deployedSinger);
+                return count == expected || count == Rules.PersonalEquipmentSlots(unit?.Talent ?? PlayerTrait.None, unit?.ExtraEquipmentSlot ?? false, unit?.Character.IsSuper ?? false, unit?.SecondTalent ?? PlayerTrait.None) + Math.Max(1, chorus) &&
+                    (summonedSingerPossible || unit == null && chorus > 0);
             }
             if (loadout.Slots.Count > Rules.Positions || loadout.Slots.Any(pair => !SlotCountMatches(pair.Key, pair.Value.Count)) ||
                 loadout.Disabled.Any(id => !equipped.Contains(id)) ||
@@ -679,7 +703,7 @@ namespace RaidPartyManager.Run
 
             if ((recruits.Count > 0 && positions.Count == 0) || result.PotionsEarned < 0 ||
                 result.PotionsEarned > Rules.Positions || result.GoldEarned < 0 || result.GoldEarned > int.MaxValue - Gold ||
-                result.AccessoriesEarned < 0 || result.AccessoriesEarned > Rules.Positions + activeBattle.ReserveAccessoryHunterCount ||
+                result.AccessoriesEarned < 0 || result.AccessoriesEarned > Rules.Positions + allUnits.Count(unit => unit.Side == Side.Party && unit.Character.IsSuper) + activeBattle.ReserveAccessoryHunterCount ||
                 result.PermanentAttackGains.Concat(result.PermanentHealthGains).Any(gain =>
                     gain.Value < 0 || !allUnits.Any(unit => unit.Side == Side.Party && unit.Id == gain.Key)))
                 return false;
@@ -695,8 +719,8 @@ namespace RaidPartyManager.Run
             {
                 member.PermanentHealth += result.PermanentHealthGains.GetValueOrDefault(member.Id);
                 member.Health = Math.Max(1, Math.Min(result.HealthById[member.Id], PersonalStats(member).Health));
-                if (result.Outcome == BattleOutcome.Victory && member.Trait == PlayerTrait.Bandages && result.HealthById[member.Id] > 0)
-                    member.Health = Math.Min(PersonalStats(member).Health, member.Health + 2);
+                if (result.Outcome == BattleOutcome.Victory && member.TraitCount(PlayerTrait.Bandages) > 0 && result.HealthById[member.Id] > 0)
+                    member.Health = Math.Min(PersonalStats(member).Health, member.Health + 2 * member.TraitCount(PlayerTrait.Bandages));
                 member.PermanentAttack += result.PermanentAttackGains.GetValueOrDefault(member.Id);
                 member.StartingStatuses = null;
                 if (positions.TryGetValue(member.Id, out int position))
@@ -719,9 +743,9 @@ namespace RaidPartyManager.Run
                 if (result.Loadout != null && result.Loadout.Slots.TryGetValue(recruit.Id, out var slots))
                     member.Slots = slots.ToArray();
                 members.Add(member);
+                deployedIds.Add(member.Id);
             }
 
-            deployedIds.UnionWith(recruits.Where(unit => unit.Health > 0).Select(unit => unit.Id));
             SettleEmployeeBattle(result, deployedIds);
             SettleGravePromises(result, deployedIds);
 
@@ -745,10 +769,11 @@ namespace RaidPartyManager.Run
 
         private void RefreshEquipmentSlots()
         {
-            bool chorusActive = members.Any(m => IsDeployed(m) && m.Character.Trait == CharacterTrait.ChorusArmory);
+            int chorusSlots = members.Where(m => IsDeployed(m) && m.Character.Trait == CharacterTrait.ChorusArmory)
+                .Select(m => m.Character.PassiveMultiplier).DefaultIfEmpty(0).Max();
             foreach (var member in members)
             {
-                int count = Rules.PersonalEquipmentSlots(member.Trait, member.Attributes.ExtraEquipmentSlot) + (chorusActive ? 1 : 0);
+                int count = Rules.PersonalEquipmentSlots(member.Trait, member.Attributes.ExtraEquipmentSlot, member.Character.IsSuper, member.SecondTrait) + chorusSlots;
                 if (count == member.Slots.Length) continue;
                 // Items live in inventory; releasing a surplus slot puts its item back in the backpack.
                 bool losingSlot = count < member.Slots.Length;
@@ -759,11 +784,113 @@ namespace RaidPartyManager.Run
 
         private Member FindMember(string id) => members.Find(member => member.Id == id);
 
-        public int ResalePercent => 50 + 20 * members.Count(m => m.Trait == PlayerTrait.Bargaining);
-        public bool HasShopDiscount => members.Any(m => m.Character.Trait == CharacterTrait.ShopDiscount);
+        public int ResalePercent => 50 + 20 * members.Sum(m => m.TraitCount(PlayerTrait.Bargaining));
+        public int ShopPricePercent => 100 - 20 * members.Where(m => m.Character.Trait == CharacterTrait.ShopDiscount)
+            .Select(m => m.Character.PassiveMultiplier).DefaultIfEmpty().Max();
+        public bool HasShopDiscount => ShopPricePercent < 100;
         public int ResalePrice(EquipmentDefinition item) => AdventureShopOffer.ResalePrice(item, ResalePercent);
 
         public bool TrySellItem(string itemId) => TrySellItems(new[] { itemId }, out _);
+
+        // Loose copies come first. When two worn copies are used, formation and slot order decide who keeps the result.
+        public IEnumerable<(EquipmentInstance Item, string WearerId, int Slot)> FusionMaterials()
+        {
+            if (activeBattle != null) yield break;
+            foreach (var item in SaleableItems)
+                if (FusionIngredient(item.Definition)) yield return (item, null, -1);
+            foreach (var wearer in members.OrderBy(member => member.Position ?? int.MaxValue))
+                for (int slot = 0; slot < wearer.Slots.Length; slot++)
+                {
+                    string id = wearer.Slots[slot];
+                    if (id != null && !editorSupplies.Contains(id) && !stolenDuringBattle.Contains(id) &&
+                        inventory.TryGetValue(id, out var item) && FusionIngredient(item.Definition))
+                        yield return (item, wearer.Id, slot);
+                }
+        }
+
+        private static bool FusionIngredient(EquipmentDefinition item) => item.CanFuse ||
+            BloodMoonHunt.IsBoss(item.RewardBossId) && item.Quality != ItemQuality.Diamond ||
+            item.Effect is EquipmentEffect.SilkSac or EquipmentEffect.MoonFang ||
+            item is SkillBookDefinition { SkillEffect: SkillEffect.MoonKiss };
+
+        public sealed class FusionRecipe
+        {
+            public (EquipmentInstance Item, string WearerId, int Slot)[] Pair { get; }
+            public ItemQuality Quality { get; }
+            public int Fee => Quality == ItemQuality.Gold ? 20 : 50;
+            internal FusionRecipe((EquipmentInstance Item, string WearerId, int Slot) target,
+                (EquipmentInstance Item, string WearerId, int Slot) other, ItemQuality quality)
+            { Pair = new[] { target, other }; Quality = quality; }
+        }
+
+        public IEnumerable<FusionRecipe> FusionRecipes()
+        {
+            var groups = FusionMaterials().GroupBy(m => m.Item.Definition.Id).Select(g => g.Take(2).ToArray()).ToArray();
+            foreach (var group in groups)
+            {
+                var target = group[0];
+                var item = target.Item.Definition;
+                if (item.Quality == ItemQuality.Diamond) continue;
+                var next = (ItemQuality)((int)item.Quality + 1);
+                if (item.CanFuse && group.Length == 2) yield return new FusionRecipe(target, group[1], next);
+                foreach (var materials in groups)
+                {
+                    var mat = materials.FirstOrDefault(m => m.Item.Id != target.Item.Id);
+                    if (mat.Item == null) continue;
+                    var catalyst = mat.Item.Definition;
+                    if (BloodMoonHunt.IsBoss(item.RewardBossId) &&
+                        (item is SkillBookDefinition ? catalyst is SkillBookDefinition { SkillEffect: SkillEffect.MoonKiss } :
+                         catalyst.Effect == EquipmentEffect.MoonFang))
+                        yield return new FusionRecipe(target, mat, ItemQuality.Diamond);
+                    else if (item.CanFuse && catalyst.Effect == EquipmentEffect.SilkSac)
+                        yield return new FusionRecipe(target, mat, next);
+                }
+            }
+        }
+
+        public static int FusionPrice(ItemQuality quality) => quality switch
+        {
+            ItemQuality.Standard => 20,
+            ItemQuality.Gold => 50,
+            _ => 0
+        };
+
+        public bool TryFuse(string definitionId, out EquipmentInstance output, IReadOnlyList<string> expectedIds = null)
+        {
+            if (!TryFuseFromWallet(definitionId, Gold, out output, out int fee, expectedIds)) return false;
+            return TrySpendGold(fee, "合成 · " + output.Definition.Name);
+        }
+
+        // The standalone shop pays out of its test wallet.
+        public bool TryFuseFromWallet(string definitionId, int availableGold, out EquipmentInstance output, out int fee,
+            IReadOnlyList<string> expectedIds = null)
+        {
+            output = null;
+            fee = 0;
+            if (activeBattle != null || definitionId == null) return false;
+            var recipe = FusionRecipes().FirstOrDefault(r => r.Pair[0].Item.Definition.Id == definitionId &&
+                (expectedIds == null || r.Pair.Select(m => m.Item.Id).SequenceEqual(expectedIds)));
+            if (recipe == null || availableGold < recipe.Fee) return false;
+            var pair = recipe.Pair;
+            var item = pair[0].Item.Definition;
+            int cost = recipe.Fee;
+            output = AddEquipment(item.WithQuality(recipe.Quality));
+            Member receiver = null, other = null;
+            foreach (var material in pair)
+            {
+                if (material.WearerId != null)
+                {
+                    var wearer = FindMember(material.WearerId);
+                    wearer.Slots[material.Slot] = receiver == null && item is not SkillBookDefinition ? output.Id : null;
+                    if (receiver == null) receiver = wearer;
+                    else other = wearer;
+                }
+                inventory.Remove(material.Item.Id);
+            }
+            if (receiver != null) FinishEquipmentChange(receiver, other);
+            fee = cost;
+            return true;
+        }
 
         public bool TrySellItems(IReadOnlyCollection<string> ids, out int proceeds)
         {
@@ -851,12 +978,12 @@ namespace RaidPartyManager.Run
             RefreshEquipmentSlots();
         }
 
-        internal void RecoverAfterBoss()
+        internal void RecoverAfterBoss(bool full = false)
         {
             foreach (var member in members)
             {
                 int maximum = PersonalStats(member).Health;
-                member.Health = (int)Math.Min(maximum, (long)member.Health + ((long)maximum + 1) / 2);
+                member.Health = full ? maximum : (int)Math.Min(maximum, (long)member.Health + ((long)maximum + 1) / 2);
             }
         }
 
@@ -869,7 +996,7 @@ namespace RaidPartyManager.Run
             {
                 int before = member.Health;
                 int maximum = PersonalStats(member).Health;
-                member.Health = Math.Min(maximum, member.Health + (int)Math.Ceiling(maximum * fraction) + (member.Trait == PlayerTrait.Therapy ? 2 : 0));
+                member.Health = Math.Min(maximum, member.Health + (int)Math.Ceiling(maximum * fraction) + 2 * member.TraitCount(PlayerTrait.Therapy));
                 if (member.Health > before) Remember(member, EmployeeThought.CampRest);
                 healed += member.Health - before;
             }
@@ -916,9 +1043,9 @@ namespace RaidPartyManager.Run
 
         public bool TryRecruit(CharacterDefinition character) => TryRecruit(character, default);
 
-        internal bool TryRecruit(CharacterDefinition character, CampTraining training)
+        internal bool TryRecruit(CharacterDefinition character, CampTraining training, bool market = false)
         {
-            if (activeBattle != null || character == null || members.Any(member => member.Character.Id == character.Id))
+            if (activeBattle != null || character == null || (!(market && character.CanSuperTrain) && members.Any(member => member.Character.Id == character.Id)))
                 return false;
             if (members.Count >= RosterLimit) return false;
             int position = Enumerable.Range(1, Rules.Positions).FirstOrDefault(slot => !members.Any(m => Overlaps(m, slot, character.PositionSlots)) && Rules.Fits(slot, character.PositionSlots));
@@ -1088,16 +1215,20 @@ namespace RaidPartyManager.Run
         private static IReadOnlyDictionary<StatusKind, int> OpeningStatuses(Member member)
         {
             int previous = member.Career.LastStartingPosition;
-            if (previous == 0 || member.Position == previous || member.Trait is not (PlayerTrait.AgileSwap or PlayerTrait.Disobedient))
+            if (previous == 0 || member.Position == previous || (member.TraitCount(PlayerTrait.AgileSwap) + member.TraitCount(PlayerTrait.Disobedient)) == 0)
                 return member.StartingStatuses;
-            var status = member.Trait == PlayerTrait.AgileSwap ? StatusKind.Swift : StatusKind.Weakened;
             var opening = member.StartingStatuses?.ToDictionary(pair => pair.Key, pair => pair.Value) ?? new Dictionary<StatusKind, int>();
-            opening[status] = opening.GetValueOrDefault(status) + 1;
+            foreach (var trait in new[] { member.Trait, member.SecondTrait })
+                if (trait is PlayerTrait.AgileSwap or PlayerTrait.Disobedient)
+                {
+                    var status = trait == PlayerTrait.AgileSwap ? StatusKind.Swift : StatusKind.Weakened;
+                    opening[status] = opening.GetValueOrDefault(status) + 1;
+                }
             return opening;
         }
 
         private Combatant ToCombatant(Member member, Side side) => new Combatant(member.Id, member.Character, side,
             member.Position.Value, PersonalStats(member), member.Health, EquipmentOf(member), OpeningStatuses(member), member.Slots,
-            member.LearnedSkills, member.Trait, member.Training.Energy + member.Attributes.BonusEnergy, member.Attributes.ExtraEquipmentSlot);
+            member.LearnedSkills, member.Trait, member.Training.Energy + member.InheritedEnergy + member.Attributes.BonusEnergy, member.Attributes.ExtraEquipmentSlot, member.SecondTrait);
     }
 }
