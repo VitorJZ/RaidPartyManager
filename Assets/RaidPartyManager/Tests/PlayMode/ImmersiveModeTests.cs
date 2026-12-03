@@ -93,7 +93,7 @@ namespace RaidPartyManager.Tests
         [Serializable]
         class Option
         {
-            public long odds, mine, pool;
+            public long odds, mine, pool, automatic;
         }
         [Serializable]
         class ViewerInfo
@@ -354,7 +354,7 @@ namespace RaidPartyManager.Tests
         public IEnumerator ViewerBetsArePrivateRejoinableAndUpdateBothPhones()
         {
             yield return Pair();
-            StartCampaign();
+            var run = StartCampaign();
             string invitation = Field("guestInvite");
             yield return Send("cast", invitation);
             var avatar = reply.avatars[0].key;
@@ -384,6 +384,17 @@ namespace RaidPartyManager.Tests
             yield return Send("join", invitation, viewerId: "甲", avatar: avatar, resume: recovery);
             Assert.AreEqual(9600, reply.audience.predictions.chips);
             Assert.AreEqual(400, reply.audience.predictions.floors[0].questions[0].options[0].mine);
+            yield return Send("leave", reply.token);
+            run.Predictions.Lock(run.Predictions.ForFloor(run.Floor));
+            yield return Send("state", second);
+            Assert.Zero(reply.audience.predictions.chips);
+            Assert.AreEqual(10000, reply.audience.predictions.floors[0].questions.SelectMany(q => q.options).Sum(o => o.automatic));
+            yield return Send("join", invitation, viewerId: "甲", avatar: avatar, resume: recovery);
+            Assert.Zero(reply.audience.predictions.chips);
+            var locked = reply.audience.predictions.floors[0].questions.SelectMany(q => q.options).ToArray();
+            Assert.AreEqual(9600, locked.Sum(o => o.automatic));
+            Assert.AreEqual(400, locked.Sum(o => o.mine - o.automatic));
+            Assert.AreEqual(20000, locked.Sum(o => o.pool));
             yield return Send("bet", manager, market: market.key, amount: 100);
             Assert.AreEqual("error", reply.status);
             yield return State();

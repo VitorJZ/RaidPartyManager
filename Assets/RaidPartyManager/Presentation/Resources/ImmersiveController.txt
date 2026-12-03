@@ -852,9 +852,9 @@
       <section id="bet-view" class="panel" hidden>
         <p id="prediction-state" role="status">正式讨伐开始后开放竞猜。</p>
         <div id="prediction-content" hidden>
-          <div class="prediction-wallet"><span>注币 <strong id="chips"></strong></span><span>彩币 <strong id="prizes"></strong></span></div>
+          <div class="prediction-wallet"><span><span id="chip-label">本层注币</span> <strong id="chips"></strong></span><span>累计彩币 <strong id="prizes"></strong></span></div>
           <div class="prediction-period"><label>竞猜场次 <select id="prediction-floor"></select></label><strong id="prediction-coverage"></strong></div>
-          <details><summary>竞猜规则</summary><p>每层发放 10,000 注币，余额可以留到下一层。每题至少下注 100，可分押或追加至可用余额。进入本层最终首领战时封盘，系统为每道漏押题随机补 100。每个选项有 100 注币底池，赔率随全场下注浮动。猜中按封盘倍率发放彩币，取整到个位。四层累计彩币最高者获胜，同分并列。</p></details>
+          <details><summary>竞猜规则</summary><p>每层发放 10,000 注币，仅限本层使用。每题至少下注 100，可分押或追加。进入本层最终首领战时封盘，系统先给每道漏押题补 100，再把所有余币随机分到五道题，已押过的题也可能获得追加。每个选项有 100 注币底池，赔率随全场下注浮动。猜中按封盘赔率发放彩币，取整到个位。四层累计彩币最高者获胜，同分并列。</p></details>
           <div id="prediction-tickets"></div>
           <details id="prediction-board"><summary>彩币排行榜</summary><ol class="prediction-ranking" id="rankings"></ol></details>
         </div>
@@ -1065,7 +1065,8 @@
         book.finished ? "四层竞猜结束，彩币总榜已公布。" :
         card.settled ? "本层答案已揭晓，彩币已发放。" :
         card.locked ? "已封盘，等待本层战斗结果。" :
-        "进入" + (card.floor === 4 ? "赤月猎王战" : "本层首领战") + "时封盘。";
+        "进入" + (card.floor === 4 ? "赤月猎王战" : "本层最终首领战") + "时封盘，剩余注币将全部自动下注。";
+      $("chip-label").textContent = "第 " + book.floor + " 层注币";
       $("chips").textContent = coins(book.chips);
       $("prizes").textContent = coins(book.prizes);
       $("prediction-coverage").textContent = card.entered ? "已下注 " + covered + " / " + card.questions.length : "旁观";
@@ -1089,17 +1090,20 @@
             button.className = "prediction-option" + (card.settled && q.answer === j ? " correct" : "");
             button.disabled = card.locked || !card.entered;
             button.append(el("span", (card.settled && q.answer === j ? "✓ " : "") + o.name));
-            if (o.mine) button.append(el("small", "已押 " + coins(o.mine)));
+            if (o.mine) {
+              const wager = o.mine === o.automatic ? "系统代押 " + coins(o.mine) :
+                "已押 " + coins(o.mine) + (o.automatic ? "（含代押 " + coins(o.automatic) + "）" : "");
+              button.append(el("small", wager));
+            }
             button.append(el("b", multiplier(o.odds)));
             button.onclick = () => openBid(card.key, i, j);
             options.append(button);
           }
           ticket.append(options);
           const summary = [];
-          if (q.automatic) summary.push("系统补注 100");
           if (card.settled) {
             summary.push(q.answer < 0 ? "本题未发生" : "答案 · " + q.options[q.answer].name);
-            if (q.refund) summary.push("退回 " + coins(q.refund) + " 注币");
+            if (q.refund) summary.push("本层退回 " + coins(q.refund) + " 注币");
             if (card.entered && q.answer >= 0) summary.push("获得 " + coins(q.prize) + " 彩币");
           }
           if (summary.length) {

@@ -68,10 +68,10 @@ namespace RaidPartyManager.Tests
             var m = run.OpenAudienceMarket();
             var b = run.Predictions;
             var a = b.Admit(m, "a", "前排", "Fan");
-            var c = b.Admit(m, "c", "后排", "Doctor");
+            b.Admit(m, "c", "后排", "Doctor");
             Assert.That(b.Admit(m, "c", "前排", "Doctor"), Is.Null);
             Assert.That(b.Admit(m, "a", "前排", "Fan"), Is.SameAs(a));
-            Assert.That(a.Chips, Is.EqualTo(10000));
+            Assert.That(m.EntryFor("a").Chips, Is.EqualTo(10000));
             var q = m.Questions[0];
             var odds = q.OddsHundredths(0);
             Assert.That(b.Bet(1, "a", 0, 0, 0, 99), Is.Not.Null);
@@ -87,16 +87,49 @@ namespace RaidPartyManager.Tests
             b.Lock(m);
             b.Lock(m);
             Assert.That(m.Entries.All(e => e.Slips.Skip(1).All(s => s.Automatic && s.Total == 100)));
-            Assert.That(a.Chips + c.Chips, Is.Zero);
+            Assert.That(m.Entries.All(e => e.Chips == 0));
             Assert.That(b.Bet(1, "c", 1, 0, 0, 1), Is.Not.Null);
             Assert.That(b.Admit(m, "late", "迟到", "Doctor"), Is.Null);
             var restored = Restore(run.CaptureProgressCheckpoint());
-            var restoredBook = restored.Predictions;
             var rm = restored.OpenAudienceMarket();
             Assert.That(rm.Id, Is.EqualTo(m.Id));
-            Assert.That(restoredBook.Named("前排").Chips, Is.Zero);
+            Assert.That(rm.EntryFor("a").Chips, Is.Zero);
             CollectionAssert.AreEqual(q.Pools, rm.Questions[0].Pools);
             Assert.That(rm.EntryFor("a").Slips[0].Total, Is.EqualTo(9600));
+            Assert.That(rm.EntryFor("a").Slips.Skip(1).All(s => s.AutomaticAt(s.AutomaticOption) == 100));
+        }
+
+        [TestCase(0)]
+        [TestCase(1)]
+        [TestCase(6183)]
+        public void CutoffSpendsEveryRemainingChipWhenAllQuestionsAlreadyHaveBets(int left)
+        {
+            var market = run.OpenAudienceMarket();
+            var book = run.Predictions;
+            book.Admit(market, "a", "甲", "Fan");
+            var entry = market.EntryFor("a");
+            for (int i = 0; i < entry.Slips.Length; i++)
+            {
+                long manual = i == 0 ? AudienceContest.FloorGrant - left - (entry.Slips.Length - 1) * 100 : 100;
+                Assert.That(book.Bet(1, "a", entry.Revision, i, 0, manual), Is.Null);
+            }
+            Assert.That(entry.Chips, Is.EqualTo(left));
+            var before = entry.Slips.Select(s => s.Stakes.ToArray()).ToArray();
+            book.Lock(market);
+            int revision = entry.Revision;
+            book.Lock(market);
+            Assert.That(entry.Revision, Is.EqualTo(revision));
+            Assert.That(entry.Chips, Is.Zero);
+            Assert.That(entry.Slips.Sum(s => s.AutomaticAmount), Is.EqualTo(left));
+            for (int i = 0; i < entry.Slips.Length; i++)
+            {
+                var slip = entry.Slips[i];
+                for (int j = 0; j < slip.Stakes.Length; j++)
+                {
+                    Assert.That(slip.Stakes[j], Is.EqualTo(before[i][j] + slip.AutomaticAt(j)));
+                    Assert.That(market.Questions[i].Pools[j], Is.EqualTo(slip.Stakes[j]));
+                }
+            }
         }
 
         [Test]
@@ -122,7 +155,10 @@ namespace RaidPartyManager.Tests
             Assert.That(board.Locked, Is.False);
             Assert.That(run.EnterRoute(0), Is.True);
             Assert.That(board.Locked, Is.True);
-            Assert.That(viewer.Chips, Is.EqualTo(9500));
+            var lockedEntry = board.EntryFor("a");
+            Assert.That(lockedEntry.Chips, Is.Zero);
+            Assert.That(lockedEntry.Slips.All(s => s.AutomaticAmount >= AudienceContest.Minimum));
+            Assert.That(lockedEntry.Slips.Sum(s => s.Total), Is.EqualTo(10000));
             var hunt = Content("BloodMoon");
             var enemies = run.PrepareEnemies(hunt.EnemyRoster, hunt.EnemyFormations);
             var request = run.Party.BeginBattle(enemies, 500, null);
@@ -174,6 +210,13 @@ namespace RaidPartyManager.Tests
             int bossQuestion = Array.FindIndex(all, q => q.Kind == PredictionQuestion.Topic.Boss);
             Assert.IsNull(book.Bet(1, "fan", 0, bossQuestion, 0, 300));
             Assert.IsNull(book.Bet(1, "critic", 0, bossQuestion, 1, 800));
+            // Spend the rest away from the boss question so its closing odds are known exactly.
+            foreach (var entry in board.Entries)
+            {
+                int other = (bossQuestion + 1) % all.Length;
+                long stake = entry.Chips - (all.Length - 2) * AudienceContest.Minimum;
+                Assert.IsNull(book.Bet(1, entry.Identity, entry.Revision, other, 0, stake));
+            }
             book.Lock(board);
             var boss = all[bossQuestion];
             long writtenOdds = boss.OddsHundredths(0);
@@ -199,22 +242,49 @@ namespace RaidPartyManager.Tests
         }
 
         [Test]
-        public void EarlyLossRefundsUnplayedBossQuestionsAndUnusedChipsCarryToNextFloor()
+        public void EarlyLossRefundsOnlyManualBetsAndTheNextFloorHasItsOwnBudget()
         {
             var board = run.OpenAudienceMarket();
             var book = run.Predictions;
             var first = book.Admit(board, "a", "甲", "Fan");
+            Assert.That(book.Bet(1, "a", 0, 2, 0, 237), Is.Null);
             book.Settle(board, Array.Empty<FloorBattleRating>(), null, null);
             Assert.That(board.Questions.All(q => q.Answer == -1));
-            Assert.That(first.Chips, Is.EqualTo(10000));
+            var ended = board.EntryFor("a");
+            Assert.That(ended.Slips.Sum(s => s.Refund), Is.EqualTo(237));
+            Assert.That(ended.Slips.All(s => !s.Automatic));
+            Assert.That(ended.Chips, Is.EqualTo(10000));
             Assert.That(first.Prizes, Is.Zero);
             var next = run.CaptureProgressCheckpoint();
             next.Floor = 2;
             var restored = Restore(next);
             board = restored.OpenAudienceMarket();
-            var same = restored.Predictions.Admit(board, "a", "甲", "Fan");
-            Assert.That(same.Chips, Is.EqualTo(20000));
-            Assert.That(restored.Predictions.Admit(board, "b", "乙", "Doctor").Chips, Is.EqualTo(10000));
+            restored.Predictions.Admit(board, "a", "甲", "Fan");
+            restored.Predictions.Admit(board, "b", "乙", "Doctor");
+            Assert.That(board.Entries.All(e => e.Chips == 10000));
+            Assert.That(restored.Predictions.Bet(2, "a", 0, 0, 0, 900), Is.Null);
+            restored.Predictions.Admit(board, "a", "甲", "Fan");
+            Assert.That(board.EntryFor("a").Chips, Is.EqualTo(9100));
+            Assert.That(restored.Predictions.ForFloor(1).EntryFor("a").Chips, Is.EqualTo(10000));
+        }
+
+        [Test]
+        public void LegacyWalletDoesNotFundNewBetsAndCompletedReceiptsKeepTheirOriginalAmounts()
+        {
+            var board = run.OpenAudienceMarket();
+            var book = run.Predictions;
+            book.Admit(board, "a", "甲", "Fan");
+            Assert.That(book.Bet(1, "a", 0, 0, 0, 480), Is.Null);
+            string oldSave = JsonUtility.ToJson(book).Replace("\"Prizes\":0", "\"Chips\":19520,\"Prizes\":730");
+            var restored = JsonUtility.FromJson<AudienceContest>(oldSave);
+            var entry = restored.ForFloor(1).EntryFor("a");
+            Assert.That(restored.Named("甲").Prizes, Is.EqualTo(730));
+            Assert.That(entry.Chips, Is.EqualTo(9520));
+            restored.Lock(restored.ForFloor(1));
+            Assert.That(entry.Slips.Sum(s => s.AutomaticAmount), Is.EqualTo(9520));
+            var legacySlip = JsonUtility.FromJson<AudienceContest.Slip>("{\"Stakes\":[0,100],\"Automatic\":true}");
+            Assert.That(legacySlip.AutomaticAt(0), Is.Zero);
+            Assert.That(legacySlip.AutomaticAt(1), Is.EqualTo(100));
         }
     }
 }

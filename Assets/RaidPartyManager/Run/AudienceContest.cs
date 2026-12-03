@@ -17,7 +17,7 @@ namespace RaidPartyManager.Run
         public sealed class Viewer
         {
             public string Identity, Name, Avatar;
-            public long Chips, Prizes;
+            public long Prizes;
         }
 
         [Serializable]
@@ -37,6 +37,7 @@ namespace RaidPartyManager.Run
             public string Identity;
             public int Revision;
             public Slip[] Slips;
+            public long Chips => Math.Max(0L, FloorGrant - Slips.Sum(s => s.Total)) + Slips.Sum(s => s.Refund);
         }
 
         [Serializable]
@@ -44,8 +45,18 @@ namespace RaidPartyManager.Run
         {
             public long[] Stakes;
             public bool Automatic;
+            public int AutomaticOption;
+            public long AutomaticAmount;
             public long Prize, Refund;
             public long Total => Stakes.Sum();
+
+            public long AutomaticAt(int option)
+            {
+                if (!Automatic) return 0;
+                // Older locked slips only auto-filled an empty question, so its entire stake was automatic.
+                if (AutomaticAmount == 0) return Stakes[option];
+                return option == AutomaticOption ? AutomaticAmount : 0;
+            }
         }
 
         public Market ForFloor(int floor) => Floors.Find(market => market.Floor == floor);
@@ -87,7 +98,6 @@ namespace RaidPartyManager.Run
                 Identity = identity,
                 Slips = market.Questions.Select(q => new Slip { Stakes = new long[q.Options.Length] }).ToArray()
             });
-            viewer.Chips += FloorGrant;
             return viewer;
         }
 
@@ -102,18 +112,17 @@ namespace RaidPartyManager.Run
             var slip = entry.Slips[question];
             if (option < 0 || option >= slip.Stakes.Length) return "请选择有效答案";
             if (amount <= 0 || slip.Total == 0 && amount < Minimum) return "每题首次至少下注 100 注币，追加须为正整数";
-            var viewer = Viewers.Find(v => v.Identity == identity);
             int unanswered = entry.Slips.Count(s => s != slip && s.Total == 0);
-            if (amount > viewer.Chips) return "注币余额不足";
-            if (amount > viewer.Chips - unanswered * Minimum) return "请为每道未下注的题目留足 100 注币";
-            Place(viewer, market.Questions[question], slip, option, amount);
+            long balance = entry.Chips;
+            if (amount > balance) return "注币余额不足";
+            if (amount > balance - unanswered * Minimum) return "请为每道未下注的题目留足 100 注币";
+            Place(market.Questions[question], slip, option, amount);
             entry.Revision++;
             return null;
         }
 
-        static void Place(Viewer viewer, PredictionQuestion question, Slip slip, int option, long amount)
+        static void Place(PredictionQuestion question, Slip slip, int option, long amount)
         {
-            viewer.Chips -= amount;
             slip.Stakes[option] += amount;
             question.Pools[option] += amount;
         }
@@ -124,13 +133,24 @@ namespace RaidPartyManager.Run
             var random = new Random(Guid.NewGuid().GetHashCode());
             foreach (var entry in market.Entries)
             {
-                var viewer = Viewers.Find(v => v.Identity == entry.Identity);
-                for (int i = 0; i < entry.Slips.Length; i++)
+                int count = entry.Slips.Length;
+                int reserved = entry.Slips.Count(s => s.Total == 0) * Minimum;
+                int surplus = (int)Math.Max(0L, entry.Chips - reserved);
+                // Random split points share the surplus between questions, down to the last chip.
+                var cuts = new int[count + 1];
+                cuts[count] = surplus;
+                for (int i = 1; i < count; i++) cuts[i] = random.Next(surplus + 1);
+                Array.Sort(cuts);
+                for (int i = 0; i < count; i++)
                 {
                     var slip = entry.Slips[i];
-                    if (slip.Total != 0) continue;
-                    Place(viewer, market.Questions[i], slip, random.Next(slip.Stakes.Length), Minimum);
+                    int amount = cuts[i + 1] - cuts[i] + (slip.Total == 0 ? Minimum : 0);
+                    if (amount == 0) continue;
+                    int option = random.Next(slip.Stakes.Length);
+                    Place(market.Questions[i], slip, option, amount);
                     slip.Automatic = true;
+                    slip.AutomaticOption = option;
+                    slip.AutomaticAmount = amount;
                 }
                 entry.Revision++;
             }
@@ -140,7 +160,9 @@ namespace RaidPartyManager.Run
         public void Settle(Market market, IReadOnlyList<FloorBattleRating> history, BattleResult result, string boss)
         {
             if (market == null || market.Settled) return;
-            Lock(market);
+            // If the party fell before its floor boss, settle only what viewers actually wagered.
+            if (string.IsNullOrEmpty(boss)) market.Locked = true;
+            else Lock(market);
             for (int i = 0; i < market.Questions.Length; i++)
             {
                 var q = market.Questions[i];
@@ -152,7 +174,6 @@ namespace RaidPartyManager.Run
                     if (q.Answer < 0)
                     {
                         slip.Refund = slip.Total;
-                        viewer.Chips += slip.Refund;
                         continue;
                     }
                     slip.Prize = (long)decimal.Floor((decimal)slip.Stakes[q.Answer] * q.OddsHundredths(q.Answer) / 100);

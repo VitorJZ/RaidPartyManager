@@ -28,7 +28,6 @@ namespace RaidPartyManager.Presentation
         {
             public string title, detail;
             public int answer;
-            public bool automatic;
             public long prize, refund;
             public Option[] options;
         }
@@ -37,7 +36,7 @@ namespace RaidPartyManager.Presentation
         internal sealed class Option
         {
             public string name;
-            public long odds, pool, mine;
+            public long odds, pool, mine, automatic;
         }
 
         [Serializable]
@@ -53,7 +52,8 @@ namespace RaidPartyManager.Presentation
             var viewer = book.Viewers.Find(v => v.Identity == identity);
             return new AudiencePredictionView
             {
-                chips = viewer?.Chips ?? 0, prizes = viewer?.Prizes ?? 0, floor = current, finished = finished,
+                chips = book.ForFloor(current)?.EntryFor(identity)?.Chips ?? 0, prizes = viewer?.Prizes ?? 0,
+                floor = current, finished = finished,
                 standings = book.Standings().Select(v => new Rank { name = v.Name, prizes = v.Prizes }).ToArray(),
                 floors = book.Floors.Select(m =>
                 {
@@ -68,10 +68,11 @@ namespace RaidPartyManager.Presentation
                             return new Question
                             {
                                 title = q.Title, detail = q.Detail, answer = m.Settled ? q.Answer : -1,
-                                automatic = slip?.Automatic == true, prize = slip?.Prize ?? 0, refund = slip?.Refund ?? 0,
+                                prize = slip?.Prize ?? 0, refund = slip?.Refund ?? 0,
                                 options = q.Options.Select((label, j) => new Option
                                 {
-                                    name = label, odds = q.OddsHundredths(j), pool = q.Pools[j], mine = slip?.Stakes[j] ?? 0
+                                    name = label, odds = q.OddsHundredths(j), pool = q.Pools[j],
+                                    mine = slip?.Stakes[j] ?? 0, automatic = slip?.AutomaticAt(j) ?? 0
                                 }).ToArray()
                             };
                         }).ToArray()
