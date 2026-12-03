@@ -104,6 +104,9 @@ namespace RaidPartyManager.Presentation
             AddVolume("主音量", "master-volume", VolumeChannel.Master);
             AddVolume("背景声", "ambience-volume", VolumeChannel.Ambience);
             AddVolume("音效", "effects-volume", VolumeChannel.Effects);
+            #if UNITY_STANDALONE || UNITY_EDITOR
+            AddOption("沉浸模式", "settings-immersive", () => ImmersiveRoom.Pair(this));
+#endif
             var codex = AddOption("图鉴", "settings-open-codex", null);
             codex.clicked += () =>
             {

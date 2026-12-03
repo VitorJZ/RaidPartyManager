@@ -92,7 +92,8 @@ namespace RaidPartyManager.Presentation
 
         private void OpenQuest()
         {
-            town.Clear();
+            if (ImmersiveRoom.Active) town.Q<QuestBoard>()?.RemoveFromHierarchy();
+            else town.Clear();
             void ReturnToTown() => topBar.WhenRewardsArrive(() => {
                 Render();
                 serviceSigns[(int)TownService.Quest].Focus();
@@ -129,6 +130,14 @@ namespace RaidPartyManager.Presentation
         {
             // The same hanging sign as everywhere else; its board hangs in the scenery and mirrors it.
             var button = new HangingSign("town-service-" + service, title, click);
+            var icon = service switch
+            {
+                TownService.Quest => Resources.Load<Texture2D>("QuestBoard/IconWins"),
+                TownService.Camp => assets.NodeIcon(NodeKind.Camp),
+                TownService.Shop => assets.NodeIcon(NodeKind.Shop),
+                _ => Resources.Load<Texture2D>("Codex/IconCharacters")
+            };
+            ImmersiveDesk.Illustrate(button, icon);
             serviceSigns[index] = button;
             stage.MountService(button, index);
             button.style.whiteSpace = WhiteSpace.NoWrap;

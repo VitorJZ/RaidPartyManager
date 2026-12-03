@@ -137,6 +137,7 @@ namespace RaidPartyManager.Presentation
             {
                 int id = visit.HatPositions[slot];
                 bool raised = visit.Resolved || !moving && visit.HatStep == 0 && id == 0;
+                hats[id].tooltip = slot switch { 0 => "左边的帽子", 1 => "中间的帽子", _ => "右边的帽子" };
                 stage.MoveHat(id,slot,0,raised ? .56f : 0);
             }
         }

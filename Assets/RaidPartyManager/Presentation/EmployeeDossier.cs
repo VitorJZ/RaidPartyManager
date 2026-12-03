@@ -81,7 +81,7 @@ namespace RaidPartyManager.Presentation
 
             void Metric(string key, string title, long amount, string tooltip = null, string suffix = "")
             {
-                var tile = new VisualElement { tooltip = tooltip };
+                var tile = new VisualElement { name = "employee-metric", tooltip = tooltip };
                 tile.style.flexGrow = 1;
                 tile.style.flexBasis = 96;
                 tile.style.minWidth = 96;
@@ -111,7 +111,7 @@ namespace RaidPartyManager.Presentation
 
         private static VisualElement GoalCard(EmployeeGoal goal)
         {
-            var row = PrototypeStyle.Row();
+            var row = PrototypeStyle.Row("employee-goal");
             row.style.alignItems = Align.Center;
             row.style.marginTop = 4;
             row.style.paddingBottom = 5;

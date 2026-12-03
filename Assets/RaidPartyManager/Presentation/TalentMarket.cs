@@ -124,13 +124,13 @@ namespace RaidPartyManager.Presentation
                     ? $"已训练 {training.Sessions}/{CampTraining.Limit} 次 · {training.Describe()}\n" : "";
                 int expectedWage = run.Party.ContractsEnabled
                     ? CrewContract.ExpectedWage(c, trait, trainingSessions: training.Sessions) : 0;
-                string info = $"{c.Name}　{AdventureFlow.ProfessionName(c.Profession)}　{c.Stage} 阶　" +
+                string details = $"{AdventureFlow.ProfessionName(c.Profession)}　{c.Stage} 阶　" +
                     $"攻击 {stats.Attack}　防御 {stats.Defense}　特防 {stats.SpecialDefense}　生命 {stats.Health}\n" + trainingInfo +
                     (run.Party.ContractsEnabled ? $"期望日薪 {expectedWage} 金币\n" : "") +
                     (string.IsNullOrEmpty(c.TraitText) ? "" : ProfileLine("被动：" + c.TraitText, PrototypeStyle.Passive) + "\n") +
                     ProfileLine(PlayerMarket.Describe(trait), PrototypeStyle.Trait) + "\n" +
-                    ProfileLine("性格：" + EmployeeVoice.For(c.Personality).Name, PrototypeStyle.Personality) +
-                    (isSpecial ? $"\n{special} · {signingPrice} 金币" : "");
+                    ProfileLine("性格：" + EmployeeVoice.For(c.Personality).Name, PrototypeStyle.Personality);
+                string info = c.Name + "　" + details + (isSpecial ? $"\n{special} · {signingPrice} 金币" : "");
                 var entry = PrototypeStyle.Button("", "town-recruit-" + c.Id, () => {
                     if (run.Party.Members.Count >= PartyRun.RosterLimit)
                     {
@@ -172,6 +172,10 @@ namespace RaidPartyManager.Presentation
                         return true;
                     }
                 });
+                ImmersiveDesk.Illustrate(entry, assets.Encounter.PortraitFor(c.Id), details,
+                    tone: isSpecial ? "special" : null, caption: c.Name,
+                    badge: isSpecial ? $"{special} · {signingPrice} 金币" : $"{signingPrice} 金币");
+                entry.tooltip = $"{c.Name} · {signingPrice} 金币\n{info}";
                 entry.style.backgroundColor = Color.clear;
                 PrototypeStyle.Outline(entry, Color.clear, 0);
                 var price = PrototypeStyle.Text($"{(isSpecial ? "特价" : "价格")} {signingPrice}", 13, pricePercent switch
@@ -202,7 +206,7 @@ namespace RaidPartyManager.Presentation
             {
                 if (dialogue != null || !run.BrokerOpen) return;
                 HideProfile();
-                stage.ShowBroker(false);
+                if (!ImmersiveRoom.Active) stage.ShowBroker(false);
                 overlay.style.display = DisplayStyle.None;
                 topBar.style.display = DisplayStyle.None;
                 dialogue = new MarketDialogue(run, topBar.Refresh, () =>

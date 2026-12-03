@@ -58,6 +58,8 @@ namespace RaidPartyManager.Presentation
             /// <summary>Poses the board around its resting place and runs its ropes up to the given height.</summary>
             internal void Pose(ServiceStage owner, Vector3 rest, Quaternion turn, float ropeTop)
             {
+                foreach (var part in Painted) part.renderer.forceRenderingOff = ImmersiveRoom.Active;
+                foreach (var rope in Ropes) rope.forceRenderingOff = ImmersiveRoom.Active;
                 float dt = Mathf.Min(Time.unscaledDeltaTime, .05f);
                 float h = Height * Board.localScale.y;
                 bool lit = Target != null && Target.Lit, pressed = Target != null && Target.Pressed;

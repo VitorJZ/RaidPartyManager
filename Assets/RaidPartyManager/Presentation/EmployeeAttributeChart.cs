@@ -16,6 +16,7 @@ namespace RaidPartyManager.Presentation
             Vector2.up, new(-Horizontal, .5f), new(-Horizontal, -.5f)
         };
         private readonly (string Key, string Title, int Value, string Bonus)[] axes;
+        internal (string Key, string Title, int Value, string Bonus)[] Ratings => axes;
         private readonly VisualElement plot;
         private readonly VisualElement[] captions = new VisualElement[Directions.Length];
 

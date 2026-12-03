@@ -105,6 +105,7 @@ namespace RaidPartyManager.Presentation
         {
             var card = PrototypeStyle.Button("", "starter-candidate-" + character.Id, toggle);
             card.userData = character;
+            ImmersiveDesk.Illustrate(card, artwork);
             card.style.flexGrow = 1;
             card.style.flexBasis = 0;
             card.style.minWidth = 0;

@@ -28,7 +28,10 @@ namespace RaidPartyManager.Presentation
         internal static void OpenScene(string destination)
         {
             if (loadingScene == null || loadingScene.isDone)
+            {
+                ImmersiveRoom.PreviewScene(destination);
                 loadingScene = SceneManager.LoadSceneAsync(destination);
+            }
         }
 
         internal static void AfterSceneLoad(System.Action callback)

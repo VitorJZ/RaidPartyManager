@@ -18,6 +18,7 @@ namespace RaidPartyManager.Presentation
         public static VisualElement Sheet(string title, out ScrollView paper, Action close = null)
         {
             var shade = new VisualElement { name = "crew-contract" };
+            shade.AddToClassList("phone-page");
             PrototypeStyle.Fill(shade);
             shade.style.backgroundColor = new Color(.055f, .044f, .034f, .8f);
             shade.style.justifyContent = Justify.Center;

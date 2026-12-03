@@ -63,6 +63,7 @@ namespace RaidPartyManager.Presentation
 
         internal void Place(Camera eye, Bounds deck, float height)
         {
+            if (Foot.gameObject.activeSelf == ImmersiveRoom.Active) Foot.gameObject.SetActive(!ImmersiveRoom.Active);
             // Keep the whole foot on the boards, just behind the joint with the apron.
             float z = deck.min.z + .27f;
             float depth = z - eye.transform.position.z;

@@ -107,6 +107,7 @@ namespace RaidPartyManager.Presentation
             }
             else header.Add(leftSpacer);
             var title = PrototypeStyle.Text(side == Side.Party ? "角色编辑" : "敌方编辑", 27);
+            title.name = "party-editor-header-title";
             title.style.flexGrow = 1;
             PrototypeStyle.Middle(title);
             header.Add(title);
@@ -184,6 +185,8 @@ namespace RaidPartyManager.Presentation
             return row;
         }
 
+        internal void RefreshRosterLayout() => RenderRoster();
+
         private void RenderRoster()
         {
             if (side == Side.Party)
@@ -231,9 +234,15 @@ namespace RaidPartyManager.Presentation
                 instructions = $"队员 {members.Count}/{PartyRun.RosterLimit}　·　{controls}";
             }
             var hint = PrototypeStyle.Text(instructions, 13, PrototypeStyle.Muted);
+            hint.name = "party-roster-hint";
             hint.style.flexShrink = 0;
             layout.Add(hint);
-            if (side == Side.Party) layout.Add(PrototypeStyle.Text("出战队伍", 15, PrototypeStyle.Accent));
+            if (side == Side.Party)
+            {
+                var deployed = PrototypeStyle.Text("出战队伍", 15, PrototypeStyle.Accent);
+                deployed.name = "party-active-heading";
+                layout.Add(deployed);
+            }
             var row = side == Side.Party ? PartyRow("editor-positions", 1.15f) : PrototypeStyle.Row("editor-positions");
             if (side == Side.Enemy) row.style.justifyContent = Justify.SpaceAround;
             var displayed = new HashSet<string>();
@@ -251,7 +260,7 @@ namespace RaidPartyManager.Presentation
             if (side == Side.Party)
             {
                 var reserves = members.Where(member => !displayed.Contains(member.Id)).ToArray();
-                int slots = Mathf.Clamp(reserves.Length, DefaultReserveSlots, Rules.Positions);
+                int slots = ImmersiveRoom.Active ? DefaultReserveSlots : Mathf.Clamp(reserves.Length, DefaultReserveSlots, Rules.Positions);
                 int pages = Math.Max(1, (reserves.Length + slots - 1) / slots);
                 reservePage = Mathf.Clamp(reservePage, 0, pages - 1);
                 var heading = PrototypeStyle.Row("editor-bench");
@@ -260,6 +269,7 @@ namespace RaidPartyManager.Presentation
                 heading.style.minHeight = 24;
                 heading.style.flexShrink = 0;
                 var title = PrototypeStyle.Text("闲置成员", 15, PrototypeStyle.Accent);
+                title.name = "party-reserve-heading";
                 title.style.flexGrow = 1;
                 heading.Add(title);
                 if (pages > 1)
@@ -425,6 +435,7 @@ namespace RaidPartyManager.Presentation
                         showContracts && member.Contract != null ? $"查看{member.Character.Name}的合约" :
                         $"打开{member.Character.Name}的面板和背包"
                 };
+                ImmersiveDesk.Illustrate(open, art, tone: member.Character.Profession.ToString().ToLowerInvariant());
                 PrototypeStyle.Fill(open);
                 open.style.marginTop = open.style.marginRight = open.style.marginBottom = open.style.marginLeft = 0;
                 open.style.backgroundColor = Color.clear;
@@ -470,13 +481,21 @@ namespace RaidPartyManager.Presentation
         {
             if (side == Side.Party && run.Day > 0)
                 target.tooltip = run.ContractsEnabled ? "右击查看合约" : "右击查看员工档案";
+            bool replace = side != Side.Party || run.Day == 0;
+            if (replace || run.ContractsEnabled && member.Contract != null)
+                ImmersiveDesk.Action(target, () => (replace ? "替换" : "查看合约 · ") + member.Character.Name,
+                    Secondary, () => memberId == null);
+            void Secondary()
+            {
+                if (side != Side.Party || run.Day == 0) OpenReplacement(member);
+                else if (run.ContractsEnabled && member.Contract != null) OpenContract(member);
+                else OpenDetails(member.Id, dossier: true);
+            }
             target.RegisterCallback<PointerUpEvent>(evt =>
             {
                 if (evt.button != 1 || memberId != null)
                     return;
-                if (side != Side.Party || run.Day == 0) OpenReplacement(member);
-                else if (run.ContractsEnabled && member.Contract != null) OpenContract(member);
-                else OpenDetails(member.Id, dossier: true);
+                Secondary();
                 evt.StopPropagation();
             });
         }

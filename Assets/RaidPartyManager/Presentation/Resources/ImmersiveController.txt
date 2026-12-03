@@ -1,0 +1,1849 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1, viewport-fit=cover"
+  />
+  <meta name="color-scheme" content="dark" /><title>讨伐队经理 · 沉浸模式</title>
+  <style>
+    :root {
+      --ink: #f5e9d2;
+      --muted: #c8bb9f;
+      --gold: #eacb8c;
+      --edge: #846c49;
+      --panel: #1b2630;
+      --deep: #10151d;
+      --banner: none;
+      --scroll: none;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: radial-gradient(ellipse at top, #283439, var(--deep) 32rem);
+      color: var(--ink);
+      font:
+        16px/1.48 system-ui,
+        "PingFang SC",
+        "Microsoft YaHei",
+        sans-serif;
+    }
+    main {
+      max-width: 620px;
+      margin: auto;
+      padding: 12px 14px max(24px, env(safe-area-inset-bottom));
+    }
+    header {
+      min-height: 102px;
+      display: grid;
+      grid-template-columns: 23px 1fr;
+      gap: 3px 10px;
+      align-items: center;
+      padding: 14px;
+      background:
+        linear-gradient(97deg, #191b24ee 12%, #191b24bc 95%),
+        var(--banner) center 42% / cover;
+      border: 1px solid var(--edge);
+      border-radius: 13px;
+      box-shadow:
+        inset 0 0 0 3px #1d1b25,
+        0 8px 20px #090d1550;
+    }
+    h1,
+    h2,
+    h3 {
+      margin: 0;
+      color: var(--gold);
+      font-family: Georgia, "Songti SC", "SimSun", serif;
+    }
+    h1 {
+      font-size: 26px;
+    }
+    h2 {
+      font-size: 19px;
+      margin: 14px 0 8px;
+    }
+    h3 {
+      font-size: 16px;
+      margin: 8px 0 6px;
+    }
+    #pennant {
+      grid-row: 1 / 3;
+      width: 23px;
+      height: 42px;
+      object-fit: contain;
+    }
+    #title,
+    #place {
+      grid-column: 2;
+    }
+    #place:empty,
+    #top:empty {
+      display: none;
+    }
+    #top,
+    #nav {
+      grid-column: 1 / -1;
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    #top {
+      margin-top: 6px;
+      color: var(--gold);
+      font-variant-numeric: tabular-nums;
+      font-size: 13px;
+    }
+    #top span {
+      padding: 3px 8px;
+      background: #16191fb5;
+      border: 1px solid #605339;
+      border-radius: 20px;
+    }
+    #nav:not(:empty) {
+      margin-top: 6px;
+    }
+    #nav button,
+    .utility button {
+      padding: 4px 9px;
+      font-size: 14px;
+    }
+    #nav small,
+    #nav .choice-art,
+    .utility .choice-art,
+    .utility small {
+      display: none;
+    }
+    small,
+    .sub {
+      display: block;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    button,
+    input,
+    select,
+    textarea {
+      font: inherit;
+      border-radius: 8px;
+      min-height: 44px;
+    }
+    button {
+      cursor: pointer;
+      color: var(--ink);
+      background: linear-gradient(160deg, #32343a, #252b33);
+      border: 1px solid #8a7552;
+      padding: 8px 10px;
+    }
+    button:active,
+    button[aria-pressed="true"] {
+      background: #57452f;
+      border-color: var(--gold);
+    }
+    button:focus-visible,
+    summary:focus-visible {
+      outline: 2px solid #ffe093;
+      outline-offset: 2px;
+    }
+    button:disabled {
+      opacity: 0.52;
+      cursor: default;
+    }
+    .prime {
+      background: #dec088;
+      color: #242422;
+      border: 0;
+      font-weight: 650;
+    }
+    #desk {
+      margin-top: 14px;
+    }
+    #page-controls:not(:empty) {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    #actions {
+      display: grid;
+      gap: 8px;
+    }
+    .option-grid,
+    .roster-grid,
+    .slot-grid,
+    .pack-grid {
+      display: grid;
+      gap: 8px;
+    }
+    .option-grid,
+    .roster-grid,
+    .slot-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .option-grid > :not(button),
+    .option-grid > button:not(.illustrated) {
+      grid-column: 1 / -1;
+    }
+    .option-grid > :not(button) {
+      padding-inline: 2px;
+    }
+    .choice {
+      min-width: 0;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      text-align: left;
+      overflow-wrap: anywhere;
+    }
+    .choice > span {
+      min-width: 0;
+    }
+    .choice small {
+      margin-top: 3px;
+      font-size: 12px;
+    }
+    .choice-art {
+      width: 42px;
+      height: 42px;
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+    .option-grid > .illustrated {
+      min-height: 65px;
+    }
+    .option-grid > .illustrated .choice-art {
+      width: 46px;
+      height: 49px;
+      padding: 4px;
+      border-radius: 9px;
+      background: radial-gradient(ellipse, #cbb18491, #9f784421 72%);
+    }
+    .utility {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .utility > p {
+      margin-right: auto;
+    }
+    .panel {
+      padding: 10px;
+      border: 1px solid #665944;
+      border-radius: 10px;
+      background: linear-gradient(130deg, #2b3138, var(--panel));
+    }
+    article.roster-seat {
+      min-width: 0;
+      display: grid;
+      gap: 5px;
+      align-content: start;
+    }
+    article.roster-seat > .portrait {
+      min-height: 0;
+      min-width: 0;
+      width: 100%;
+      position: relative;
+      padding: 4px 5px 6px;
+      display: grid;
+      gap: 3px;
+      justify-items: center;
+      background: radial-gradient(ellipse at center, #4e555b, #1c222d 82%);
+      border: 1px solid var(--frame, #9d8252);
+      border-radius: 8px;
+      text-align: center;
+      overflow: hidden;
+    }
+    .portrait .choice-art,
+    .portrait .blank-art {
+      width: 100%;
+      height: clamp(92px, 23vw, 132px);
+      object-fit: contain;
+    }
+    .portrait .blank-art {
+      display: grid;
+      place-items: center;
+      color: #b39b71;
+      font-size: 24px;
+    }
+    .portrait small {
+      color: var(--gold);
+    }
+    .portrait .position {
+      position: absolute;
+      top: 6px;
+      left: 6px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: #151922ec;
+      color: var(--gold);
+    }
+    .roster-seat .utility button {
+      flex: 1;
+      justify-content: center;
+      text-align: center;
+      min-height: 44px;
+      font-size: 12px;
+    }
+    .roster-seat .utility .choice-art {
+      display: none;
+    }
+    #rows {
+      display: grid;
+      gap: 7px;
+    }
+    .home-member {
+      min-width: 0;
+      display: grid;
+      grid-template-columns: minmax(83px, 1fr) minmax(65px, 1.15fr) minmax(60px, 1fr);
+      gap: 8px;
+      align-items: center;
+      padding: 7px;
+    }
+    .home-name {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+    }
+    .home-member .choice-art {
+      width: 35px;
+      height: 49px;
+    }
+    .home-member small {
+      overflow-wrap: anywhere;
+      font-size: 12px;
+    }
+    .home-member .combat {
+      grid-column: 1 / -1;
+      color: #b3e4d9;
+    }
+    .home-member b {
+      overflow-wrap: anywhere;
+    }
+    .portrait-draggable {
+      touch-action: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+    .portrait-draggable img {
+      pointer-events: none;
+    }
+    .portrait-dragging {
+      opacity: 0.4;
+    }
+    .roster-seat.drop-target .portrait {
+      outline: 2px solid var(--gold);
+      outline-offset: 2px;
+    }
+    .drag-ghost {
+      pointer-events: none;
+      position: fixed;
+      z-index: 8;
+      width: 90px;
+      height: 105px;
+      margin: -52px 0 0 -45px;
+      padding: 5px;
+      object-fit: contain;
+      border: 1px solid var(--gold);
+      border-radius: 7px;
+      background: #222831e8;
+    }
+    #actions .town-return {
+      grid-column: 1 / -1;
+      order: -1;
+      justify-content: center;
+    }
+    #actions .town-return .choice-art {
+      width: 26px;
+      height: 26px;
+    }
+    #actions .candidate {
+      display: grid;
+      place-items: center;
+      grid-column: auto;
+      text-align: center;
+      align-content: start;
+      gap: 5px;
+      background: radial-gradient(ellipse at center top, #4a4848, #242931 87%);
+      padding: 8px 5px;
+    }
+    #actions .candidate .choice-art {
+      width: 100%;
+      height: 100px;
+      padding: 0;
+      background: none;
+    }
+    .candidate .price {
+      color: #ecd097;
+    }
+    .candidate .special {
+      color: #ffca89;
+      background: #67392d;
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    .candidate-info {
+      display: grid;
+      gap: 6px;
+    }
+    .candidate-info p {
+      padding: 5px 8px;
+      margin: 0;
+      line-height: 1.5;
+      background: #20222a;
+      border-radius: 5px;
+    }
+    .candidate-info .passive {
+      color: #8fd0de;
+    }
+    .candidate-info .trait {
+      color: #f2c575;
+    }
+    .candidate-info .personality {
+      color: #d1afee;
+    }
+    .dossier {
+      display: grid;
+      gap: 9px;
+    }
+    .dossier-section {
+      background: #171f28;
+      border: 1px solid #60533e;
+      border-radius: 6px;
+      padding: 8px;
+    }
+    .dossier-section h3 {
+      margin: 0 0 5px;
+    }
+    .dossier-radar h3 {
+      text-align: center;
+    }
+    .dossier-radar canvas {
+      width: min(100%, 340px);
+      height: auto;
+      display: block;
+      margin: auto;
+    }
+    .employee-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 7px;
+    }
+    .employee-metrics > div {
+      padding: 4px;
+    }
+    .employee-metrics strong {
+      display: block;
+      font-size: 19px;
+    }
+    .employee-goal {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 1px solid #60533e;
+    }
+    .employee-goal b {
+      color: var(--gold);
+      white-space: nowrap;
+      font-size: 13px;
+    }
+    .member-tabs {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 4px;
+    }
+    .member-tabs button {
+      padding: 2px;
+      justify-content: center;
+    }
+    .member-tabs .choice-art {
+      width: 100%;
+      height: 44px;
+    }
+    .member-tabs .choice.illustrated span {
+      display: none;
+    }
+    .member-tabs button,
+    .pack-grid button {
+      border-color: var(--frame, #8a7552);
+    }
+    .loadout-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 8px 0;
+    }
+    .loadout-label h2 {
+      margin: 0;
+    }
+    .pack-tabs {
+      margin: 6px 0;
+    }
+    .pack-tabs button {
+      flex: 1;
+      justify-content: center;
+    }
+    .pack-footer {
+      margin-top: 8px;
+      justify-content: center;
+    }
+    .profile {
+      display: flex;
+      align-items: start;
+      gap: 10px;
+    }
+    .profile > img {
+      width: 84px;
+      height: auto;
+      max-height: 123px;
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+    .profile p {
+      font-size: 13px;
+    }
+    .slot-grid > div {
+      min-width: 0;
+      display: grid;
+      gap: 5px;
+      align-content: start;
+    }
+    .slot-grid .choice-art {
+      width: 32px;
+      height: 36px;
+    }
+    .slot-grid button {
+      font-size: 13px;
+    }
+    .pack-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .pack-grid button {
+      padding: 4px;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      font-size: 13px;
+    }
+    .pack-grid .choice-art {
+      width: 46px;
+      height: 46px;
+    }
+    .book .choice-art {
+      background: var(--scroll) center / contain no-repeat;
+      padding: 10px;
+    }
+    .pack-grid .item {
+      box-shadow: inset 0 0 0 1px var(--gold);
+    }
+    .pack-grid button small,
+    .slot-grid button small {
+      display: none;
+    }
+    .item-note {
+      color: var(--muted);
+      font-size: 13px;
+      margin: 6px 0;
+    }
+    dialog {
+      width: min(90vw, 390px);
+      color: var(--ink);
+      background: #27282d;
+      border: 1px solid var(--edge);
+      border-radius: 10px;
+    }
+    dialog::backdrop {
+      background: #111824c9;
+    }
+    dialog img {
+      display: block;
+      width: 92px;
+      height: 92px;
+      object-fit: contain;
+      margin: 8px auto;
+    }
+    dialog p {
+      margin-bottom: 14px;
+    }
+    p {
+      margin: 5px 0;
+      white-space: pre-line;
+    }
+    label {
+      display: grid;
+      gap: 4px;
+    }
+    input,
+    select,
+    textarea {
+      width: 100%;
+      padding: 7px 10px;
+      background: #1e3033;
+      border: 1px solid #738278;
+      color: inherit;
+    }
+    details {
+      padding: 8px 0;
+      color: #d1c3a8;
+    }
+    summary {
+      cursor: pointer;
+    }
+    #msg {
+      color: #ffcf91;
+      min-height: 0;
+    }
+    #msg:not(:empty) {
+      padding: 10px 0;
+    }
+    footer {
+      margin-top: 17px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    #invite img {
+      background: white;
+      image-rendering: pixelated;
+      width: min(70vw, 246px);
+      height: auto;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    .hold {
+      touch-action: pan-y;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .hold:active {
+      outline: 2px solid var(--gold);
+    }
+    #audience-profile,
+    #guest:not([hidden]) {
+      display: grid;
+      gap: 11px;
+    }
+    #audience-profile {
+      margin: 12px 0;
+    }
+    .avatar-grid,
+    .seat-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 7px;
+    }
+    .avatar-grid button,
+    .seat-grid button {
+      display: grid;
+      justify-items: center;
+      align-content: center;
+      gap: 3px;
+      min-width: 0;
+      padding: 6px 3px;
+      overflow-wrap: anywhere;
+      font-size: 12px;
+    }
+    .avatar-grid .choice-art {
+      width: 100%;
+      height: 55px;
+    }
+    .audience-tabs,
+    .audience-seat-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .audience-tabs button {
+      flex: 1;
+    }
+    .audience-seat-status {
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    #stage-facing {
+      text-align: center;
+      padding: 3px 8px;
+      color: var(--gold);
+      background: #171923;
+      border-radius: 5px;
+      margin-bottom: 8px;
+    }
+    .seat-grid {
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      gap: 4px;
+    }
+    .seat-grid button span {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .seat-grid .choice-art {
+      width: 25px;
+      height: 30px;
+    }
+    .seat-grid button:disabled {
+      opacity: 0.8;
+    }
+    #audience-online {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    #audience-online li {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: #252c32;
+      border-radius: 12px;
+      padding: 2px 7px;
+      overflow-wrap: anywhere;
+      font-size: 12px;
+      max-width: 100%;
+    }
+    #audience-online .choice-art {
+      width: 19px;
+      height: 20px;
+    }
+
+    .prediction-wallet, .prediction-period, .prediction-ticket header, .prediction-option, .prediction-ranking li {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .prediction-wallet { padding: 9px 0; border-bottom: 1px solid var(--edge); font-variant-numeric: tabular-nums; }
+    .prediction-wallet strong, .prediction-option b { color: var(--gold); }
+    .prediction-period { margin: 12px 0; flex-wrap: wrap; }
+    .prediction-period select { width: auto; max-width: 100%; }
+    .prediction-ticket { margin: 10px 0; padding: 12px; border: 1px solid #665944; border-radius: 8px; background: #232832; }
+    .prediction-ticket h3 { font-size: 16px; margin: 0; overflow-wrap: anywhere; }
+    .prediction-ticket small, #prediction-state, #bid-help { color: #d2c7af; }
+    .prediction-options { display: grid; gap: 5px; margin-top: 8px; }
+    .prediction-option { width: 100%; min-height: 42px; padding: 7px 10px; text-align: left; }
+    .prediction-option:disabled { opacity: 1; }
+    .prediction-option.correct { border-color: #8bc8a0; background: #233b32; }
+    .prediction-option span { flex: 1; }
+    .prediction-option small { font-size: 11px; }
+    .prediction-receipt { color: #a6d6af; font-size: 13px; }
+    .prediction-ranking { padding-left: 0; }
+    .prediction-ranking li { border-bottom: 1px solid #514b42; padding: 5px; }
+    #bet-dialog { width: min(24rem, 90vw); }
+    #bet-dialog h2 { font-size: 18px; }
+    #bet-dialog .utility { flex-wrap: wrap; margin-top: 10px; }
+    #bet-error { color: #ffa89e; }
+    #recovery-info { overflow-wrap: anywhere; }
+    #chat-log {
+      max-height: min(54dvh, 460px);
+      min-height: 140px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      display: grid;
+      gap: 9px;
+      align-content: start;
+      padding: 9px;
+      background: #171d25;
+      border: 1px solid #665944;
+      border-radius: 8px;
+    }
+    .chat-row {
+      display: flex;
+      gap: 6px;
+      align-items: flex-start;
+      max-width: 92%;
+    }
+    .chat-row .choice-art {
+      width: 31px;
+      height: 36px;
+      background: #30343c;
+      border-radius: 5px;
+      padding: 2px;
+    }
+    .chat-row .chat-text {
+      background: #333942;
+      border-radius: 6px;
+      padding: 5px 8px;
+      margin: 2px 0 0;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
+    .chat-row.mine {
+      justify-self: end;
+      flex-direction: row-reverse;
+      text-align: right;
+    }
+    .chat-row.mine .chat-text {
+      background: #4c422d;
+    }
+    .chat-system {
+      color: var(--muted);
+      text-align: center;
+      font-size: 13px;
+      overflow-wrap: anywhere;
+    }
+    #speech {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    #speech label {
+      flex: 1;
+    }
+    #speech input {
+      min-width: 0;
+    }
+    .hold.armed {
+      background: #57452f;
+    }
+  </style>
+  <main>
+    <header>
+      <img id="pennant" alt="" hidden />
+      <h1 id="title">沉浸模式</h1>
+      <small id="place"></small>
+      <div id="top"></div>
+      <nav id="nav"></nav>
+    </header>
+    <nav id="page-controls" aria-label="页面操作"></nav>
+    <p id="msg" role="status" aria-live="polite"></p>
+    <section id="pair">
+      <p id="welcome"></p>
+      <form id="audience-profile" hidden>
+        <label>观众 ID<input id="viewer-id" maxlength="18" required autocomplete="nickname" /></label>
+        <div>
+          <h2>选择形象</h2>
+          <div id="avatars" class="avatar-grid"></div>
+        </div>
+        <details><summary>使用观众找回码</summary>
+          <label>找回码<input id="recovery-input" maxlength="32" autocomplete="off" /></label>
+        </details>
+        <button id="enter-audience" class="prime" type="submit" disabled>进入剧场</button>
+      </form>
+      <button id="join" class="prime">确认接管</button>
+    </section>
+    <section id="desk" hidden>
+      <details id="battleInfo" hidden>
+        <summary>场上生命与状态</summary>
+        <p id="units"></p>
+      </details>
+      <h2 id="actionTitle">当前选项</h2>
+      <div id="actions"></div>
+      <section id="team" hidden>
+        <h2>出战队伍</h2>
+        <div id="rows"></div>
+      </section>
+    </section>
+    <section id="guest" hidden>
+      <nav class="audience-tabs" aria-label="观众功能">
+        <button id="seat-tab" type="button" aria-controls="seat-view" aria-pressed="true">挑选座位</button>
+        <button id="bet-tab" type="button" aria-controls="bet-view" aria-pressed="false">剧场竞猜</button>
+        <button id="chat-tab" type="button" aria-controls="chat-view" aria-pressed="false">发送弹幕</button>
+      </nav>
+      <div id="seat-view" class="panel">
+        <div class="audience-seat-status">
+          <strong id="seat"></strong>
+          <button id="stand" type="button" hidden>离座</button>
+        </div>
+        <div id="stage-facing">舞台</div>
+        <div id="chairs" class="seat-grid"></div>
+      </div>
+      <section id="bet-view" class="panel" hidden>
+        <p id="prediction-state" role="status">正式讨伐开始后开放竞猜。</p>
+        <div id="prediction-content" hidden>
+          <div class="prediction-wallet"><span>注币 <strong id="chips"></strong></span><span>彩币 <strong id="prizes"></strong></span></div>
+          <div class="prediction-period"><label>竞猜场次 <select id="prediction-floor"></select></label><strong id="prediction-coverage"></strong></div>
+          <details><summary>竞猜规则</summary><p>每层发放 10,000 注币，余额可以留到下一层。每题至少下注 100，可分押或追加至可用余额。进入本层最终首领战时封盘，系统为每道漏押题随机补 100。每个选项有 100 注币底池，赔率随全场下注浮动。猜中按封盘倍率发放彩币，取整到个位。四层累计彩币最高者获胜，同分并列。</p></details>
+          <div id="prediction-tickets"></div>
+          <details id="prediction-board"><summary>彩币排行榜</summary><ol class="prediction-ranking" id="rankings"></ol></details>
+        </div>
+      </section>
+      <div id="chat-view" hidden>
+        <div id="chat-log" role="log" aria-label="弹幕记录" tabindex="0"></div>
+        <form id="speech">
+          <label>弹幕<input id="line" maxlength="80" required autocomplete="off" /></label>
+          <button class="prime" type="submit">发送</button>
+        </form>
+      </div>
+      <details>
+        <summary id="online-count">在线观众</summary>
+        <ul id="audience-online"></ul>
+      </details>
+      <details id="recovery-info"><summary>我的观众找回码</summary><p>换设备时，用同一观众 ID 和此码找回注单。</p><code id="recovery-code"></code></details>
+    </section>
+    <section id="invite" hidden>
+      <h2>观众入场</h2>
+      <img id="code" alt="观众入场二维码" />
+      <label>观众邀请链接<input id="audience-invite-link" readonly /></label>
+      <button id="copy-audience-invite" type="button">复制观众链接</button>
+    </section>
+    <footer id="foot" hidden>
+      <button id="show" hidden>观众二维码</button><button id="leave">退出沉浸模式</button>
+    </footer>
+    <dialog id="bet-dialog">
+      <form id="bet-form">
+        <h2 id="bid-title"></h2><p id="bid-odds"></p>
+        <label>下注金额（注币）<input id="bid-amount" type="number" inputmode="numeric" min="1" step="1" required /></label>
+        <small id="bid-help"></small><p role="alert" id="bet-error"></p>
+        <div class="utility"><button type="button" id="bid-all">用尽可用注币</button><button type="button" id="bid-cancel">取消</button>
+        <button type="submit" class="prime" id="bid-submit">确认下注</button></div>
+      </form>
+    </dialog>
+    <dialog id="itemPreview">
+      <h2 id="itemTitle"></h2>
+      <img id="itemArt" alt="" />
+      <div id="itemDetail"></div>
+      <div class="utility">
+        <button id="candidateRecruit" class="prime" hidden>招募</button>
+        <form method="dialog"><button>返回</button></form>
+      </div>
+    </dialog>
+  </main>
+  <script>
+    "use strict";
+    const $ = (id) => document.getElementById(id),
+      [role, invite] = location.hash.slice(1).split(".");
+    let token = "",
+      seq = 0,
+      busy = false,
+      ended = false,
+      polling = false,
+      lastControls = "",
+      lastPage = "",
+      lastTeam = "",
+      lastTop = "",
+      lastSeen = Date.now(),
+      formationDrag = null,
+      ignorePortraitClickUntil = 0,
+      chatCursor = 0,
+      chosenAvatar = "",
+      audienceRoster = "";
+    const notice = (t) => ($("msg").textContent = t);
+    function el(tag, words) {
+      const node = document.createElement(tag);
+      if (words != null) node.textContent = words;
+      return node;
+    }
+    async function request(op, extra = {}) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      try {
+        const response = await fetch("/room", {
+          signal: controller.signal,
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ op, token: token || invite, cursor: chatCursor, ...extra }),
+          cache: "no-store",
+        });
+        if (!response.ok) throw Error("电脑连接失败");
+        const data = await response.json();
+        lastSeen = Date.now();
+        if (data.status === "ended") {
+          finish(data.error || "已退出沉浸模式");
+          return null;
+        }
+        if (data.error) {
+          notice(data.error);
+          return null;
+        }
+        return data;
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+    function finish(text) {
+      ended = true;
+      token = "";
+      for (const id of ["pair", "guest", "desk", "foot", "invite"]) $(id).hidden = true;
+      $("title").textContent = "已离场";
+      $("nav").replaceChildren();
+      $("page-controls").replaceChildren();
+      $("top").replaceChildren();
+      $("place").textContent = "";
+      $("itemPreview").close();
+      $("bet-dialog").close();
+      notice(text);
+    }
+    function live(data) {
+      if (!data) return;
+      if (role === "a" && (data.status === "audience" || data.status === "waiting")) {
+        showAudience(data.audience, data.status === "waiting");
+      } else if (role === "m" && data.desk) {
+        draw(data.desk);
+      }
+    }
+    function showAudience(data, waiting) {
+      $("guest").hidden = false;
+      $("title").textContent = "观众席";
+      $("place").textContent = waiting ? "剧场尚未开幕" : "";
+      $("seat").textContent = data.seat ? "你坐在 " + data.seat + " 号位" : "尚未入座";
+      $("stand").hidden = !data.seat;
+
+      showPredictions(data.predictions, data.identityConflict);
+      const viewers = JSON.stringify(data.online);
+      if (viewers !== audienceRoster) {
+        audienceRoster = viewers;
+        $("online-count").textContent = "在线观众 " + data.online.length;
+        $("audience-online").replaceChildren(
+          ...data.online.map((viewer) => {
+            const row = el("li");
+            if (viewer.art) row.append(artwork(viewer.art));
+            row.append(el("span", viewer.viewerId));
+            return row;
+          }),
+        );
+        $("chairs").replaceChildren(
+          ...Array.from({ length: 8 }, (_, index) => {
+            const number = index + 1;
+            const occupant = data.online.find((viewer) => viewer.seat === number);
+            const own = number === data.seat;
+            const button = el("button");
+            button.disabled = Boolean(occupant);
+            button.setAttribute("aria-pressed", String(own));
+            button.setAttribute("aria-label", number + " 号位，" + (occupant?.viewerId || "空位"));
+            button.append(el("strong", String(number)));
+            if (occupant?.art) button.append(artwork(occupant.art));
+            button.append(el("span", own ? "你的" : occupant?.viewerId || "空位"));
+            button.onclick = () => audienceAction("seat", { id: number });
+            return button;
+          }),
+        );
+      }
+
+      const feed = $("chat-log");
+      const keepBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 30 || $("chat-view").hidden;
+      for (const entry of data.messages) {
+        if (entry.number <= chatCursor) continue;
+        chatCursor = entry.number;
+        if (entry.departure) {
+          const system = el("div", entry.text);
+          system.className = "chat-system";
+          feed.append(system);
+          continue;
+        }
+        const row = group("chat-row" + (entry.viewerId === data.viewerId ? " mine" : ""));
+        if (entry.art) row.append(artwork(entry.art));
+        const text = el("p", entry.text);
+        text.className = "chat-text";
+        row.append(group("", [el("small", entry.viewerId), text]));
+        feed.append(row);
+      }
+      while (feed.childElementCount > 100) feed.firstElementChild.remove();
+      if (keepBottom) feed.scrollTop = feed.scrollHeight;
+    }
+    function audienceTab(tab) {
+      for (const page of ["seat", "bet", "chat"]) {
+        $(page + "-view").hidden = page !== tab;
+        $(page + "-tab").setAttribute("aria-pressed", String(page === tab));
+      }
+      if (tab === "chat") $("chat-log").scrollTop = $("chat-log").scrollHeight;
+    }
+    let predictions, selectedFloor = "", lastMarket = "", lastPredictionDraw = "", bid = null;
+    const coins = (n) => n.toLocaleString("zh-CN");
+    const multiplier = (odds) => (odds / 100).toFixed(2) + " 倍";
+    const onQuestion = (q) => q.options.reduce((sum, option) => sum + option.mine, 0);
+    function showPredictions(book, conflict) {
+      predictions = book;
+      const current = book?.floors?.find((m) => m.floor === book.floor);
+      $("prediction-content").hidden = !book?.floors?.length;
+      if (!book?.floors?.length) {
+        $("prediction-state").textContent = "正式讨伐开始后开放竞猜。";
+        $("bet-tab").textContent = "剧场竞猜";
+        lastMarket = lastPredictionDraw = "";
+        if ($("bet-dialog").open) $("bet-dialog").close();
+        return;
+      }
+      if ((current?.key || "") !== lastMarket) {
+        lastMarket = current?.key || "";
+        selectedFloor = lastMarket;
+      }
+      const card = book.floors.find((m) => m.key === selectedFloor) || book.floors[book.floors.length - 1];
+      const covered = card.questions.filter((q) => onQuestion(q) > 0).length;
+      $("bet-tab").textContent = book.finished ? "竞猜总榜" : current?.settled ? "竞猜揭晓" : "剧场竞猜";
+      $("prediction-state").textContent = conflict ? "此 ID 已有竞猜记录，用原设备的找回码重新入场即可领取。" :
+        book.finished ? "四层竞猜结束，彩币总榜已公布。" :
+        card.settled ? "本层答案已揭晓，彩币已发放。" :
+        card.locked ? "已封盘，等待本层战斗结果。" :
+        "进入" + (card.floor === 4 ? "赤月猎王战" : "本层首领战") + "时封盘。";
+      $("chips").textContent = coins(book.chips);
+      $("prizes").textContent = coins(book.prizes);
+      $("prediction-coverage").textContent = card.entered ? "已下注 " + covered + " / " + card.questions.length : "旁观";
+      const picker = $("prediction-floor");
+      if (picker.options.length !== book.floors.length || picker.lastElementChild?.value !== book.floors[book.floors.length - 1].key) {
+        picker.replaceChildren(...book.floors.map((m) => new Option("第 " + m.floor + " 层 · " + m.region, m.key)));
+      }
+      picker.value = card.key;
+      const snapshot = JSON.stringify([card, book.standings, book.finished]);
+      if (lastPredictionDraw !== snapshot) {
+        lastPredictionDraw = snapshot;
+        $("prediction-tickets").replaceChildren(...card.questions.map((q, i) => {
+          const ticket = el("article");
+          ticket.className = "prediction-ticket";
+          ticket.append(el("h3", (i + 1) + ". " + q.title));
+          if (q.detail) ticket.append(el("small", q.detail));
+          const options = group("prediction-options");
+          for (const [j, o] of q.options.entries()) {
+            const button = el("button");
+            button.type = "button";
+            button.className = "prediction-option" + (card.settled && q.answer === j ? " correct" : "");
+            button.disabled = card.locked || !card.entered;
+            button.append(el("span", (card.settled && q.answer === j ? "✓ " : "") + o.name));
+            if (o.mine) button.append(el("small", "已押 " + coins(o.mine)));
+            button.append(el("b", multiplier(o.odds)));
+            button.onclick = () => openBid(card.key, i, j);
+            options.append(button);
+          }
+          ticket.append(options);
+          const summary = [];
+          if (q.automatic) summary.push("系统补注 100");
+          if (card.settled) {
+            summary.push(q.answer < 0 ? "本题未发生" : "答案 · " + q.options[q.answer].name);
+            if (q.refund) summary.push("退回 " + coins(q.refund) + " 注币");
+            if (card.entered && q.answer >= 0) summary.push("获得 " + coins(q.prize) + " 彩币");
+          }
+          if (summary.length) {
+            const receipt = el("p", summary.join(" · "));
+            receipt.className = "prediction-receipt";
+            ticket.append(receipt);
+          }
+          return ticket;
+        }));
+        let place = 0;
+        $("rankings").replaceChildren(...book.standings.map((row, i, all) => {
+          if (!i || row.prizes !== all[i - 1].prizes) place = i + 1;
+          const li = el("li");
+          li.append(el("span", place + ". " + row.name), el("b", coins(row.prizes) + " 彩币"));
+          return li;
+        }));
+        if (book.finished) $("prediction-board").open = true;
+      }
+      if ($("bet-dialog").open) updateBid();
+    }
+    $("prediction-floor").onchange = (e) => {
+      selectedFloor = e.target.value;
+      showPredictions(predictions, false);
+    };
+    function openBid(key, question, option) {
+      bid = { key, question, option };
+      $("bid-amount").value = 100;
+      $("bet-error").textContent = "";
+      updateBid();
+      $("bet-dialog").showModal();
+    }
+    function updateBid() {
+      const card = predictions?.floors.find((m) => m.key === bid?.key);
+      if (!card || card.locked || !card.entered) { $("bet-dialog").close(); return; }
+      const q = card.questions[bid.question], o = q.options[bid.option];
+      const reserve = 100 * card.questions.filter((other) => other !== q && onQuestion(other) === 0).length;
+      const allowed = predictions.chips - reserve;
+      const input = $("bid-amount");
+      input.min = onQuestion(q) ? 1 : 100;
+      input.max = allowed;
+      $("bid-title").textContent = q.title;
+      $("bid-odds").textContent = o.name + " · 当前 " + multiplier(o.odds) + " · 按封盘赔率派奖";
+      $("bid-help").textContent = "可用 " + coins(allowed) + " 注币" + (reserve ? "，另为未下注题目预留 " + reserve : "");
+      $("bid-submit").disabled = busy || allowed < Number(input.min);
+    }
+    $("bid-all").onclick = () => { $("bid-amount").value = $("bid-amount").max; };
+    $("bid-cancel").onclick = () => $("bet-dialog").close();
+    $("bet-form").onsubmit = async (event) => {
+      event.preventDefault();
+      if (!bid || busy || !$("bid-amount").reportValidity()) return;
+      const card = predictions.floors.find((m) => m.key === bid.key);
+      if (!card || card.locked) { $("bet-dialog").close(); return; }
+      const amount = Number($("bid-amount").value);
+      if (!Number.isSafeInteger(amount)) return;
+      const ok = await audienceAction("bet", { market: card.key, revision: card.revision, question: bid.question, option: bid.option, amount });
+      if (ok) { $("bet-dialog").close(); notice("已下注 " + coins(amount) + " 注币"); }
+      else { $("bet-error").textContent = $("msg").textContent; updateBid(); }
+    };
+    async function audienceAction(op, data) {
+      if (busy || ended) return false;
+      busy = true;
+      seq++;
+      notice("");
+      try {
+        const reply = await request(op, data);
+        live(reply);
+        return Boolean(reply);
+      } catch {
+        notice("连接中断，请重试");
+        return false;
+      } finally {
+        busy = false;
+      }
+    }
+    async function loadAvatarChoices() {
+      try {
+        const result = await request("cast");
+        if (!result?.avatars) return;
+        const choices = result.avatars.map((avatar) => {
+          const button = el("button");
+          button.type = "button";
+          button.setAttribute("aria-pressed", "false");
+          if (avatar.art) button.append(artwork(avatar.art));
+          button.append(el("span", avatar.name));
+          button.onclick = () => {
+            chosenAvatar = avatar.key;
+            choices.forEach((choice) => choice.setAttribute("aria-pressed", String(choice === button)));
+            $("enter-audience").disabled = false;
+          };
+          return button;
+        });
+        $("avatars").replaceChildren(...choices);
+      } catch {
+        notice("无法获取观众形象，请检查局域网连接后刷新");
+      }
+    }
+    function draw(d) {
+      $("desk").hidden = false;
+      $("team").hidden = d.page !== "stage" || !d.members.length;
+      $("title").textContent = d.title;
+      $("place").textContent = d.location || "";
+      const top = JSON.stringify(d.top);
+      if (top !== lastTop) {
+        lastTop = top;
+        $("top").replaceChildren(...(d.top || []).map((t) => el("span", t)));
+      }
+      if (d.banner) document.documentElement.style.setProperty("--banner", "url(" + d.banner + ")");
+      if (d.scroll) document.documentElement.style.setProperty("--scroll", "url(" + d.scroll + ")");
+      if (d.pennant && $("pennant").getAttribute("src") !== d.pennant) {
+        $("pennant").src = d.pennant;
+        $("pennant").hidden = false;
+      }
+      const team = JSON.stringify([d.members, d.battleStatus]);
+      if (team !== lastTeam) {
+        lastTeam = team;
+        $("rows").replaceChildren(...d.members.map((m) => homeMember(m, d.battleStatus)));
+      }
+      $("battleInfo").hidden = d.page !== "stage" || !d.battleStatus || !d.combatants?.length;
+      $("units").textContent = d.battleStatus ? (d.combatants || []).join("\n") : "";
+      const pageChanged = lastPage !== d.page;
+      lastPage = d.page;
+      if (pageChanged) {
+        window.scrollTo(0, 0);
+        $("invite").hidden = true;
+        $("itemPreview").close();
+      }
+      const key = JSON.stringify(d.controls);
+      if (key === lastControls && !pageChanged) return;
+      if (!pageChanged && formationDrag) return;
+      if (pageChanged && formationDrag) stopDrag();
+      if (!pageChanged && document.activeElement?.matches("#actions input:not([type=range]),#actions select"))
+        return;
+      lastControls = key;
+      const nav = d.controls.filter((c) => c.toolbar),
+        actions = d.controls.filter((c) => !c.toolbar && c.kind !== "town-return" && c.kind !== "page-close"),
+        pageControls = d.controls.filter((c) => c.kind === "page-close"),
+        townReturn = d.controls.find((c) => c.kind === "town-return");
+      $("nav").replaceChildren(...nav.map((c) => control(c)));
+      $("page-controls").replaceChildren(...pageControls.map((c) => control(c)));
+      const area = $("actions");
+      area.classList.toggle("option-grid", d.page === "stage" || d.page === "starter-draft");
+      if (d.page === "party-editor") area.replaceChildren(...formation(actions));
+      else if (d.page === "loadout-popup") area.replaceChildren(...loadout(actions));
+      else area.replaceChildren(...actions.map((c) => control(c)));
+      if (townReturn) area.prepend(control(townReturn));
+      $("actionTitle").hidden =
+        (!townReturn && !actions.some((c) => c.kind !== "note")) || d.page !== "stage";
+    }
+    function artwork(url, cls = "choice-art") {
+      const image = el("img");
+      image.alt = "";
+      image.src = url;
+      image.className = cls;
+      return image;
+    }
+    function group(cls, children = []) {
+      const node = el("div");
+      node.className = cls;
+      node.append(...children);
+      return node;
+    }
+    function homeMember(m, inBattle) {
+      const row = el("article");
+      row.className = "panel home-member";
+      const info = group("home-name", [
+        ...(m.portrait ? [artwork(m.portrait)] : []),
+        group("", [el("small", m.position + " 号位"), el("b", m.name || "空位")]),
+      ]);
+      row.append(info);
+      if (m.name) {
+        const gear = (m.equipment || []).filter((name) => name !== "空槽");
+        row.append(
+          group("", [el("b", "装备"), el("small", gear.join("、") || "空")]),
+          group("", [el("b", "技能"), el("small", (m.skills || []).join("、") || "未学习")]),
+        );
+        if (inBattle)
+          row.append(
+            group("combat", [
+              el("small", "生命 " + m.hp + "/" + m.maxHp + "　能量 " + m.energy + "/" + m.capacity),
+            ]),
+          );
+      }
+      return row;
+    }
+    function stopDrag() {
+      const drag = formationDrag;
+      formationDrag = null;
+      cancelAnimationFrame(drag.scrollFrame);
+      drag.target?.classList.remove("drop-target");
+      drag.origin.classList.remove("portrait-dragging");
+      drag.ghost?.remove();
+      if (drag.origin.hasPointerCapture(drag.pointer)) drag.origin.releasePointerCapture(drag.pointer);
+    }
+    function pointDrag(drag) {
+      const hit = document.elementFromPoint(drag.clientX, drag.clientY)?.closest("[data-slot]");
+      const target = hit === drag.origin.closest("[data-slot]") ? null : hit;
+      if (target === drag.target) return;
+      drag.target?.classList.remove("drop-target");
+      drag.target = target;
+      drag.target?.classList.add("drop-target");
+    }
+    function scrollDrag(drag) {
+      const edge = 64;
+      const offset =
+        drag.clientY < edge ? drag.clientY - edge : Math.max(0, drag.clientY - innerHeight + edge);
+      if (offset) {
+        window.scrollBy(0, Math.max(-14, Math.min(14, offset / 4)));
+        pointDrag(drag);
+      }
+      drag.scrollFrame = requestAnimationFrame(() => scrollDrag(drag));
+    }
+    function enableDrag(button, action, url) {
+      button.classList.add("portrait-draggable");
+      button.draggable = false;
+      button.oncontextmenu = (e) => e.preventDefault();
+      button.ondragstart = (e) => e.preventDefault();
+      button.onpointerdown = (e) => {
+        if (e.button !== 0 || !e.isPrimary || formationDrag || busy) return;
+        formationDrag = { origin: button, pointer: e.pointerId, x: e.clientX, y: e.clientY };
+        button.setPointerCapture(e.pointerId);
+      };
+      button.onpointermove = (e) => {
+        const drag = formationDrag;
+        if (drag?.pointer !== e.pointerId) return;
+        if (!drag.ghost && Math.hypot(drag.x - e.clientX, drag.y - e.clientY) < 7) return;
+        drag.clientX = e.clientX;
+        drag.clientY = e.clientY;
+        if (!drag.ghost) {
+          drag.ghost = url ? artwork(url, "drag-ghost") : group("drag-ghost", [el("span", action.label)]);
+          document.body.append(drag.ghost);
+          button.classList.add("portrait-dragging");
+          drag.scrollFrame = requestAnimationFrame(() => scrollDrag(drag));
+        }
+        drag.ghost.style.left = e.clientX + "px";
+        drag.ghost.style.top = e.clientY + "px";
+        pointDrag(drag);
+      };
+      button.onpointerup = (e) => {
+        const drag = formationDrag;
+        if (drag?.pointer !== e.pointerId) return;
+        const destination = drag.target?.dataset.slot;
+        if (drag.ghost) ignorePortraitClickUntil = performance.now() + 330;
+        stopDrag();
+        if (destination) act(action, destination);
+      };
+      button.onlostpointercapture = button.onpointercancel = (e) => {
+        if (formationDrag?.pointer === e.pointerId) stopDrag();
+      };
+    }
+    function formation(controls) {
+      const header = group(
+        "utility",
+        controls.filter((c) => !c.section).map((c) => control(c)),
+      );
+      const seat = (key, position) => {
+        const actions = controls.filter((c) => c.section === key);
+        const open = actions.find((c) => c.kind === "portrait");
+        const move = actions.find((c) => c.kind === "move");
+        const name = open?.label.replace(/^打开|的面板和背包$|^查看|的合约$|^替换/g, "") || "空位";
+        const button = open ? el("button") : el("div");
+        button.className = "portrait";
+        if (open) {
+          button.setAttribute("aria-label", open.label);
+          button.disabled = open.disabled;
+          button.onclick = () => {
+            if (performance.now() >= ignorePortraitClickUntil) act(open);
+          };
+        }
+        if (move && !move.disabled) enableDrag(button, move, open?.art);
+        const tint = { warrior: "#bd9070", mage: "#b197d0", archer: "#8bb48a", support: "#84b6c8" }[
+          open?.tone
+        ];
+        if (tint) button.style.setProperty("--frame", tint);
+        const positionText = el("small", position);
+        positionText.className = "position";
+        button.append(positionText);
+        if (open?.art) button.append(artwork(open.art));
+        else button.append(group("blank-art", [el("span", "◇")]));
+        button.append(el("b", name));
+        const row = el("article");
+        row.className = "roster-seat";
+        row.dataset.slot = key;
+        row.append(button);
+        const tools = actions.filter((c) => c.kind !== "move" && c.kind !== "portrait");
+        if (tools.length)
+          row.append(
+            group(
+              "utility",
+              tools.map((c) => control(c, c.label.split(" · ")[0])),
+            ),
+          );
+        return row;
+      };
+      return [
+        header,
+        el("h2", "出战队伍"),
+        group(
+          "roster-grid",
+          [1, 2, 3, 4].map((n) => seat("edit-position-" + n, n + " 号位")),
+        ),
+        el("h2", "替补"),
+        group(
+          "roster-grid",
+          [1, 2].map((n) => seat("reserve-position-" + n, "替补 " + n)),
+        ),
+      ];
+    }
+    function employeeChart(ratings) {
+      const canvas = el("canvas");
+      canvas.width = 680;
+      canvas.height = 350;
+      canvas.setAttribute("role", "img");
+      canvas.setAttribute(
+        "aria-label",
+        ratings.map((r) => r.label + " " + r.value + "，5 点时" + r.bonus).join("，"),
+      );
+      const ctx = canvas.getContext("2d");
+      ctx.scale(2, 2);
+      const x = 170,
+        y = 88,
+        radius = 49;
+      const point = (i, scale) => {
+        const angle = (i * Math.PI) / 3 - Math.PI / 2;
+        return [x + Math.cos(angle) * radius * scale, y + Math.sin(angle) * radius * scale];
+      };
+      const polygon = (scale) => {
+        ctx.beginPath();
+        ratings.forEach((rating, i) => {
+          const [px, py] = point(i, scale(rating));
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.closePath();
+      };
+      for (let i = 1; i <= 5; i++) {
+        polygon(() => i / 5);
+        ctx.strokeStyle = i === 5 ? "#b3a284" : "#655b50";
+        ctx.stroke();
+      }
+      for (let i = 0; i < ratings.length; i++) {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(...point(i, 1));
+        ctx.strokeStyle = "#655b50";
+        ctx.stroke();
+      }
+      polygon((rating) => rating.value / 5);
+      ctx.fillStyle = "#e9c88360";
+      ctx.fill();
+      ctx.strokeStyle = "#edcf94";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.textAlign = "center";
+      ratings.forEach((rating, i) => {
+        const [px, py] = point(i, i % 3 === 0 ? 1.45 : 2.02);
+        ctx.fillStyle = "#f5e9d2";
+        ctx.font = "13px system-ui";
+        ctx.fillText(rating.label, px, py - 4);
+        ctx.fillStyle = "#edcf94";
+        ctx.font = "bold 15px system-ui";
+        ctx.fillText(rating.value, px, py + 13);
+      });
+      return canvas;
+    }
+    function dossier(get) {
+      const ratings = get("dossier").find((c) => c.kind === "ratings");
+      const section = (name, words, children) =>
+        group("dossier-section " + name, [el("h3", words), ...children]);
+      return group("dossier", [
+        ...(ratings ? [section("dossier-radar", "员工属性", [employeeChart(ratings.ratings)])] : []),
+        ...get("dossier")
+          .filter((c) => c !== ratings)
+          .map((c) => control(c)),
+        section("performance", "业绩", [
+          group(
+            "employee-metrics",
+            get("dossier-performance")
+              .filter((c) => c.kind === "metric")
+              .map((c) => {
+                const tile = group("", [el("small", c.label), el("strong", c.value)]);
+                if (c.detail) tile.title = c.detail;
+                return tile;
+              }),
+          ),
+        ]),
+        section(
+          "thoughts",
+          "想法",
+          get("dossier-thoughts")
+            .filter((c) => c.label !== "想法")
+            .map((c) => control(c)),
+        ),
+        section(
+          "goals",
+          "目标",
+          get("dossier-goals")
+            .filter((c) => c.label !== "目标")
+            .map((c) =>
+              c.kind === "goal" ? group("employee-goal", [el("p", c.label), el("b", c.value)]) : control(c),
+            ),
+        ),
+      ]);
+    }
+    function loadout(controls) {
+      const get = (section) => controls.filter((c) => (c.section || "") === section);
+      const main = get("");
+      const name = main.find((c) => c.kind === "note");
+      const close = main.find((c) => c.kind === "button" && c.label === "关闭");
+      const upper = group("panel", [
+        group(
+          "member-tabs",
+          get("member-tabs").map((c) => control(c)),
+        ),
+        group("loadout-label", [el("h2", name?.label || "角色装备"), ...(close ? [control(close)] : [])]),
+        group(
+          "utility",
+          get("detail-tabs").map((c) => control(c)),
+        ),
+        ...main.filter((c) => c !== name && c !== close).map((c) => control(c)),
+      ]);
+      const profile = get("profile");
+      const portrait = profile.find((c) => c.kind === "art");
+      if (profile.length)
+        upper.append(
+          group("profile", [
+            ...(portrait ? [artwork(portrait.art, "profile-art")] : []),
+            group(
+              "",
+              profile.filter((c) => c !== portrait).map((c) => control(c)),
+            ),
+          ]),
+        );
+      const unequip = new Map(controls.filter((c) => c.kind === "unequip").map((c) => [c.slot, c]));
+      if (get("equipped").length || get("learned").length)
+        upper.append(
+          group(
+            "slot-grid",
+            [
+              ["equipped", "装备"],
+              ["learned", "已学技能"],
+            ].map(([name, label]) =>
+              group("", [
+                el("h3", label),
+                ...get(name)
+                  .filter((c) => c.kind === "slot")
+                  .map((c) => control(c, c.label.replace(/^选择/, ""), unequip.get(c.slot))),
+              ]),
+            ),
+          ),
+        );
+      if (get("dossier").length) return [upper, dossier(get)];
+      const tabs = get("pack-tabs");
+      const books = tabs.some((c) => c.label === "技能书" && c.selected);
+      const selectedSlot = controls.find((c) => c.kind === "slot" && c.selected);
+      const contents = get("pack-items");
+      const pack = group("panel", [
+        el("h2", "共享背包"),
+        group(
+          "utility pack-tabs",
+          tabs.map((c) => control(c)),
+        ),
+        ...(!contents.length && !books ? [el("p", "共享背包里暂时没有装备")] : []),
+        ...(selectedSlot
+          ? [
+              group("item-note", [
+                el("p", selectedSlot.label.replace(/^选择/, "已选") + "。点击可用物品即可放入。"),
+                ...(selectedSlot.detail ? [el("p", selectedSlot.detail)] : []),
+              ]),
+            ]
+          : []),
+        group(
+          "pack-grid" + (books ? " book" : ""),
+          contents.map((c) => control(c, c.label.replace(/^放入/, ""))),
+        ),
+        group(
+          "utility pack-footer",
+          get("pack")
+            .filter((c) => c.label !== "共享背包")
+            .map((c) => control(c)),
+        ),
+      ]);
+      return [upper, pack];
+    }
+    function preview(c) {
+      $("itemTitle").textContent = c.label;
+      const market = c.kind === "candidate";
+      $("itemDetail").classList.toggle("candidate-info", market);
+      $("itemDetail").replaceChildren(
+        ...(c.detail || "")
+          .split("\n")
+          .filter(Boolean)
+          .map((line) => {
+            const note = el("p", line);
+            if (market)
+              note.className =
+                { 被动: "passive", 特性: "trait", 性格: "personality" }[line.split("：")[0]] || "";
+            return note;
+          }),
+      );
+      const recruit = $("candidateRecruit");
+      recruit.hidden = !market;
+      recruit.onclick = market
+        ? () => {
+            $("itemPreview").close();
+            act(c);
+          }
+        : null;
+      $("itemArt").hidden = !c.art;
+      if (c.art) $("itemArt").src = c.art;
+      $("itemPreview").showModal();
+    }
+    async function act(c, value = "") {
+      if (busy || ended) return;
+      busy = true;
+      notice("");
+      try {
+        live(await request("act", { id: c.id, label: c.label, value, sequence: ++seq }));
+      } catch {
+        notice("未收到确认，正在刷新当前状态");
+      } finally {
+        busy = false;
+      }
+    }
+    function control(c, displayLabel = c.label, holdAction = null) {
+      if (c.kind === "art") {
+        const image = el("img");
+        image.src = c.art;
+        image.alt = "图鉴插图";
+        image.style = "max-height:150px;max-width:100%;object-fit:contain";
+        return image;
+      }
+      if (c.kind === "note") return el("p", c.label);
+      if (["number", "text", "range", "select"].includes(c.kind)) {
+        const wrap = el("label", c.label),
+          input = el(c.kind === "select" ? "select" : "input");
+        if (c.kind === "select") for (const s of c.choices || []) input.append(el("option", s));
+        else input.type = c.kind;
+        if (c.kind === "range") {
+          input.min = 0;
+          input.max = 100;
+        }
+        input.value = c.value;
+        input.disabled = c.disabled;
+        input.onchange = () => {
+          input.blur();
+          act(c, input.value);
+        };
+        wrap.append(input);
+        return wrap;
+      }
+      const hold = c.kind === "hold",
+        b = el("button"),
+        text = el(
+          "span",
+          (c.kind === "toggle" ? (c.value === "1" ? "☑ " : "☐ ") : "") +
+            (hold ? "长按 · " : "") +
+            displayLabel,
+        );
+      b.className = "choice " + c.kind;
+      if (c.art) {
+        b.classList.add("illustrated");
+        b.setAttribute("aria-label", (hold ? "长按 · " : "") + displayLabel);
+        b.append(artwork(c.art));
+      }
+      if (c.selected) b.setAttribute("aria-pressed", "true");
+      if (c.tone?.startsWith("#")) b.style.setProperty("--frame", c.tone);
+      else if (c.tone === "gold" || c.tone === "diamond") {
+        b.style.setProperty("--frame", c.tone === "gold" ? "#e4bd76" : "#a4cff3");
+        b.style.background =
+          c.tone === "gold" ? "#54432b" : "linear-gradient(140deg,#454462,#36636f,#5e4664)";
+      }
+      if (c.badge) {
+        const price = el("small", c.badge);
+        price.className = "price" + (c.tone === "special" ? " special" : "");
+        text.append(price);
+      }
+      if (c.detail && c.kind !== "candidate") text.append(el("small", c.detail));
+      b.append(text);
+      b.disabled = c.disabled;
+      if (hold) {
+        bindHold(b, c);
+      } else if (holdAction && !holdAction.disabled) {
+        b.setAttribute("aria-description", "短按选择装备槽，长按后松手卸下装备");
+        bindHold(b, holdAction, () => act(c));
+      } else if (c.kind === "inspect" || c.kind === "candidate") b.onclick = () => preview(c);
+      else b.onclick = () => act(c, c.kind === "toggle" && c.value !== "1" ? "1" : "0");
+      return b;
+    }
+    function bindHold(button, action, tap) {
+      button.classList.add("hold");
+      let timer,
+        point,
+        armed = false,
+        skipClick = false;
+      const cancel = () => {
+        clearTimeout(timer);
+        point = null;
+        armed = false;
+        button.classList.remove("armed");
+      };
+      button.onpointerdown = (event) => {
+        if (event.button !== 0 || !event.isPrimary) return;
+        skipClick = false;
+        point = [event.clientX, event.clientY];
+        button.setPointerCapture(event.pointerId);
+        timer = setTimeout(() => {
+          if (tap) {
+            armed = true;
+            button.classList.add("armed");
+          } else act(action);
+        }, 420);
+      };
+      button.onpointermove = (event) => {
+        if (point && Math.hypot(event.clientX - point[0], event.clientY - point[1]) > 14) {
+          skipClick = true;
+          cancel();
+        }
+      };
+      button.onpointerup = () => {
+        const commit = armed;
+        cancel();
+        if (commit) {
+          skipClick = true;
+          act(action);
+        }
+      };
+      button.onpointercancel = button.onlostpointercapture = cancel;
+      button.oncontextmenu = (event) => event.preventDefault();
+      button.onclick = (event) => {
+        if (tap && (!skipClick || event.detail === 0)) tap();
+        else if (!tap && event.detail === 0) act(action);
+      };
+    }
+    $("welcome").textContent =
+      role === "a" ? "填写观众 ID 并选择入场形象。" : "确认后，电脑将保留舞台演出，你可以在这里管理讨伐队。";
+    if (!["a", "m"].includes(role) || !invite) {
+      $("join").disabled = true;
+      notice("请扫描电脑设置中的二维码进入");
+    } else if (role === "a") {
+      $("join").hidden = true;
+      $("audience-profile").hidden = false;
+      loadAvatarChoices();
+    }
+    const recoveryKey = (name) => "theatre.viewer." + name.trim().toLowerCase();
+    async function join(op, extra = {}) {
+      if (busy) return;
+      busy = true;
+      notice("");
+      try {
+        const data = await request(op, extra);
+        if (!data) return;
+        token = data.token;
+        $("pair").hidden = true;
+        $("foot").hidden = false;
+        if (role === "m") {
+          setAudienceInvite(data);
+          $("show").hidden = false;
+          live(await request("state"));
+        } else {
+          $("leave").textContent = "离开剧场";
+          if (data.resume) {
+            $("recovery-code").textContent = data.resume;
+            try { localStorage.setItem(recoveryKey(extra.viewerId), data.resume); } catch {}
+          }
+          live(data);
+        }
+      } catch {
+        notice("无法连接电脑，请检查局域网连接");
+      } finally {
+        busy = false;
+      }
+    }
+    $("join").onclick = () => join("confirm");
+    $("audience-profile").onsubmit = (event) => {
+      event.preventDefault();
+      const viewerId = $("viewer-id").value.trim();
+      let resume = $("recovery-input").value.trim();
+      if (!resume) { try { resume = localStorage.getItem(recoveryKey(viewerId)) || ""; } catch {} }
+      if (chosenAvatar) join("join", { viewerId, avatar: chosenAvatar, resume });
+    };
+    for (const tab of ["seat", "bet", "chat"]) $(tab + "-tab").onclick = () => audienceTab(tab);
+    $("stand").onclick = () => audienceAction("seat", { id: 0 });
+    $("speech").onsubmit = async (event) => {
+      event.preventDefault();
+      const input = $("line"),
+        text = input.value;
+      if ((await audienceAction("say", { value: text })) && input.value === text) input.value = "";
+    };
+    function setAudienceInvite(data) {
+      const art = $("code");
+      art.hidden = !data.audienceQr;
+      if (data.audienceQr) art.src = data.audienceQr;
+      $("audience-invite-link").value = data.audienceUrl || "";
+      $("copy-audience-invite").disabled = !data.audienceUrl;
+    }
+    $("show").onclick = async () => {
+      $("invite").hidden = !$("invite").hidden;
+      if ($("invite").hidden || busy) return;
+      try {
+        const data = await request("invite");
+        if (data) setAudienceInvite(data);
+      } catch {
+        notice("无法刷新观众邀请，请检查连接。");
+      }
+    };
+    $("copy-audience-invite").onclick = async () => {
+      const input = $("audience-invite-link");
+      if (navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(input.value);
+          notice("已复制观众邀请链接。");
+          return;
+        } catch {}
+      }
+      input.focus();
+      input.select();
+      notice(document.execCommand("copy") ? "已复制观众邀请链接。" : "已选中链接，可以手动复制。");
+    };
+    $("leave").onclick = async () => {
+      try {
+        await request("leave");
+      } catch {
+        finish("已断开连接");
+      }
+    };
+    addEventListener("pagehide", () => {
+      if (token)
+        navigator.sendBeacon(
+          "/room",
+          new Blob([JSON.stringify({ op: "leave", token })], { type: "application/json" }),
+        );
+    });
+    setInterval(async () => {
+      if (!token || ended || busy || polling) return;
+      polling = true;
+      const stamp = seq;
+      try {
+        const state = await request("state");
+        if (!busy && stamp === seq) live(state);
+      } catch {
+        if (Date.now() - lastSeen > 12000) finish("连接已中断，请在电脑上重新开启沉浸模式");
+      } finally {
+        polling = false;
+      }
+    }, 550);
+  </script>
+</html>

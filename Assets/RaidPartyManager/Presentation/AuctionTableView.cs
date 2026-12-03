@@ -34,6 +34,7 @@ namespace RaidPartyManager.Presentation
                 speech.text = visit.Resolved ? visit.Message + " 点空白处离场。"
                     : "还想看货就点匣子回到桌前。要离开，现在再点一次空白处。";
             }) { name = "auction-floor" };
+            blank.tooltip = "退回远景 / 离场";
             StyleTarget(blank);
             PrototypeStyle.Fill(blank);
             Add(blank);

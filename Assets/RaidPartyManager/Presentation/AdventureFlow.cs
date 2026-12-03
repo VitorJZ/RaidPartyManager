@@ -365,6 +365,7 @@ namespace RaidPartyManager.Presentation
         internal static void OpenNodeScene(string scene, bool fromTown = false, StageTurn turn = StageTurn.Automatic)
         {
             if (scene == "DockShop" && Active?.AtRecruitmentWheel == true) AutoSave(Active);
+            ImmersiveRoom.PreviewScene(scene);
             DockPlayhouse.ChangeSet(() =>
             {
                 origin = fromTown ? "Town" : "EventSelect";
@@ -421,20 +422,28 @@ namespace RaidPartyManager.Presentation
         }
 
         internal static void AddTownReturnSign(VisualElement parent, string buttonName,
-            Action returnToTown, Func<bool> visible = null)
+            Action returnToTown, Func<bool> visible = null, Action<Action> preparePhoneReturn = null)
         {
             var sign = HangingSign.Exit(buttonName, () => { if (visible == null || visible()) returnToTown(); }, icon: routeArt.NodeIcon(NodeKind.Town));
             sign.tooltip = "点击返回城镇";
             var mask = new StageSignMask(sign) { name = "town-return-sign" };
+            ImmersiveDesk.Illustrate(mask, routeArt.NodeIcon(NodeKind.Town));
+            ImmersiveDesk.Action(mask, () => "返回城镇", () =>
+            {
+                ImmersiveRoom.PreviewScene("Town");
+                if (preparePhoneReturn == null) returnToTown();
+                else preparePhoneReturn(returnToTown);
+            }, kind: "town-return");
             parent.Add(mask);
             if (visible != null)
                 sign.schedule.Execute(() => sign.style.display = visible() ? DisplayStyle.Flex : DisplayStyle.None).Every(16);
         }
 
-        internal static void AddServiceNavigation(VisualElement parent, RunTopBar bar, Func<bool> visible = null)
+        internal static void AddServiceNavigation(VisualElement parent, RunTopBar bar, Func<bool> visible = null,
+            Action<Action> preparePhoneReturn = null)
         {
             if (FromTownFacility)
-                AddTownReturnSign(parent, "return-event-select", () => bar.WhenRewardsArrive(ReturnFromNode), visible);
+                AddTownReturnSign(parent, "return-event-select", () => bar.WhenRewardsArrive(ReturnFromNode), visible, preparePhoneReturn);
             else if (OnRoute && Active.CanChooseFollowing)
                 AddFollowingSigns(parent, bar);
             else
@@ -465,6 +474,7 @@ namespace RaidPartyManager.Presentation
             // A district change must turn to the incoming set instead of holding the outgoing battle behind its signs.
             bool signs = origin != "Town" && Active?.CrossingChapter != true &&
                 (!IsBattleScene(destination) || Active?.Current?.Resolved == true);
+            ImmersiveRoom.PreviewScene(origin == "Town" ? "Town" : "EventSelect");
             DockPlayhouse.ChangeSet(FinishReturn, signs, destination == "TalentMarket" ? StageTurn.Reverse : StageTurn.Automatic);
         }
 

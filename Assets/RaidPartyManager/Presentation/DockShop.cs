@@ -150,7 +150,7 @@ namespace RaidPartyManager.Presentation
 
             topBar = new RunTopBar(root, party, content, OpenEditor, "open-shop-editor",
                 () => Gold, "shop-gold", expenseOverride: adventure == null ? standaloneExpenses : null);
-            if (adventure != null) AdventureFlow.AddServiceNavigation(root, topBar, () => stage.WideView);
+            if (adventure != null) AdventureFlow.AddServiceNavigation(root, topBar, () => stage.WideView, ReturnFromPhone);
             else root.Add(new StageSignMask(HangingSign.Exit("leave-shop", () => PrototypeSceneMenu.OpenStandalone("MainMenu"))));
             RunTopBar.PlaceAtTop(root, topBar);
             stage.MountShopSigns(root);
@@ -198,6 +198,7 @@ namespace RaidPartyManager.Presentation
             counterBackdrop = new VisualElement { name = "shop-counter-background" };
             PrototypeStyle.Fill(counterBackdrop);
             counterBackdrop.style.display = DisplayStyle.None;
+            ImmersiveDesk.Action(counterBackdrop, () => "离开柜台", CloseCounter, () => stage.CounterFocused);
             counterBackdrop.RegisterCallback<PointerDownEvent>(OnBackgroundDown);
             root.Add(counterBackdrop);
 
@@ -213,6 +214,7 @@ namespace RaidPartyManager.Presentation
         private Button CounterButton(string text, string name, ShopStage.Counter counter)
         {
             var button = PrototypeStyle.Button(text, name, () => OpenCounter(counter));
+            ImmersiveDesk.ShowWhen(button, () => CanOpenCounter(counter));
             button.style.justifyContent = Justify.FlexEnd;
             button.style.paddingBottom = 8;
             button.style.marginTop = button.style.marginBottom = 0;
@@ -221,6 +223,12 @@ namespace RaidPartyManager.Presentation
             button.style.unityTextOutlineColor = (Color)new Color32(35, 23, 20, 255);
             button.style.unityTextOutlineWidth = 1f;
             PrototypeStyle.Outline(button, Color.clear, 0);
+            ImmersiveDesk.Illustrate(button, Resources.Load<Texture2D>(counter switch
+            {
+                ShopStage.Counter.Equipment => "Codex/IconEquipment",
+                ShopStage.Counter.Books => "Codex/IconSkills",
+                _ => "EquipmentQualityGold"
+            }));
             stage.PlaceCounterVisit(button, counter);
             root.Add(button);
             return button;
@@ -272,6 +280,10 @@ namespace RaidPartyManager.Presentation
             offer.HoldFill = AddHoldProgress(price, "shop-hold-progress");
             view.RegisterCallback<PointerEnterEvent>(_ => { if (CanInspect(offer) && heldOffer == null) Hover(offer); });
             view.RegisterCallback<PointerLeaveEvent>(_ => { if (heldOffer == null && hovered == offer) Hover(null); });
+            ImmersiveDesk.Illustrate(view, offer.Icon, offer.Item.Description);
+            ImmersiveDesk.Action(view, () => $"购买{offer.Item.Name} · {offer.Price} 金币", () => Purchase(offer),
+                () => !offer.Sold && stage.CounterFocused && IsCounterOffer(offer) && saleWindow == null, "hold",
+                enabled: () => CanInspect(offer));
             view.RegisterCallback<PointerDownEvent>(evt => BeginPurchaseHold(evt, offer));
             return view;
         }
@@ -293,12 +305,36 @@ namespace RaidPartyManager.Presentation
             return fill;
         }
 
-        private bool CanInspect(Offer offer) => stage.CounterReady &&
+        private bool IsCounterOffer(Offer offer) =>
             stage.FocusedCounter == (offer.Item is SkillBookDefinition ? ShopStage.Counter.Books : ShopStage.Counter.Equipment);
+
+        private bool CanInspect(Offer offer) => stage.CounterReady && IsCounterOffer(offer);
+
+        private void ReturnFromPhone(Action leave)
+        {
+            CloseSale();
+            CloseRecruitment();
+            CloseCounter();
+            if (stage.WideView)
+                leave();
+            else
+            {
+                IVisualElementScheduledItem wait = null;
+                wait = root.schedule.Execute(() =>
+                {
+                    if (!stage.WideView) return;
+                    wait.Pause();
+                    leave();
+                }).Every(16);
+            }
+        }
+
+        private bool CanOpenCounter(ShopStage.Counter counter) =>
+            stage.CounterAvailable(counter) && recruitmentWindow == null && saleWindow == null && replacementPanel == null;
 
         private void OpenCounter(ShopStage.Counter counter)
         {
-            if (!stage.CounterAvailable(counter) || recruitmentWindow != null || saleWindow != null || replacementPanel != null) return;
+            if (!CanOpenCounter(counter)) return;
             ReleaseHeldRecruit();
             CancelPurchaseHold();
             Hover(null);
@@ -577,9 +613,12 @@ namespace RaidPartyManager.Presentation
 
         private void OpenEditor()
         {
-            CloseSale();
-            CloseRecruitment();
-            if (fusionPanel != null) CloseCounter();
+            if (!ImmersiveRoom.Active)
+            {
+                CloseSale();
+                CloseRecruitment();
+                if (fusionPanel != null) CloseCounter();
+            }
             CancelPurchaseHold();
             topBar.EditParty(() => stage.ShowCompany(party, content), edited: adventure == null ? BattlePrototype.MarkPartyEdited : null);
         }

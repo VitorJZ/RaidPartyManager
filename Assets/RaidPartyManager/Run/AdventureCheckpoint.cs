@@ -11,6 +11,7 @@ namespace RaidPartyManager.Run
         public int Version = CurrentVersion;
         public PartyCheckpoint Party;
         public string[] AudienceSeats;
+        public AudienceContest Predictions;
         public int Seed;
         public int Floor;
         public int Stage;

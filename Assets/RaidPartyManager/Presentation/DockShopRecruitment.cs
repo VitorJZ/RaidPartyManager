@@ -73,6 +73,7 @@ namespace RaidPartyManager.Presentation
             recruitmentWindow = new VisualElement { name = "shop-recruit-window" };
             PrototypeStyle.Fill(recruitmentWindow);
             recruitmentWindow.style.opacity = 0;
+            ImmersiveDesk.Action(recruitmentWindow, () => "离开转盘", CloseRecruitment);
             recruitmentWindow.RegisterCallback<PointerDownEvent>(OnRecruitmentBackground);
             root.Insert(root.IndexOf(recruitActorLayer), recruitmentWindow);
             RefreshRecruitmentButton();
@@ -133,6 +134,9 @@ namespace RaidPartyManager.Presentation
                 if (recruitTargets.ContainsKey(candidate)) continue;
                 var hit = new VisualElement { name = "shop-recruit-actor-" + candidate.Id, focusable = true };
                 hit.tooltip = RecruitHoldHint;
+                ImmersiveDesk.Illustrate(hit, content.PortraitFor(candidate.Id));
+                ImmersiveDesk.Action(hit, () => $"招募{candidate.Name}", () => SignHeldRecruit(candidate),
+                    () => CanHoldRecruit(candidate) && recruitment.CanSign(candidate.Id), "hold");
                 hit.RegisterCallback<PointerDownEvent>(evt => BeginRecruitPointer(evt, candidate));
                 CharacterChoicePreview.Attach(hit, candidate, content.PortraitFor(candidate.Id));
                 hit.style.display = DisplayStyle.None;
@@ -196,6 +200,11 @@ namespace RaidPartyManager.Presentation
             if (progress < 1) return;
 
             ReleaseHeldRecruit();
+            SignHeldRecruit(candidate);
+        }
+
+        private void SignHeldRecruit(CharacterDefinition candidate)
+        {
             if (!recruitment.CanSign(candidate.Id)) return;
             if (party.Members.Count >= PartyRun.RosterLimit) ShowRecruitReplacement(candidate);
             else OpenRecruitContract(candidate);

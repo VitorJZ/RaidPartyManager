@@ -8,6 +8,7 @@ namespace RaidPartyManager.Presentation
     {
         internal StageSignMask(VisualElement signs)
         {
+            AddToClassList("phone-interface");
             pickingMode = PickingMode.Ignore;
             PrototypeStyle.Fill(this);
             var aperture = new VisualElement { pickingMode = PickingMode.Ignore };

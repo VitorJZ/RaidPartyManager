@@ -1,0 +1,21 @@
+/* Leave layout and callbacks alive while the physical screen shows the actors and scenery. */
+.immersive-stage .phone-interface, .immersive-stage .phone-page,
+.immersive-stage #run-top-bar, .immersive-stage #run-settings, .immersive-stage #run-settings-closing,
+.immersive-stage #main-menu, .immersive-stage #starter-draft, .immersive-stage #character-codex,
+.immersive-stage #loadout-popup, .immersive-stage #expense-ledger, .immersive-stage #new-route-confirmation,
+.immersive-stage #market-recruit-confirmation, .immersive-stage #payroll-panel, .immersive-stage #party-editor, .immersive-stage #camp-actions, .immersive-stage #camp-choice,
+.immersive-stage #town-content, .immersive-stage #town-talent-market, .immersive-stage #market-dialogue,
+.immersive-stage #battle-apron, .immersive-stage #event-panel, .immersive-stage #event-options,
+.immersive-stage #shop-recruit-window, .immersive-stage #shop-sale-window,
+.immersive-stage #shop-fusion-panel, .immersive-stage #shop-feedback, .immersive-stage #shop-counter-hint,
+.immersive-stage #shop-recruit-replacement, .immersive-stage #shop-recruit-actors,
+.immersive-stage #party-replacement, .immersive-stage #town-quest-board, .immersive-stage #super-training-panel,
+.immersive-stage #departure-guide, .immersive-stage #camp-guide, .immersive-stage #town-guide,
+.immersive-stage #selected-sign-flight, .immersive-stage #reward-flight-layer, .immersive-stage #route-region,
+.immersive-stage #wheel-event-title, .immersive-stage #shop-closeup-hint, .immersive-stage #return-main-menu,
+.immersive-stage .unity-button { opacity: 0; }
+/* Price lettering stays on the stage even when a phone page disables the counter hit targets. */
+.immersive-stage #shop-stock { opacity: 1; }
+/* Entrance cues animate opacity; keep the positions available to the battle choreography. */
+.immersive-stage #battle-apron, .immersive-stage #combatant-caption,
+.immersive-stage #health-bar, .immersive-stage .combat-conditions { scale: 0 0; }

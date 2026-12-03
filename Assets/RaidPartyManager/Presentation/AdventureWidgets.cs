@@ -34,6 +34,8 @@ namespace RaidPartyManager.Presentation
             if (!caption.HasValue) CharacterCodexProgress.RecordItem(item);
             var icon = content.IconFor(item.Id);
             var button = rack.Choice("", name, click);
+            ImmersiveDesk.Illustrate(button, icon);
+            button.tooltip = caption?.Description ?? item.Description;
             if (selected) PrototypeStyle.Outline(button, PrototypeStyle.Accent, 4);
             var image = EquipmentIcon.CreateArtwork(item, icon);
             image.style.height = image.style.width = 34;

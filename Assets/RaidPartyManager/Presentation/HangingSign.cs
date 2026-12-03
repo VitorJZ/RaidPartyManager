@@ -165,6 +165,8 @@ namespace RaidPartyManager.Presentation
         internal static HangingSign Exit(string id, Action leave, bool belowTopBar = false, Texture2D icon = null)
         {
             var sign = new HangingSign(id, "", leave, icon == null ? SignFace.Arrow : SignFace.Square);
+            sign.tooltip = icon != null ? "返回城镇" : id is "leave-shop" or "leave-camp" ? "返回主菜单" :
+                id == "close-event" ? "离开事件" : "返回路线";
             if (icon != null)
             {
                 var emblem = new Image { name = "route-node-icon", image = icon, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };

@@ -294,7 +294,8 @@ namespace RaidPartyManager.Tests
             Assert.That(root.Q("crew-contract"), Is.Null);
             Assert.That(CurrentRoute().Party.ContractsEnabled, Is.False);
             Assert.That(CurrentRoute().Party.Gold, Is.EqualTo(100));
-            Assert.That(root.Q<Button>("run-wallet").text, Does.Not.Contain("欠薪"));
+            Assert.That(root.Q<Button>("run-wallet"), Is.Null);
+            Assert.That(root.Q("run-wallet").Q<Label>("adventure-gold").text, Does.Not.Contain("欠薪"));
 
             Press(root, "event-party-editor");
             Assert.That(root.Q("roster-display"), Is.Null);
@@ -821,10 +822,9 @@ namespace RaidPartyManager.Tests
             Assert.That(run.Party.Gold, Is.EqualTo(balance - firstPrice - secondPrice - signed.BaseTotal -
                 deposit));
             Assert.That(run.Party.Members.Single(m => m.Character.Id == candidates[1]).Contract.NextDueDay, Is.EqualTo(day + 4));
-            Press(root, "run-wallet");
-            var ledger = root.Q("expense-ledger").Query<Label>().ToList();
-            Assert.That(ledger.Any(label => label.text.Contains(second.Name + " · 签字费") && label.text.Contains("−" + deposit)), Is.True);
-            Press(root, "close-ledger");
+            Assert.That(root.Q<Button>("run-wallet"), Is.Null);
+            Assert.That(run.Party.Expenses.Any(expense => expense.Reason.Contains(second.Name + " · 签字费") &&
+                expense.Amount == deposit), Is.True);
             Assert.That(run.Party.Day, Is.EqualTo(day));
             var market = Object.FindAnyObjectByType<TalentMarket>();
             var encounter = ((AdventureContentAsset)typeof(TalentMarket).GetField("assets", Private).GetValue(market)).Encounter;

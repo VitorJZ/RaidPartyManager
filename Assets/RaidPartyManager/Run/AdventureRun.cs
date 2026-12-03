@@ -319,6 +319,22 @@ namespace RaidPartyManager.Run
         private int shopRecruitPrice = ShopRecruitment.StartingPrice;
 
         public string[] AudienceSeats { get; set; }
+        public AudienceContest Predictions { get; private set; }
+        public bool AtFloorBoss => Stage == DockRoute.Stages && Current?.Kind == NodeKind.Boss;
+
+        public AudienceContest.Market OpenAudienceMarket()
+        {
+            if (IsInspection || Failed || FloorCleared) return Predictions?.ForFloor(Floor);
+            var market = Predictions?.ForFloor(Floor);
+            if (market != null) return market;
+            if (AtFloorBoss && Current.Battle?.Settled == true) return null;
+            Predictions ??= new AudienceContest();
+            market = Predictions.Open(this);
+            if (nodeCheckpoint != null) nodeCheckpoint.Predictions = Predictions;
+            if (AtFloorBoss) Predictions.Lock(market);
+            return market;
+        }
+
         public PartyRun Party { get; }
         public bool IsInspection { get; }
         public int Floor { get; private set; } = 1;
@@ -478,7 +494,7 @@ namespace RaidPartyManager.Run
         private AdventureCheckpoint CaptureCheckpoint(int seed, int choice, bool finishVisit = false) =>
             new AdventureCheckpoint
             {
-                AudienceSeats = AudienceSeats?.ToArray(), Party = Party.CaptureCheckpoint(), Seed = seed, Floor = Floor, Stage = Stage, CompletedNodes = CompletedNodes,
+                AudienceSeats = AudienceSeats?.ToArray(), Predictions = Predictions, Party = Party.CaptureCheckpoint(), Seed = seed, Floor = Floor, Stage = Stage, CompletedNodes = CompletedNodes,
                 FirstRatedStage = FirstRatedStage, FloorBattles = floorBattles.ToArray(),
                 EventsTaken = eventsTaken, GraveSeedStage = graveSeedStage, ElitesTaken = elitesTaken, Investment = Investment, InvestmentPaid = InvestmentPaid,
                 HasVisitedTown = HasVisitedTown,
@@ -534,6 +550,7 @@ namespace RaidPartyManager.Run
             party.StartContracts(saved.Seed, saved.CompletedNodes + (insideNode ? 2 : 1));
             var run = new AdventureRun(party, catalog, items.Values, false, new Random(saved.Seed))
             {
+                Predictions = saved.Predictions?.Floors is { Count: > 0 } ? saved.Predictions : null,
                 AudienceSeats = saved.AudienceSeats?.ToArray(), Floor = saved.Floor, Stage = saved.Stage, CompletedNodes = saved.CompletedNodes, eventsTaken = saved.EventsTaken,
                 FirstRatedStage = saved.FirstRatedStage > 0 ? saved.FirstRatedStage : saved.Stage + (saved.FinishVisit ? 1 : 0),
                 graveSeedStage = saved.GraveSeedStage, elitesTaken = saved.ElitesTaken, Investment = saved.Investment, InvestmentPaid = saved.InvestmentPaid,
@@ -688,6 +705,7 @@ namespace RaidPartyManager.Run
             }
             // Previously a save could be parked on the cleared dock waiting for a next-floor sign.
             run.EnterClearedChapter();
+            if (run.nodeCheckpoint != null) run.nodeCheckpoint.Predictions = run.Predictions;
             return run;
         }
 
@@ -786,6 +804,7 @@ namespace RaidPartyManager.Run
                 story = tidePact ? AdventureEventKind.TidePact :
                     InGraveyard && Stage == graveSeedStage ? AdventureEventKind.GraveSeed : RollEvent();
             Open(kind, story);
+            if (AtFloorBoss) Predictions?.Lock(Predictions.ForFloor(Floor));
             return true;
         }
 
@@ -1224,6 +1243,9 @@ namespace RaidPartyManager.Run
             }
             ticket.Settled = true;
             RecordFloorBattle();
+            if (AtFloorBoss || !victory)
+                Predictions?.Settle(Predictions.ForFloor(Floor), floorBattles, result,
+                    AtFloorBoss ? ticket.Enemies[0].Character.Id : null);
             gold = RollBattleGold(result.Outcome, ticket.Kind, random, Floor);
             if (victory)
             {

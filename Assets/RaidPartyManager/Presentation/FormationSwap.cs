@@ -48,7 +48,17 @@ namespace RaidPartyManager.Presentation
             formation.RegisterCallback<DetachFromPanelEvent>(_ => CancelDrag());
         }
 
-        public void Register(Slot slot) => slots.Add(slot.View, slot);
+        public void Register(Slot slot)
+        {
+            slots.Add(slot.View, slot);
+            if (slot.CanDrag)
+                ImmersiveDesk.Drag(slot.View, () => "移动" + slot.Name, key =>
+                {
+                    var targetView = formation.Q(key);
+                    if (targetView != null && slots.TryGetValue(targetView, out var target) && target != slot && target.CanDrop)
+                        swap(slot, target);
+                });
+        }
 
         private void OnPointerDown(PointerDownEvent evt)
         {

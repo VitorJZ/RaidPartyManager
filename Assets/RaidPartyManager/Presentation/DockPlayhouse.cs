@@ -34,6 +34,8 @@ namespace RaidPartyManager.Presentation
         private TheatreAudience spectators;
         private VisualElement panel, inputShield;
         private VisualElement finale;
+        private AudienceAwardStage award;
+        private Action afterAwards;
         private StyleFloat previousOpacity;
         private MaterialPropertyBlock folds;
         private Cue cue;
@@ -284,6 +286,13 @@ namespace RaidPartyManager.Presentation
             performance.Unbind();
             if (panel != null) panel.style.opacity = previousOpacity;
             inputShield?.RemoveFromHierarchy();
+            if (award != null)
+            {
+                award.Dispose();
+                award = null;
+                owner.gameObject.SetActive(true);
+            }
+            afterAwards = null;
             finale?.RemoveFromHierarchy();
             finale = null;
             panel = inputShield = null;
@@ -310,7 +319,7 @@ namespace RaidPartyManager.Presentation
 
         internal void ShowFinalCurtain(long? payrollDebt, Action returnToMenu)
         {
-            if (cue is Cue.Closing or Cue.Closed) return;
+            if (cue is Cue.Closing or Cue.Closed || finale != null || award != null) return;
             performance.EndFirstEntrance();
             GameAudio.Play(SoundCue.StageCurtainClose, .58f);
             CloseCurtain(() =>
@@ -358,7 +367,20 @@ namespace RaidPartyManager.Presentation
                 // Cast sheets stay on the stage under the curtain renderers. Put the title on the
                 // screen panel above the camera and outside the gameplay document's opacity fade.
                 panel.parent.Add(finale);
-                finale.schedule.Execute(returnToMenu).StartingIn(5000);
+                var winners = ImmersiveRoom.AwardWinners(AdventureFlow.Active);
+                if (winners.Length == 0) finale.schedule.Execute(returnToMenu).StartingIn(5000);
+                else finale.schedule.Execute(() =>
+                {
+                    if (!ImmersiveRoom.Active) { returnToMenu(); return; }
+                    finale.Clear();
+                    owner.gameObject.SetActive(false);
+                    spectators.CallWinners(winners);
+                    award = new AudienceAwardStage(this, framedCamera, finale, winners);
+                    afterAwards = returnToMenu;
+                    cue = Cue.Opening;
+                    GameAudio.Play(SoundCue.StageCurtainOpen, .54f);
+                    ApplyCue();
+                }).StartingIn(1400);
             });
         }
 
@@ -376,6 +398,17 @@ namespace RaidPartyManager.Presentation
         {
             if (panel == null) return;
             float dt = Mathf.Min(Time.unscaledDeltaTime, .08f) * TransitionSpeed;
+            if (award != null)
+            {
+                if (!ImmersiveRoom.Active || award.Tick(Mathf.Min(Time.unscaledDeltaTime, .12f), Ease(travel)))
+                {
+                    var done = afterAwards;
+                    afterAwards = null;
+                    done?.Invoke();
+                    return;
+                }
+                if (cue == Cue.Playing) return;
+            }
             if (cue == Cue.Playing)
             {
                 bool arriving = performance.FirstEntrance;
@@ -384,7 +417,7 @@ namespace RaidPartyManager.Presentation
                 else if (Swing(dt)) ApplyFolds();
                 return;
             }
-            if (cue == Cue.Opening) performance.PrepareFirstEntrance();
+            if (cue == Cue.Opening && award == null) performance.PrepareFirstEntrance();
             if (cue == Cue.Closed)
             {
                 if (!closedFrame) { closedFrame = true; return; }
@@ -452,6 +485,11 @@ namespace RaidPartyManager.Presentation
         {
             float open = Ease(travel);
             ApplyFolds();
+            if (award != null)
+            {
+                panel.style.opacity = 0;
+                return;
+            }
             if (cue == Cue.Playing && !performance.FirstEntrance)
             {
                 panel.style.opacity = previousOpacity;

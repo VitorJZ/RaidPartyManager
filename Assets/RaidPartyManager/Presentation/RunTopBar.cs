@@ -12,6 +12,10 @@ namespace RaidPartyManager.Presentation
     internal sealed class RunTopBar : VisualElement
     {
         public const int Height = 56;
+        private static readonly bool ExpenseLedgerVisible = false;
+        internal PartyRun Company => party;
+        internal Texture2D Portrait(string characterId) => content.PortraitFor(characterId);
+        internal string DisplayedGold => gold.text;
         private const int VisibleItemLimit = 16;
         private const int ItemWidth = 33;
         private const int ItemGap = 4;
@@ -65,7 +69,9 @@ namespace RaidPartyManager.Presentation
             style.borderBottomColor = (Color)new Color32(72, 91, 94, 255);
             style.borderBottomWidth = 1;
 
-            var wallet = new Button(OpenLedger) { name = "run-wallet", tooltip = "查看最近三天的开销" };
+            VisualElement wallet = ExpenseLedgerVisible
+                ? new Button(OpenLedger) { name = "run-wallet", tooltip = "查看最近三天的开销" }
+                : new VisualElement { name = "run-wallet", pickingMode = PickingMode.Ignore };
             wallet.style.flexDirection = FlexDirection.Row;
             wallet.style.backgroundColor = Color.clear;
             wallet.style.borderTopWidth = wallet.style.borderBottomWidth = wallet.style.borderLeftWidth = wallet.style.borderRightWidth = 0;
@@ -460,7 +466,7 @@ namespace RaidPartyManager.Presentation
             gold.text = $"金币  {Mathf.Max(0, readGold() - flyingGold)}" +
                 (party.ContractsEnabled && party.PayrollDebt > 0 ? $"　欠薪 {party.PayrollDebt}" : "");
             calendar.tooltip = "进入新节点推进 1 天。" +
-                (party.ContractsEnabled ? "工资按合同约定的日期扣款。" : "") + "点击金币可查看账单。";
+                (party.ContractsEnabled ? "工资按合同约定的日期扣款。" : "") + (ExpenseLedgerVisible ? "点击金币可查看账单。" : "");
             var adventure = AdventureFlow.Active;
             bool currentRun = adventure?.Party == party;
             var commission = currentRun ? adventure.Commission : null;

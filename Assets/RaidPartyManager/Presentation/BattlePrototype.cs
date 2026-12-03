@@ -86,6 +86,11 @@ namespace RaidPartyManager.Presentation
         private IReadOnlyList<Combatant> preparedEnemies;
         private readonly Dictionary<int, Combatant> presentedEnemies = new();
         private Phase phase;
+        internal bool DeskBattleStatus => phase != Phase.Preparation;
+        internal BattleEnergy? DeskEnergy(string id) => phase != Phase.Preparation && partyEnergy.TryGetValue(id, out var e) ? e : null;
+        internal int? DeskMaxHealth(string id) => phase != Phase.Preparation && appearances.TryGetValue(id, out var unit) ? unit.MaximumHealth : null;
+        internal int? DeskHealth(string id) => phase != Phase.Preparation && health.TryGetValue(id, out var h) ? h : null;
+        internal IReadOnlyList<string> DeskEquipment(string id) => battleLoadout != null && battleLoadout.Slots.TryGetValue(id, out var slots) ? slots : null;
         private BattleSession battle;
         private BattleLoadout battleLoadout;
         private IReadOnlyList<BattleEvent> roundEvents;
@@ -1851,6 +1856,7 @@ namespace RaidPartyManager.Presentation
             settlementEntering = previous == null;
             previous?.RemoveFromHierarchy();
             var overlay = new VisualElement { name = overlayId };
+            overlay.AddToClassList("phone-page");
             PrototypeStyle.Fill(overlay);
             overlay.style.top = RunTopBar.Height;
             int split = title.IndexOf(" · ", StringComparison.Ordinal);
