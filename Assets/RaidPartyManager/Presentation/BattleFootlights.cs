@@ -9,7 +9,7 @@ namespace RaidPartyManager.Presentation
     internal sealed class FootlightRow : VisualElement
     {
         internal const float Height = 22;
-        internal const float BottomGap = 6;
+        internal const float BottomGap = 14;
 
         internal readonly struct LampFrame
         {

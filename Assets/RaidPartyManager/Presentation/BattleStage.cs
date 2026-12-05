@@ -658,10 +658,9 @@ namespace RaidPartyManager.Presentation
                     float load = StagePropCloud.LoadScale(equipped);
                     var column = slots.parent;
                     float pitch = column.worldBound.width + (column.resolvedStyle.marginLeft + column.resolvedStyle.marginRight) * scale;
-                    float width = Mathf.Min(Mathf.Max(120 * scale, bounds.width * 1.32f * load), pitch - 4 * scale);
-                    float height = Mathf.Min(76, 78 * load) * scale;
-                    // Lift the cloud around the staggered slots and leave room above the stalls.
-                    var anchor = bounds.center - Vector2.up * (4 * scale);
+                    float width = Mathf.Min(Mathf.Max(124 * scale, bounds.width * 1.38f * load), pitch - 4 * scale);
+                    float height = Mathf.Lerp(44f, 54f, Mathf.InverseLerp(.80f, 1.08f, load)) * scale;
+                    var anchor = bounds.center + Vector2.up * (2 * scale);
                     float depth = ApronDepth(new Vector2(anchor.x, bounds.yMax + 12 * scale), screen);
                     var center = Project(anchor, screen, depth);
                     var across = Project(anchor + Vector2.right * width, screen, depth) - center;

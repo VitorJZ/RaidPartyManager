@@ -1474,8 +1474,8 @@ namespace RaidPartyManager.Presentation
             apron.style.flexShrink = 0;
             // Keep the stage apron at 108 points including both margins, even with empty positions.
             apron.style.height = FootlightRow.Height + FootlightRow.BottomGap + EquipmentSlotsHeight;
-            apron.style.marginTop = stage == null ? 2 : -22;
-            apron.style.marginBottom = stage == null ? 14 : 58;
+            apron.style.marginTop = stage == null ? 2 : -26;
+            apron.style.marginBottom = stage == null ? 14 : 54;
 
             var members = run.Members;
             var inventory = run.Inventory;

@@ -8,49 +8,19 @@ namespace RaidPartyManager.Presentation
 {
     internal sealed class StagePropCloud : IDisposable
     {
-        private readonly struct Puff
-        {
-            internal readonly Vector3 Center, Size;
-            internal readonly int Layer;
-
-            internal Puff(int layer, float x, float y, float z, float width, float height, float depth)
-            {
-                Layer = layer;
-                Center = new Vector3(x, y, z);
-                Size = new Vector3(width, height, depth);
-            }
-        }
-
-        private static readonly Puff[] Puffs =
-        {
-            // Rear bank, broad and low.
-            new(0, -.34f, -.15f, .33f, .32f, .43f, .56f),
-            new(0, -.13f, -.22f, .35f, .43f, .48f, .68f),
-            new(0,  .12f, -.23f, .30f, .40f, .49f, .63f),
-            new(0,  .34f, -.16f, .28f, .30f, .42f, .50f),
-            // Five overlapping globes form the arched body.
-            new(1, -.28f,  .00f, .03f, .37f, .53f, .60f),
-            new(1, -.15f,  .10f, .04f, .37f, .64f, .64f),
-            new(1,  .03f,  .12f, .00f, .42f, .72f, .69f),
-            new(1,  .23f,  .04f, .02f, .37f, .62f, .58f),
-            new(1,  .34f, -.08f, .03f, .32f, .45f, .51f),
-            // Front curls and a small crown roll through the body independently.
-            new(2, -.34f, -.13f, -.28f, .28f, .43f, .41f),
-            new(2,  .035f, .24f, -.19f, .27f, .48f, .49f),
-            new(2,  .27f, -.12f, -.27f, .33f, .43f, .45f)
-        };
-
+        private const int Rear = 0, Main = 1, FirstWisp = 2, WispCount = 6;
         private static readonly int TimeOffset = Shader.PropertyToID("_TimeOffset");
         private static readonly int LampLight = Shader.PropertyToID("_LampLight");
         private static readonly int Density = Shader.PropertyToID("_Density");
         private static readonly int Visibility = Shader.PropertyToID("_Visibility");
         private static readonly int LayerIndex = Shader.PropertyToID("_LayerIndex");
-        private static readonly int PuffProfile = Shader.PropertyToID("_PuffProfile");
+        private static readonly int Drift = Shader.PropertyToID("_Drift");
+        private static readonly int LifeFade = Shader.PropertyToID("_LifeFade");
         private static readonly int LastUpdate = Shader.PropertyToID("_LastUpdate");
         private readonly MeshRenderer[][] stations = new MeshRenderer[Rules.Positions][];
         private readonly Transform root;
         private readonly Material material;
-        private readonly Mesh sphere;
+        private readonly Mesh quad;
         private readonly MaterialPropertyBlock ink = new();
         private readonly DockSet dock;
 
@@ -61,77 +31,93 @@ namespace RaidPartyManager.Presentation
             root.SetParent(parent, false);
             var shader = Resources.Load<Shader>("StagePropCloud");
             if (shader == null || !shader.isSupported) return;
-            sphere = MakeSphere();
+            quad = MakeQuad();
             material = new Material(shader) { name = "Stage prop cloud" };
             if (dock != null) material.SetInt("_PortalTest", (int)CompareFunction.NotEqual);
         }
 
-        internal static float LoadScale(int equipped) => equipped == 0 ? .78f : equipped <= 3 ? .94f : 1.08f;
+        internal static float LoadScale(int equipped) => equipped == 0 ? .80f : equipped <= 3 ? .95f : 1.08f;
 
         internal void Draw(int position, Vector3 center, Camera camera, float width, float height,
             int equipped, float lampLight, float visibility)
         {
             if (material == null) return;
-            var puffs = stations[position - 1];
-            if (puffs == null)
+            bool visible = visibility > 0;
+            var layers = stations[position - 1];
+            if (layers == null)
             {
-                if (visibility <= 0) return;
-                puffs = stations[position - 1] = CreatePuffs(position);
+                if (!visible) return;
+                layers = stations[position - 1] = CreateLayers(position);
             }
 
-            float density = equipped == 0 ? .80f : equipped <= 3 ? .88f : .94f;
+            float density = equipped == 0 ? .78f : equipped <= 3 ? .90f : .95f;
             ink.SetFloat(LampLight, lampLight);
             ink.SetFloat(Density, density);
-            ink.SetFloat(Visibility, visibility);
+            ink.SetFloat(Visibility, visible ? visibility : 0);
             ink.SetFloat(LastUpdate, Time.time);
-            var cloud = puffs[0].transform.parent;
-            float time = Time.unscaledTime;
+            var cloud = layers[Main].transform.parent;
             Vector3 eye = default;
-            if (visibility > 0)
+            if (visible)
             {
                 cloud.SetPositionAndRotation(center, camera.transform.rotation);
-                cloud.localScale = new Vector3(width, height, height);
+                cloud.localScale = new Vector3(width, height, 1);
                 eye = cloud.InverseTransformPoint(camera.transform.position);
+                Place(layers[Rear].transform, eye, 0, -.12f, .12f, 1.05f, .78f);
+                Place(layers[Main].transform, eye, 0, 0, 0, 1, 1);
             }
-            for (int i = 0; i < puffs.Length; i++)
-            {
-                var puff = Puffs[i];
-                var renderer = puffs[i];
-                float phase = position * 2.37f + i * 1.61f;
-                ink.SetFloat(TimeOffset, phase);
-                ink.SetFloat(LayerIndex, puff.Layer);
-                ink.SetVector(PuffProfile, new Vector4(puff.Center.y, puff.Size.y, Mathf.Clamp(puff.Center.x * 3, -1, 1), 0));
-                renderer.SetPropertyBlock(ink);
-                renderer.enabled = visibility > 0;
-                if (!renderer.enabled) continue;
 
-                float roll = time * (.62f + .13f * puff.Layer) + phase;
-                float drift = .008f + .006f * puff.Layer;
-                var mark = puff.Center + new Vector3(Mathf.Sin(roll) * drift,
-                    Mathf.Cos(roll * 1.19f) * drift, Mathf.Sin(roll * .78f) * .014f);
-                // Preserve the projected silhouette as the globes move towards and away from the camera.
-                float perspective = 1 - mark.z / eye.z;
-                mark.x = eye.x + (mark.x - eye.x) * perspective;
-                mark.y = eye.y + (mark.y - eye.y) * perspective;
-                renderer.transform.localPosition = mark;
-                float breath = 1 + .044f * Mathf.Sin(roll * .85f);
-                renderer.transform.localScale = new Vector3(puff.Size.x * perspective, puff.Size.y * perspective, puff.Size.z) * breath;
+            float time = Time.unscaledTime;
+            for (int i = 0; i < layers.Length; i++)
+            {
+                var layer = layers[i];
+                ink.SetFloat(TimeOffset, position * 4.13f + i * 2.37f);
+                ink.SetFloat(LayerIndex, Mathf.Min(i, FirstWisp));
+                float direction = i % 2 == 0 ? -1 : 1;
+                float fade = 1;
+                if (visible && i >= FirstWisp)
+                {
+                    int wisp = i - FirstWisp;
+                    float period = Mathf.Lerp(3.8f, 5.2f, wisp / (WispCount - 1f));
+                    float life = Mathf.Repeat(time / period + wisp / (float)WispCount + position * .137f, 1);
+                    fade = Mathf.Sin(life * Mathf.PI);
+                    int pair = wisp / 2;
+                    float track = pair / (WispCount / 2 - 1f);
+                    float x = direction * Mathf.Lerp(.14f + .10f * track, .45f + .08f * track, life) + .025f * life;
+                    float y = Mathf.Lerp(-.16f, -.07f, track) + Mathf.Lerp(.23f, .44f, track) * life;
+                    float span = Mathf.Lerp(.21f, .36f, life);
+                    float thickness = Mathf.Lerp(.18f, .12f, life);
+                    // The wisp quad tops out at .43 of the bank height above center, clear of the lamp row.
+                    Place(layer.transform, eye, x, y, -.10f, span, thickness);
+                }
+                ink.SetFloat(Drift, direction);
+                ink.SetFloat(LifeFade, fade);
+                layer.SetPropertyBlock(ink);
+                layer.enabled = visible;
             }
         }
 
-        private MeshRenderer[] CreatePuffs(int position)
+        private static void Place(Transform layer, Vector3 eye, float x, float y, float depth, float width, float height)
+        {
+            // Keep the screen-space mark and size when separating the camera-facing layers in depth.
+            float perspective = 1 - depth / eye.z;
+            layer.localPosition = new Vector3(eye.x + (x - eye.x) * perspective, eye.y + (y - eye.y) * perspective, depth);
+            layer.localScale = new Vector3(width * perspective, height * perspective, 1);
+        }
+
+        private MeshRenderer[] CreateLayers(int position)
         {
             var cloud = new GameObject($"PropCloud-{position}").transform;
             cloud.SetParent(root, false);
-            var group = new MeshRenderer[Puffs.Length];
+            var group = new MeshRenderer[FirstWisp + WispCount];
             for (int i = 0; i < group.Length; i++)
             {
-                var child = new GameObject($"Puff-{i + 1:00}", typeof(MeshFilter), typeof(MeshRenderer));
+                string name = i == Rear ? "RearMist" : i == Main ? "MainBank" : $"Wisp-{i - FirstWisp + 1:00}";
+                var child = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
                 child.transform.SetParent(cloud, false);
-                child.GetComponent<MeshFilter>().sharedMesh = sphere;
+                child.GetComponent<MeshFilter>().sharedMesh = quad;
                 var renderer = child.GetComponent<MeshRenderer>();
                 renderer.sharedMaterial = material;
-                renderer.sortingOrder = -5 + Puffs[i].Layer;
+                renderer.sortingOrder = -5 + Mathf.Min(i, FirstWisp);
                 renderer.shadowCastingMode = ShadowCastingMode.Off;
                 renderer.receiveShadows = false;
                 dock?.Atmosphere.Add(renderer);
@@ -140,36 +126,20 @@ namespace RaidPartyManager.Presentation
             return group;
         }
 
-        private static Mesh MakeSphere()
+        private static Mesh MakeQuad()
         {
-            const int segments = 24, rings = 12, stride = segments + 1;
-            var points = new Vector3[stride * (rings + 1)];
-            var normals = new Vector3[points.Length];
-            var indices = new int[6 * segments * rings];
-            int triangle = 0;
-            for (int ring = 0; ring <= rings; ring++)
+            var mesh = new Mesh
             {
-                float latitude = Mathf.PI * ring / rings;
-                float radius = Mathf.Sin(latitude);
-                for (int segment = 0; segment <= segments; segment++)
+                name = "Stage cloud quad",
+                vertices = new Vector3[]
                 {
-                    int i = ring * stride + segment;
-                    float angle = 2 * Mathf.PI * segment / segments;
-                    var normal = new Vector3(radius * Mathf.Sin(angle), -Mathf.Cos(latitude), radius * Mathf.Cos(angle));
-                    points[i] = normal * .5f;
-                    normals[i] = normal;
-                    if (ring == rings || segment == segments) continue;
-                    indices[triangle++] = i;
-                    indices[triangle++] = i + 1;
-                    indices[triangle++] = i + stride;
-                    indices[triangle++] = i + 1;
-                    indices[triangle++] = i + stride + 1;
-                    indices[triangle++] = i + stride;
-                }
-            }
-            var mesh = new Mesh { name = "Stage cloud globe", vertices = points, normals = normals, triangles = indices };
-            // The vertex shader disperses travelling snapshots beyond the resting globe's bounds.
-            mesh.bounds = new Bounds(new Vector3(0, .2f, 0), new Vector3(3.8f, 2.8f, 1.4f));
+                    new(-.5f, -.5f, 0), new(.5f, -.5f, 0), new(-.5f, .5f, 0), new(.5f, .5f, 0)
+                },
+                uv = new[] { Vector2.zero, Vector2.right, Vector2.up, Vector2.one },
+                triangles = new[] { 0, 2, 1, 1, 2, 3 }
+            };
+            // Include the vertex displacement used by travelling dock snapshots.
+            mesh.bounds = new Bounds(new Vector3(0, .32f, 0), new Vector3(4, 2.6f, .1f));
             return mesh;
         }
 
@@ -183,7 +153,7 @@ namespace RaidPartyManager.Presentation
             }
             Object.Destroy(root.gameObject);
             Object.Destroy(material);
-            Object.Destroy(sphere);
+            Object.Destroy(quad);
         }
     }
 }
