@@ -143,6 +143,16 @@ namespace RaidPartyManager.Tests
                 Assert.That(layers.Skip(2).Max(layer => layer.transform.localPosition.z),
                     Is.LessThan(layers[1].transform.localPosition.z));
 
+                var bankSize = ProjectedSize(layers[1]);
+                Assert.That(Read(layers[1], "_Aspect"), Is.EqualTo(bankSize.x / bankSize.y).Within(.15f),
+                    $"MainBank at position {position} must sample at its projected aspect ratio.");
+                foreach (var wisp in layers.Skip(2))
+                {
+                    var size = ProjectedSize(wisp);
+                    Assert.That(size.x / size.y, Is.InRange(1.1f, 2.1f),
+                        $"{wisp.name} at position {position} must keep a rounded projected shape.");
+                }
+
                 var slots = root.Q($"equipment-position-{position}").Q("equipment-slots");
                 var tiles = slots.Children().ToArray();
                 var occupied = tiles.Where(tile => tile.Q("equipment-icon") != null).ToArray();
@@ -164,11 +174,8 @@ namespace RaidPartyManager.Tests
 
                 Assert.That(layers.Select(layer => Read(layer, "_Density")), Is.All.GreaterThanOrEqualTo(.75f));
                 Assert.That(layers.Select(layer => Read(layer, "_Visibility")), Is.All.GreaterThan(.95f));
-                var outline = Outline(layers[1]).ToArray();
-                float width = outline.Max(point => point.x) - outline.Min(point => point.x);
-                float height = outline.Max(point => point.y) - outline.Min(point => point.y);
-                Assert.That(width, Is.EqualTo(Mathf.Min(124, slots.parent.worldBound.width + 4)).Within(1));
-                Assert.That(height, Is.EqualTo(44).Within(1));
+                Assert.That(bankSize.x, Is.EqualTo(Mathf.Min(124, slots.parent.worldBound.width + 4)).Within(1));
+                Assert.That(bankSize.y, Is.EqualTo(50).Within(1));
             }
         }
 
@@ -270,6 +277,13 @@ namespace RaidPartyManager.Tests
         // The mesh bounds also include the shader's travelling dispersal.
         private IEnumerable<Vector2> Outline(MeshRenderer renderer) => renderer.GetComponent<MeshFilter>().sharedMesh.vertices
             .Select(vertex => InPanel(renderer.transform.TransformPoint(vertex)));
+
+        private Vector2 ProjectedSize(MeshRenderer renderer)
+        {
+            var outline = Outline(renderer).ToArray();
+            return new Vector2(outline.Max(point => point.x) - outline.Min(point => point.x),
+                outline.Max(point => point.y) - outline.Min(point => point.y));
+        }
 
         private float Read(MeshRenderer renderer, string property)
         {

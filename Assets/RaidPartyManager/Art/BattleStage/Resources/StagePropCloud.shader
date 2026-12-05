@@ -6,6 +6,7 @@ Shader "RaidPartyManager/Stage Prop Cloud"
         _LampLight ("Footlight warmth", Range(0, 1)) = 0
         _Density ("Cloud body opacity", Range(0, 1)) = 0.78
         _Visibility ("HUD visibility", Range(0, 1)) = 1
+        [HideInInspector] _Aspect ("Layer aspect ratio", Float) = 2.4
         [HideInInspector] _LayerIndex ("Depth layer", Float) = 1
         [HideInInspector] _Drift ("Dispersal direction", Float) = 1
         [HideInInspector] _LifeFade ("Wisp opacity", Float) = 1
@@ -30,6 +31,7 @@ Shader "RaidPartyManager/Stage Prop Cloud"
             #include "UnityCG.cginc"
 
             float _TimeOffset, _LampLight, _Density, _Visibility, _LayerIndex, _Drift, _LifeFade, _LastUpdate;
+            float _Aspect;
 
             struct Varyings
             {
@@ -87,23 +89,24 @@ Shader "RaidPartyManager/Stage Prop Cloud"
             {
                 // UV.y increases from the boards towards the footlights.
                 float2 p = input.uv * 2 - 1;
+                float aspect = max(_Aspect, .5);
+                float2 wp = float2(p.x * aspect, p.y);
                 float2 seed = _TimeOffset * float2(1, .57);
                 float time = _Time.y * lerp(.36, .48, saturate(_LayerIndex));
-                float wx = Noise(p * float2(2.2, 3.0) + seed + time * float2(-1, .28)) - .5;
-                float wy = Noise(p * float2(3.1, 2.0) - seed * .71 + time * float2(.46, -.62)) - .5;
-                float2 flow = p * float2(3.0, 3.6) + float2(1.45 * wx, 1.22 * wy) + seed + time * float2(-1, .30);
+                float wx = Noise(wp * 1.35 + seed + time * float2(-1, .26)) - .5;
+                float wy = Noise(wp * 1.35 - seed * .71 + time * float2(.42, -.58)) - .5;
+                float2 flow = wp * 1.65 + float2(1.15 * wx, 1.15 * wy) + seed + time * float2(-1, .28);
                 float field1 = Fbm(flow);
-                float2 strands = float2(p.x * 2.15 - p.y * .72, p.y * 6.2);
-                float field2 = Fbm(strands + float2(.80 * wy, .82 * wx) + seed * .67 + time * float2(.58, -.36));
-                float lightSample = Fbm(flow + float2(-.16, .28));
-                float relief = p.y + 1.55 * (lightSample - field1) + .35 * (field2 - .5);
+                float field2 = Fbm(wp * 2.95 + float2(.75 * wy, .75 * wx) + seed * .67 + time * float2(.55, -.32));
+                float lightSample = Fbm(flow + float2(-.14, .22));
+                float relief = p.y * .92 + 1.55 * (lightSample - field1) + .32 * (field2 - .5);
                 float alpha;
                 float rim = 0;
 
                 if (_LayerIndex > 1.5)
                 {
-                    float2 wisp = p + float2(.18 * wx, .34 * wy);
-                    wisp.y += .17 * sin(wisp.x * 2.6 + seed.y);
+                    float2 wisp = p + float2(.20 * wx / aspect, .24 * wy);
+                    wisp.y += .17 * sin(wisp.x * aspect * 1.7 + seed.y);
                     float oval = length(wisp * float2(1.06, 1.27));
                     float threads = smoothstep(.20, .76, lerp(field1, field2, .7));
                     alpha = (1 - smoothstep(.26, .96, oval)) * lerp(.35, .88, threads) * .80 * _LifeFade;
@@ -113,10 +116,10 @@ Shader "RaidPartyManager/Stage Prop Cloud"
                 {
                     float wave = .16 * sin(p.x * 2.5 - time * 1.15 + seed.x) +
                         .08 * cos(p.x * 4.3 + time * .75 - seed.y);
-                    float2 q = float2(p.x * .96, (p.y + .10 + .16 * p.x * p.x - wave) * 1.08);
-                    float baseMask = 1 - smoothstep(.22, 1.04, length(q));
+                    float2 q = float2(p.x * .96, p.y + .10 + .14 * p.x * p.x - wave);
+                    float baseMask = 1 - smoothstep(.20, 1.07, length(q));
                     float rawDensity = baseMask * (.56 + .96 * field1 + .38 * (field2 - .45));
-                    float topCap = 1 - smoothstep(.28, .98, p.y);
+                    float topCap = 1 - smoothstep(.62, .98, p.y);
                     alpha = saturate((rawDensity - .30) * 2.15) * topCap * lerp(.68, 1, _LayerIndex);
                     rim = (1 - smoothstep(.46, .70, rawDensity)) * smoothstep(.18, .67, p.y) *
                         smoothstep(.27, .77, .70 * field1 + .30 * field2);

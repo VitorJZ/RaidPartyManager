@@ -9,6 +9,8 @@ namespace RaidPartyManager.Presentation
     internal sealed class StagePropCloud : IDisposable
     {
         private const int Rear = 0, Main = 1, FirstWisp = 2, WispCount = 6;
+        private const float RearWidth = 1.04f, RearHeight = .86f;
+        private static readonly int Aspect = Shader.PropertyToID("_Aspect");
         private static readonly int TimeOffset = Shader.PropertyToID("_TimeOffset");
         private static readonly int LampLight = Shader.PropertyToID("_LampLight");
         private static readonly int Density = Shader.PropertyToID("_Density");
@@ -56,13 +58,14 @@ namespace RaidPartyManager.Presentation
             ink.SetFloat(Visibility, visible ? visibility : 0);
             ink.SetFloat(LastUpdate, Time.time);
             var cloud = layers[Main].transform.parent;
+            float bankAspect = width / Mathf.Max(1e-4f, height);
             Vector3 eye = default;
             if (visible)
             {
                 cloud.SetPositionAndRotation(center, camera.transform.rotation);
                 cloud.localScale = new Vector3(width, height, 1);
                 eye = cloud.InverseTransformPoint(camera.transform.position);
-                Place(layers[Rear].transform, eye, 0, -.12f, .12f, 1.05f, .78f);
+                Place(layers[Rear].transform, eye, 0, -.12f, .12f, RearWidth, RearHeight);
                 Place(layers[Main].transform, eye, 0, 0, 0, 1, 1);
             }
 
@@ -74,6 +77,7 @@ namespace RaidPartyManager.Presentation
                 ink.SetFloat(LayerIndex, Mathf.Min(i, FirstWisp));
                 float direction = i % 2 == 0 ? -1 : 1;
                 float fade = 1;
+                float aspect = i == Rear ? bankAspect * (RearWidth / RearHeight) : bankAspect;
                 if (visible && i >= FirstWisp)
                 {
                     int wisp = i - FirstWisp;
@@ -82,15 +86,18 @@ namespace RaidPartyManager.Presentation
                     fade = Mathf.Sin(life * Mathf.PI);
                     int pair = wisp / 2;
                     float track = pair / (WispCount / 2 - 1f);
-                    float x = direction * Mathf.Lerp(.26f + .08f * track, .66f + .08f * track, life) +
-                        .04f * Mathf.Sin(life * 5.2f + wisp);
-                    float y = Mathf.Lerp(-.14f, -.02f, track) + Mathf.Lerp(.20f, .38f, track) * life +
-                        .035f * Mathf.Cos(life * 4.1f + wisp);
-                    float span = Mathf.Lerp(.24f, .42f, life);
-                    float thickness = Mathf.Lerp(.20f, .14f, life);
+                    float x = direction * Mathf.Lerp(.30f + .08f * track, .62f + .08f * track, life) +
+                        .035f * Mathf.Sin(life * 4.8f + wisp);
+                    float y = Mathf.Lerp(-.14f, -.04f, track) + Mathf.Lerp(.18f, .32f, track) * life +
+                        .03f * Mathf.Cos(life * 3.9f + wisp);
+                    float wispAspect = Mathf.Lerp(1.35f, 1.75f, life);
+                    float thickness = Mathf.Lerp(.32f, .22f, life);
+                    float span = thickness * wispAspect / bankAspect;
                     // At its highest the wisp quad stays below the top edge of the bank quad.
                     Place(layer.transform, eye, x, y, -.10f, span, thickness);
+                    aspect = wispAspect;
                 }
+                ink.SetFloat(Aspect, aspect);
                 ink.SetFloat(Drift, direction);
                 ink.SetFloat(LifeFade, fade);
                 layer.SetPropertyBlock(ink);
