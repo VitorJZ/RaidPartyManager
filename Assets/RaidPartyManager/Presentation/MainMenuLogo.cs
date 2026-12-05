@@ -16,7 +16,7 @@ namespace RaidPartyManager.Presentation
         private const float CalligraphyWidth = .8f, CalligraphyAspect = 501f / 1500f;
         private const float SwashAspect = 386f / 1500f;
         private const float SealSize = .2f, SealLeft = .755f, SealTop = .13f, SealTilt = 8f;
-        private const float SubtitleWidth = .64f, SubtitleAspect = 180f / 1500f, SubtitleLeft = .08f, SubtitleTop = .31f;
+        private const float SubtitleWidth = .69f, SubtitleAspect = 180f / 1500f, SubtitleLeft = .055f, SubtitleTop = .252f;
         private static readonly float[] CharacterCentres = { .175f, .505f, .83f };
         private const float ShineStart = 2.4f, ShinePeriod = 6.5f, ShineSweep = 1.15f;
         private const float StampAt = 1.08f, StampLength = .15f;
@@ -59,6 +59,14 @@ namespace RaidPartyManager.Presentation
             swashWindow.Add(swash);
             lockup.Add(swashWindow);
 
+            subtitleGroup = new VisualElement { pickingMode = PickingMode.Ignore };
+            subtitleGroup.style.position = Position.Absolute;
+            subtitle = Layer("LogoSubtitle");
+            subtitle.name = "logo-subtitle";
+            subtitleGroup.Add(subtitle);
+            subtitleGlints = CreateGlints(subtitleGroup, "LogoSubtitleShine");
+            lockup.Add(subtitleGroup);
+
             shadow = Layer("LogoShadow");
             lockup.Add(shadow);
             for (int index = 0; index < characters.Length; index++)
@@ -81,14 +89,6 @@ namespace RaidPartyManager.Presentation
             seal.name = "logo-seal";
             seal.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(50));
             lockup.Add(seal);
-
-            subtitleGroup = new VisualElement { pickingMode = PickingMode.Ignore };
-            subtitleGroup.style.position = Position.Absolute;
-            subtitle = Layer("LogoSubtitle");
-            subtitle.name = "logo-subtitle";
-            subtitleGroup.Add(subtitle);
-            subtitleGlints = CreateGlints(subtitleGroup, "LogoSubtitleShine");
-            lockup.Add(subtitleGroup);
 
             for (int index = 0; index < 11; index++)
             {
@@ -164,7 +164,7 @@ namespace RaidPartyManager.Presentation
 
             float caption = EaseOut(Phase(time, 1.35f, .8f));
             subtitleGroup.style.opacity = caption;
-            subtitleGroup.style.translate = new Translate(0, Mathf.Lerp(.012f * width, 0, caption));
+            subtitleGroup.style.translate = new Translate(0, Mathf.Lerp(.008f * width, 0, caption));
 
             float breathe = 1 + Mathf.Sin(time * 1.6f) * .13f + Mathf.Sin(time * 6.9f) * .04f;
             glow.style.opacity = Mathf.Clamp01(Phase(time, .3f, 1.2f)) * .5f * breathe;
