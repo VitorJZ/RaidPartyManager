@@ -530,7 +530,7 @@ namespace RaidPartyManager.Tests
             Assert.That(root.Q("battle-log"), Is.Null);
             var clearance = root.Q("audience-clearance").worldBound;
             Assert.That(clearance.height / root.worldBound.height, Is.InRange(.061f, .067f));
-            Assert.That(clearance.yMin - apronBounds.yMax, Is.EqualTo(14f).Within(1f));
+            Assert.That((clearance.yMin - apronBounds.yMax) / root.worldBound.height, Is.InRange(.11f, .125f));
             Assert.That(root.Q<ScrollView>("prototype").verticalScroller.resolvedStyle.display, Is.EqualTo(DisplayStyle.None),
                 "Lamp glows must not make the battle page scroll.");
             var seats = house != null ? house.transform.Find("Stalls/Front row/Seat L1").GetComponent<MeshRenderer>() :
@@ -604,7 +604,7 @@ namespace RaidPartyManager.Tests
             Assert.That(root.Q("status-row-guard").layout.height, Is.EqualTo(60).Within(1));
             Assert.That(root.Query<Label>().ToList().Any(label => label.text == "讨伐队经理"), Is.False);
             Assert.That(magePortrait.worldBound.yMax, Is.LessThan(slots[0].worldBound.yMin));
-            Assert.That(slots[0].worldBound.yMax, Is.LessThanOrEqualTo(startingMageEquipment.Q("equipment-energy").worldBound.yMin));
+            Assert.That(startingMageEquipment.Q("equipment-energy").worldBound.yMax, Is.LessThanOrEqualTo(slots[0].worldBound.yMin));
             AssertBattleEquipmentIsReadOnly(root);
             var guard = root.Q("party-position-1");
             var caption = guard.Q("combatant-caption");

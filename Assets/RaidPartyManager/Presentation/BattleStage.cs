@@ -61,6 +61,7 @@ namespace RaidPartyManager.Presentation
         private readonly MeshRenderer surf, derrickFooting, mooring, creel, leftDressing, rightDressing;
         private readonly BattleStageArt stageArt;
         private readonly SceneryFlipbook scenery;
+        private readonly StagePropCloud propClouds;
 
         private MeshRenderer teller, tellerShadow;
 
@@ -121,6 +122,7 @@ namespace RaidPartyManager.Presentation
             if (castOnly)
             {
                 house = existingHouse;
+                propClouds = new StagePropCloud(stage.transform, house.Set);
                 house.Set.Lighting.Apply(paper);
                 paper.SetInt("_PortalTest",(int)CompareFunction.NotEqual);
                 RenderPipelineManager.beginCameraRendering += BeforeCamera;
@@ -210,6 +212,7 @@ namespace RaidPartyManager.Presentation
                 curtainLeft = Flat("Left drape", art.drapery, 32, Surface.Unlit);
                 curtainRight = Flat("Right drape", art.drapery, 33, Surface.Unlit);
             }
+            propClouds = new StagePropCloud(stage.transform, house?.Set);
             panel.RegisterCallback<PointerMoveEvent>(OnPointer, TrickleDown.TrickleDown);
             RenderPipelineManager.beginCameraRendering += BeforeCamera;
             RenderPipelineManager.endCameraRendering += AfterCamera;
@@ -619,13 +622,47 @@ namespace RaidPartyManager.Presentation
             }
         }
 
-        private Vector3 Project(Vector2 p, Rect screen)
+        internal void DrawPropCloud(int position, VisualElement anchor, int equipped, int slots, float lampLight, float visibility)
         {
-            float x = (p.x - screen.xMin) / screen.width;
-            float y = 1 - (p.y - screen.yMin) / screen.height;
-            if (house != null)
-                return camera.ViewportToWorldPoint(new Vector3(x, y, castDistance));
-            return new Vector3((2 * x - 1) * halfWidth, cameraHeight + (2 * y - 1) * halfHeight, 0);
+            if (anchor?.panel != null && anchor.visible && visibility > 0)
+            {
+                var screen = panel.worldBound;
+                var bounds = anchor.worldBound;
+                if (screen.width > 0 && screen.height > 0 && bounds.width > 0 && bounds.height > 0)
+                {
+                    float width = Mathf.Min(bounds.width, 12 + Mathf.Min(3, slots) * 29) * 1.20f;
+                    float height = Mathf.Min(bounds.height, 27);
+                    // Set the crown behind the lower half of the props and let the sides taper past them.
+                    var contact = new Vector2(bounds.center.x, bounds.yMax + 4);
+                    var boards = house != null ? house.DeckBounds : deck.bounds;
+                    float floor = boards.max.y + .06f;
+                    var ray = camera.ViewportPointToRay(ViewportPoint(contact, screen));
+                    float depth = house != null ? castDistance : CameraDistance;
+                    if (new Plane(Vector3.up, Vector3.up * floor).Raycast(ray, out float distance))
+                        depth = Vector3.Dot(ray.GetPoint(distance) - camera.transform.position, camera.transform.forward);
+                    // The cloud sits on the front boards, between the performers and the stalls.
+                    float cameraZ = camera.transform.position.z;
+                    depth = Mathf.Clamp(depth, boards.min.z - cameraZ + .3f, boards.max.z - cameraZ - .3f);
+
+                    var foot = Project(contact, screen, depth);
+                    var across = Project(contact + Vector2.right * width, screen, depth) - foot;
+                    var up = Project(contact - Vector2.up * height, screen, depth) - foot;
+                    propClouds.Draw(position, foot, across, up, camera, equipped, lampLight, visibility);
+                    return;
+                }
+            }
+            propClouds.Draw(position, default, default, default, camera, equipped, lampLight, 0);
+        }
+
+        private static Vector2 ViewportPoint(Vector2 p, Rect screen) =>
+            new((p.x - screen.xMin) / screen.width, 1 - (p.y - screen.yMin) / screen.height);
+
+        private Vector3 Project(Vector2 p, Rect screen, float? depth = null)
+        {
+            var viewport = ViewportPoint(p, screen);
+            if (depth.HasValue || house != null)
+                return camera.ViewportToWorldPoint(new Vector3(viewport.x, viewport.y, depth ?? castDistance));
+            return new Vector3((2 * viewport.x - 1) * halfWidth, cameraHeight + (2 * viewport.y - 1) * halfHeight, 0);
         }
 
         internal static Mesh MakeSheet(int cols, int rows)
@@ -655,6 +692,7 @@ namespace RaidPartyManager.Presentation
 
         public void Dispose()
         {
+            if (disposed) return;
             disposed = true;
             RestoreShot(camera);
             RenderPipelineManager.beginCameraRendering -= BeforeCamera;
@@ -662,6 +700,7 @@ namespace RaidPartyManager.Presentation
             Camera.onPostRender -= RestoreShot;
             Camera.onPreCull -= BeforeCull;
             panel.UnregisterCallback<PointerMoveEvent>(OnPointer, TrickleDown.TrickleDown);
+            propClouds.Dispose();
             if (!castOnly && camera != null)
             {
                 camera.ResetProjectionMatrix();
