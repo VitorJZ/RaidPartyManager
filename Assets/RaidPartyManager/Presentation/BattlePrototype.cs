@@ -1464,7 +1464,7 @@ namespace RaidPartyManager.Presentation
             return card;
         }
 
-        private const float EquipmentSlotsHeight = 46;
+        private const float EquipmentSlotsHeight = 44;
 
         // The party's loadout lives on the stage lip under each actor, with the footlights above the props.
         private VisualElement BuildApron(Vector2? previousInspection, VisualElement partyLine)
@@ -1472,10 +1472,10 @@ namespace RaidPartyManager.Presentation
             var apron = PrototypeStyle.Row("battle-apron");
             apron.style.alignItems = Align.Stretch;
             apron.style.flexShrink = 0;
-            // Keep the bottom-aligned actor line at its original height, even with empty positions.
+            // Keep the stage apron at 108 points including both margins, even with empty positions.
             apron.style.height = FootlightRow.Height + FootlightRow.BottomGap + EquipmentSlotsHeight;
-            apron.style.marginTop = 2;
-            apron.style.marginBottom = stage == null ? 14 : 36;
+            apron.style.marginTop = stage == null ? 2 : -22;
+            apron.style.marginBottom = stage == null ? 14 : 58;
 
             var members = run.Members;
             var inventory = run.Inventory;

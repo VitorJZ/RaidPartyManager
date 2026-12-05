@@ -55,7 +55,7 @@ namespace RaidPartyManager.Tests
             var apron = root.Q("battle-apron");
             Assert.That(apron.parent, Is.SameAs(root.Q("battlefield")));
             var clearance = root.Q("audience-clearance").worldBound;
-            Assert.That(clearance.yMin - apron.worldBound.yMax, Is.EqualTo(36f).Within(1f));
+            Assert.That(clearance.yMin - apron.worldBound.yMax, Is.EqualTo(58f).Within(1f));
             var lead = root.Q("party-position-1");
             float healthBottom = lead.Q("health-bar").worldBound.yMax;
             var status = lead.Q(className: "combat-conditions");
@@ -80,8 +80,8 @@ namespace RaidPartyManager.Tests
                 Assert.That(equipment.worldBound.center.x, Is.EqualTo(card.worldBound.center.x).Within(1));
                 Assert.That(energy.worldBound.yMin, Is.GreaterThan(card.Q("health-bar").worldBound.yMax));
                 Assert.That(energy.worldBound.height, Is.EqualTo(22).Within(1));
-                Assert.That(slots.worldBound.yMin - energy.worldBound.yMax, Is.EqualTo(2).Within(1));
-                Assert.That(slots.worldBound.height, Is.EqualTo(46).Within(1));
+                Assert.That(slots.worldBound.yMin - energy.worldBound.yMax, Is.EqualTo(6).Within(1));
+                Assert.That(slots.worldBound.height, Is.EqualTo(44).Within(1));
                 Assert.That(energy.worldBound.center.y, Is.EqualTo(reference.Q("equipment-energy").worldBound.center.y).Within(2));
                 foreach (var tile in slots.Children().Take(3))
                     Assert.That(tile.worldBound.yMax, Is.EqualTo(referenceSlots[0].worldBound.yMax).Within(1));

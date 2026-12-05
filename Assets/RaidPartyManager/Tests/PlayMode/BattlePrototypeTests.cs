@@ -548,7 +548,7 @@ namespace RaidPartyManager.Tests
             Assert.That(root.Q("battle-log"), Is.Null);
             var clearance = root.Q("audience-clearance").worldBound;
             Assert.That(clearance.height / root.worldBound.height, Is.InRange(.061f, .067f));
-            Assert.That(clearance.yMin - apronBounds.yMax, Is.EqualTo(36f).Within(1f));
+            Assert.That(clearance.yMin - apronBounds.yMax, Is.EqualTo(58f).Within(1f));
             Assert.That(root.Q<ScrollView>("prototype").verticalScroller.resolvedStyle.display, Is.EqualTo(DisplayStyle.None),
                 "Lamp glows must not make the battle page scroll.");
             var seats = house != null ? house.transform.Find("Stalls/Front row/Seat L1").GetComponent<MeshRenderer>() :
