@@ -67,7 +67,7 @@ namespace RaidPartyManager.Tests
                 var slots = equipment.Q("equipment-slots");
                 Assert.That(equipment.worldBound.center.x, Is.EqualTo(card.worldBound.center.x).Within(1));
                 Assert.That(energy.worldBound.yMin, Is.GreaterThan(card.Q("health-bar").worldBound.yMax));
-                Assert.That(slots.worldBound.yMin - energy.worldBound.yMax, Is.EqualTo(4).Within(1));
+                Assert.That(slots.worldBound.yMin - energy.worldBound.yMax, Is.EqualTo(8).Within(1));
             }
 
             AssertStaggered(root.Q("equipment-position-1"), 5);
@@ -94,11 +94,29 @@ namespace RaidPartyManager.Tests
                 Assert.That(layers.Select(layer => layer.sharedMaterial.GetFloat("_LayerIndex")), Is.EqualTo(new[] { 0f, 1f, 2f }));
                 Assert.That(layers.All(layer => layer.enabled && layer.sharedMaterial.shader.isSupported), Is.True);
 
-                var slots = root.Q($"equipment-position-{position}").Q("equipment-slots").worldBound;
-                var mark = Camera.main.WorldToViewportPoint(group.Find("Main").position);
+                var slots = root.Q($"equipment-position-{position}").Q("equipment-slots");
+                var tiles = slots.Children().ToArray();
+                var occupied = tiles.Where(tile => tile.Q("equipment-icon") != null).ToArray();
+                float pixel = 1 / slots.panel.scaledPixelsPerPoint;
+                for (int slot = 0; slot < tiles.Length; slot++)
+                {
+                    float nominal = occupied.Contains(tiles[slot]) ? 28 : 12;
+                    Assert.That(tiles[slot].worldBound.width, Is.EqualTo(nominal).Within(pixel * .51f));
+                    if (slot > 0)
+                        Assert.That(tiles[slot].worldBound.center.x, Is.GreaterThan(tiles[slot - 1].worldBound.center.x));
+                }
+                if (occupied.Length > 0)
+                    Assert.That(occupied.Average(tile => tile.worldBound.center.x), Is.EqualTo(slots.worldBound.center.x).Within(pixel));
+
+                var camera = Camera.main;
+                var mainLayer = group.Find("Main");
+                var mark = camera.WorldToViewportPoint(mainLayer.position);
+                var edge = camera.WorldToViewportPoint(mainLayer.TransformPoint(Vector3.right * .5f));
                 var panel = root.worldBound;
-                Assert.That(panel.xMin + mark.x * panel.width, Is.EqualTo(slots.center.x).Within(1));
-                Assert.That(panel.yMax - mark.y * panel.height, Is.EqualTo(slots.yMax).Within(3));
+                Assert.That(panel.xMin + mark.x * panel.width, Is.EqualTo(slots.worldBound.center.x).Within(1));
+                Assert.That(panel.yMax - mark.y * panel.height, Is.EqualTo(slots.worldBound.yMax + 4).Within(1));
+                float cloudWidth = Mathf.Min(slots.worldBound.width, 12 + tiles.Length * 29) * 1.2f;
+                Assert.That(2 * (edge.x - mark.x) * panel.width, Is.EqualTo(cloudWidth).Within(1));
             }
 
             var main = clouds.Find("PropCloud-1/Main").GetComponent<MeshRenderer>();
@@ -175,6 +193,12 @@ namespace RaidPartyManager.Tests
                 int count = staggered ? member.EquipmentIds.Count : 1;
                 for (int slot = 0; slot < count; slot++)
                     Assert.That(party.TryEquip(member.Id, slot, party.AddEquipment(gear).Id), Is.True);
+            }
+            if (!staggered)
+            {
+                string member = party.Members.Single(entry => entry.Position == 3).Id;
+                for (int slot = 0; slot < 2; slot++)
+                    Assert.That(party.TryEquip(member, slot, party.AddEquipment(gear).Id), Is.True);
             }
             type.GetField("run", PrivateInstance).SetValue(scene, party);
             type.GetMethod("ResetDemo", PrivateInstance).Invoke(scene, new object[] { false });

@@ -1602,22 +1602,58 @@ namespace RaidPartyManager.Presentation
             float width = slots.layout.width;
             if (columns == 0 || !(width > (columns - 1) * gap)) return;
             float size = Mathf.Min(28, (width - (columns - 1) * gap) / columns);
-            float stride = size + gap;
             float pixelsPerPoint = slots.panel.scaledPixelsPerPoint;
-            for (int i = 0; i < slots.childCount; i++)
+            // Whole device pixels keep the icon fill and its absolute slot the same size.
+            float Snap(float length) => Mathf.Round(length * pixelsPerPoint) / pixelsPerPoint;
+            float empty = Snap(Mathf.Min(12, size));
+            for (int first = 0; first < slots.childCount; first += 3)
             {
-                int row = i / 3, column = i % 3;
-                int count = Mathf.Min(3, slots.childCount - row * 3);
-                float tile = row == 0 ? size : size * .9f;
-                // Whole device pixels keep the icon fill and its absolute slot the same size.
-                tile = Mathf.Round(tile * pixelsPerPoint) / pixelsPerPoint;
+                int row = first / 3;
+                int count = Mathf.Min(3, slots.childCount - first);
+                float tile = Snap(row == 0 ? size : size * .9f);
+                float packed = 0;
+                for (int column = 0; column < count; column++)
+                    packed += SlotWidth(first + column, tile);
+                float rowGap = Mathf.Min(gap, Mathf.Max(0, width - packed) / Mathf.Max(1, count - 1));
+                float span = packed + (count - 1) * rowGap;
+
+                // Balance a sparse row around its props while leaving the open slots in their original order.
+                float center = span * .5f;
+                if (slots.childCount <= 3)
+                {
+                    float left = span, right = 0, next = 0;
+                    for (int column = 0; column < count; column++)
+                    {
+                        int index = first + column;
+                        float slotWidth = SlotWidth(index, tile);
+                        if (!slots[index].ClassListContains("equipment-slot-empty"))
+                        {
+                            left = Mathf.Min(left, next);
+                            right = next + slotWidth;
+                        }
+                        next += slotWidth + rowGap;
+                    }
+                    if (right > left) center = (left + right) * .5f;
+                }
+
+                float stride = size + gap;
                 float offset = row == 0 ? 0 : count == 1 ? -.5f * stride : count == 3 ? .1f * size : 0;
-                float center = width * .5f + (column - (count - 1) * .5f) * stride + offset;
-                var style = slots[i].style;
-                style.width = style.height = tile;
-                style.left = Mathf.Clamp(center - tile * .5f, 0, width - tile);
-                style.bottom = 2 + 23 * row;
+                float x = Mathf.Clamp(width * .5f - center + offset, 0, Mathf.Max(0, width - span));
+                for (int column = 0; column < count; column++)
+                {
+                    int index = first + column;
+                    float slotWidth = SlotWidth(index, tile);
+                    var style = slots[index].style;
+                    style.width = slotWidth;
+                    style.height = tile;
+                    style.left = x;
+                    style.bottom = 2 + 23 * row;
+                    x += slotWidth + rowGap;
+                }
             }
+
+            float SlotWidth(int index, float tile) =>
+                slots[index].ClassListContains("equipment-slot-empty") ? empty : tile;
         }
 
         private VisualElement EquipmentTile(int index, int position, EquipmentDefinition item, bool disabled)
@@ -1626,6 +1662,7 @@ namespace RaidPartyManager.Presentation
             view.style.position = Position.Absolute;
             if (item == null)
             {
+                view.AddToClassList("equipment-slot-empty");
                 view.pickingMode = PickingMode.Ignore;
                 view.style.alignItems = Align.Center;
                 view.style.justifyContent = Justify.FlexEnd;

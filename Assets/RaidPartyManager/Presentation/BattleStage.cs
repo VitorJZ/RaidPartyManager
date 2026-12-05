@@ -630,9 +630,10 @@ namespace RaidPartyManager.Presentation
                 var bounds = anchor.worldBound;
                 if (screen.width > 0 && screen.height > 0 && bounds.width > 0 && bounds.height > 0)
                 {
-                    float width = Mathf.Min(bounds.width, 12 + Mathf.Min(3, slots) * 29);
-                    float height = Mathf.Min(bounds.height, 30);
-                    var contact = new Vector2(bounds.center.x, bounds.yMax - 1);
+                    float width = Mathf.Min(bounds.width, 12 + Mathf.Min(3, slots) * 29) * 1.20f;
+                    float height = Mathf.Min(bounds.height, 27);
+                    // Set the crown behind the lower half of the props and let the sides taper past them.
+                    var contact = new Vector2(bounds.center.x, bounds.yMax + 4);
                     var boards = house != null ? house.DeckBounds : deck.bounds;
                     float floor = boards.max.y + .06f;
                     var ray = camera.ViewportPointToRay(ViewportPoint(contact, screen));

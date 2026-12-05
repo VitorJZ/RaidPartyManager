@@ -22,7 +22,7 @@ namespace RaidPartyManager.Presentation
             style.alignItems = Align.Center;
             style.maxWidth = Length.Percent(100);
             style.height = 16;
-            style.marginBottom = 4;
+            style.marginBottom = 8;
             style.flexShrink = 0;
             Paint(energy, previouslyLit);
             schedule.Execute(Tick).Every(16);

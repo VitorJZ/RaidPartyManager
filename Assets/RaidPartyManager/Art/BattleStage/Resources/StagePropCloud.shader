@@ -72,47 +72,73 @@ Shader "RaidPartyManager/Stage Prop Cloud"
                 return 1 - length((p - center) / radius);
             }
 
+            float JoinPuffs(float a, float b)
+            {
+                float blend = saturate(1 - abs(a - b) / .22);
+                return max(a, b) + .055 * blend * blend;
+            }
+
+            float Wisp(float2 p, float time, float origin, float phase)
+            {
+                float life = frac(time * .21 + phase);
+                float rise = .50 + .29 * life;
+                float bend = origin + .042 * sin(10 * p.y + life * 3 + phase * 6) + .04 * life;
+                float taper = 1 - smoothstep(0, .047, abs(p.x - bend));
+                float plume = smoothstep(rise - .10, rise + .05, p.y) *
+                    (1 - smoothstep(rise + .08, rise + .24, p.y));
+                return taper * plume * sin(life * UNITY_PI);
+            }
+
             half4 frag(Varyings input) : SV_Target
             {
-                // Quantize the paper edge and the shading together to keep the curls in the same pixel grid.
-                float2 grid = float2(108, 34);
-                float2 p = (floor(input.uv * grid) + .5) / grid;
-                float time = _Time.y * (.58 + .22 * _LayerIndex) + _TimeOffset + 2.6 * _LayerIndex;
-                float2 drift = float2(.043 * sin(time), .044 * sin(time * 1.24));
-                float low = step(_Density, .4);
-                p.y = (p.y - .1) / lerp(1, .52, low) + .1;
-                p -= drift;
-                float tide = .05 * sin(time * 1.4 + 5 * p.x);
+                float time = _Time.y * (.52 + .18 * _LayerIndex) + _TimeOffset + 2.6 * _LayerIndex;
+                float2 uv = input.uv;
+                float thick = smoothstep(.40, .85, _Density);
+                float2 p = uv - float2(.024 * sin(time), .017 * sin(time * 1.24));
+                p.y = (p.y - .12) / lerp(.43, 1, thick) + .12;
 
-                float shape = Lobe(p, float2(.50, .28), float2(.42, .19));
-                shape = max(shape, Lobe(p, float2(.20, .41 + tide), float2(.16, .23)));
-                shape = max(shape, Lobe(p, float2(.36, .53 - tide), float2(.20, .31)));
-                shape = max(shape, Lobe(p, float2(.57, .56 + tide), float2(.21, .33)));
-                shape = max(shape, Lobe(p, float2(.75, .48 - tide), float2(.17, .25)));
-                shape = max(shape, Lobe(p, float2(.85, .36 + tide), float2(.12, .16)));
+                // Advect continuous noise through the puffs so the outline rolls the way vapour does.
+                float2 flow = p * float2(7.4, 4.8) + float2(-time * .27, -time * .18);
+                float grain = Noise(flow * 4.67 + 4.3);
+                float billow = .57 * Noise(flow) + .29 * Noise(flow * 2.08) + .14 * grain;
+                p += (billow - .5) * float2(.045, .115);
+                float tide = .027 * sin(1.18 * time + 6 * p.x);
 
-                float2 ink = p * float2(9, 5) + float2(time * .38, -time * .22);
-                float grain = .57 * Noise(ink) + .28 * Noise(ink * 2.13) + .15 * Noise(ink * 4.21);
-                shape += (grain - .5) * .22;
-                float edge = smoothstep(-.11, .22, shape);
-                float alpha = edge * smoothstep(.08, .34, p.y) * lerp(.08, .76, _Density * _Density);
-                alpha *= lerp(.61, 1, 1 - abs(_LayerIndex - 1)) * input.visibility * input.visibility;
-                alpha *= smoothstep(0, .07, input.uv.x) * (1 - smoothstep(.93, 1, input.uv.x));
+                float shape = Lobe(p, float2(.48, .30), float2(.42, .25));
+                shape = JoinPuffs(shape, Lobe(p, float2(.20, .39 + tide), float2(.17, .20)));
+                shape = JoinPuffs(shape, Lobe(p, float2(.35, .53 - tide), float2(.18, .28)));
+                shape = JoinPuffs(shape, Lobe(p, float2(.54, .54 + tide), float2(.21, .30)));
+                shape = JoinPuffs(shape, Lobe(p, float2(.72, .49 - tide), float2(.18, .24)));
+                shape = JoinPuffs(shape, Lobe(p, float2(.83, .32 + tide), float2(.14, .17)));
+                shape += (billow - .5) * .27;
 
-                // Small rolling arcs break the crown into lit curls, body smoke, and enclosed shadow.
-                float2 curl = float2(frac(p.x * 4.3 + .075 * sin(time)) - .5, (p.y - .52) * .9);
-                float angle = atan2(curl.y, curl.x + .0001);
-                float arc = sin(17 * length(curl) - angle + .39 * time);
-                float relief = p.y + (grain - .5) * .13 + .075 * arc;
-                float body = smoothstep(.26, .45, relief);
-                float crown = smoothstep(.48, .72, relief) * (1 - .38 * abs(_LayerIndex - 1));
+                float feather = smoothstep(0, .18, uv.x) * smoothstep(0, .18, 1 - uv.x) *
+                    smoothstep(0, .29, uv.y) * smoothstep(0, .18, 1 - uv.y);
+                float softBody = smoothstep(-.24, .57, shape) * smoothstep(.07, .33, p.y);
+                float opacity = lerp(.095, .53 + .07 * saturate((_Density - .85) / .15), thick);
+                float mainLayer = saturate(1 - abs(_LayerIndex - 1));
+                float alpha = softBody * opacity * lerp(.56, 1, mainLayer);
+                float wisps = 0;
+                if (_Density > .4 && _LayerIndex == 1)
+                {
+                    wisps = Wisp(p, time, .29, .17) + Wisp(p, time, .53, .61) + Wisp(p, time, .71, .84);
+                    alpha += .044 * thick * wisps * (1 - softBody);
+                }
+                alpha *= feather * lerp(.91, 1.06, grain) * input.visibility * input.visibility;
+
                 float warm = saturate(_LampLight);
-                half3 dark = lerp(half3(43, 53, 64), half3(40, 31, 26), warm) / 255;
-                half3 middle = lerp(half3(88, 102, 117), half3(154, 142, 131), warm) / 255;
-                half3 top = lerp(half3(142, 157, 172),
-                    lerp(half3(201, 149, 75), half3(243, 200, 116), smoothstep(.06, .35, shape)), warm) / 255;
-                half3 color = lerp(lerp(dark, middle, body), top, crown);
-                color *= .84 + .08 * _LayerIndex;
+                half3 baseSmoke = lerp(half3(74, 93, 115), half3(113, 124, 140), warm) / 255;
+                half3 midSmoke = lerp(half3(142, 163, 186), half3(200, 195, 188), warm) / 255;
+                half3 highSmoke = lerp(half3(214, 226, 240), half3(234, 228, 217), warm) / 255;
+                float relief = p.y + .29 * (billow - .5);
+                half3 color = lerp(baseSmoke, midSmoke, smoothstep(.09, .43, relief));
+                color = lerp(color, highSmoke, smoothstep(.36, .79, relief));
+
+                // The amber light catches the upper contours. The body and contact haze keep their silver cast.
+                float rim = smoothstep(.35, .67, p.y) * smoothstep(-.18, .09, shape) *
+                    (1 - smoothstep(.12, .61, shape));
+                half3 amber = lerp(half3(233, 186, 104), half3(251, 226, 164), smoothstep(.45, .80, relief)) / 255;
+                color = lerp(color, amber, warm * saturate(.83 * rim + .15 * wisps));
                 #ifndef UNITY_COLORSPACE_GAMMA
                 color = GammaToLinearSpace(color);
                 #endif
