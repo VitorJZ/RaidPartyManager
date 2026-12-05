@@ -1,0 +1,39 @@
+{
+  "codex_model": "gpt-6.2-sol",
+  "reasoning_effort": "low",
+  "image_tool": "Codex built-in GPT ImageGen",
+  "transparent_background": true,
+  "requested_generation_size": "Automatic (built-in tool)",
+  "delivery_size": [
+    1500,
+    180
+  ],
+  "options": [
+    {
+      "option": "A",
+      "prompt": "Create a finished videogame subtitle sprite, one centered straight horizontal line reading exactly RAID ◆ PARTY ◆ MANAGER. Use the supplied menu screenshot for color and scale context and the Chinese logo asset solely as reference for forged material. Render only the specified English lettering. Medieval dark fantasy chiseled Roman gothic serif capitals, clearly separated letters, sharply cut serifs, dark oxidized iron cores and bright beveled burnished antique gold edges with crisp facets and subtle hammer wear and hairline cracks. Brighter warm gold bevels than the reference title for readability at small scale on midnight blue. Exactly two small gold diamond rivets between the words. No plate, outline enclosure, background, shadow or extra content. The tight artwork bounds should be about 10:1, with the text large enough to span nearly the full landscape canvas width and generous fully transparent top and bottom. True transparent alpha.",
+      "references": [
+        "title_subtitle_ref.jpg",
+        "LogoChar0.png"
+      ],
+      "generated_size": [
+        2172,
+        724
+      ]
+    },
+    {
+      "option": "B",
+      "prompt": "Create a finished videogame subtitle sprite with centered uppercase inscription exactly RAID · PARTY · MANAGER, using tiny gold diamond rivets for both middle dots. Use the references as material and style guidance for the existing medieval dark fantasy menu. One extremely slim straight dark hammered forged iron nameplate with fine antiqued gold beveled trim along the top and bottom and short spearpoint swallowtail tips with tiny rivets. Embossed warm burnished antique gold chiseled serif capitals with crisp legible counterforms and strong relief contrast. Reference the dark iron and bevels of the Chinese title and restrained engraved details of the red seal and war banner. Keep the plaque about 8:1 width to height, filling most of the landscape canvas width. Tight top and bottom padding around the letters within plaque. Transparent alpha outside the plaque, zero cast shadow, no extra letters, symbols or decoration.",
+      "references": [
+        "title_subtitle_ref.jpg",
+        "LogoChar0.png",
+        "LogoSeal.png",
+        "LogoSwash.png"
+      ],
+      "generated_size": [
+        2172,
+        724
+      ]
+    }
+  ]
+}
