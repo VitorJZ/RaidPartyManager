@@ -91,13 +91,12 @@ Shader "RaidPartyManager/Stage Prop Cloud"
                 float time = _Time.y * lerp(.36, .48, saturate(_LayerIndex));
                 float wx = Noise(p * float2(2.2, 3.0) + seed + time * float2(-1, .28)) - .5;
                 float wy = Noise(p * float2(3.1, 2.0) - seed * .71 + time * float2(.46, -.62)) - .5;
-                float2 flow = p * float2(3.0, 3.6) + float2(1.26 * wx, 1.10 * wy) + seed + time * float2(-1, .30);
+                float2 flow = p * float2(3.0, 3.6) + float2(1.45 * wx, 1.22 * wy) + seed + time * float2(-1, .30);
                 float field1 = Fbm(flow);
                 float2 strands = float2(p.x * 2.15 - p.y * .72, p.y * 6.2);
                 float field2 = Fbm(strands + float2(.80 * wy, .82 * wx) + seed * .67 + time * float2(.58, -.36));
                 float lightSample = Fbm(flow + float2(-.16, .28));
-                float relief = p.y + 1.05 * (lightSample - field1) + .24 * (field2 - .5);
-                float body = .70 * field1 + .30 * field2;
+                float relief = p.y + 1.55 * (lightSample - field1) + .35 * (field2 - .5);
                 float alpha;
                 float rim = 0;
 
@@ -107,22 +106,20 @@ Shader "RaidPartyManager/Stage Prop Cloud"
                     wisp.y += .17 * sin(wisp.x * 2.6 + seed.y);
                     float oval = length(wisp * float2(1.06, 1.27));
                     float threads = smoothstep(.20, .76, lerp(field1, field2, .7));
-                    alpha = (1 - smoothstep(.26, .96, oval)) * lerp(.20, .64, threads) * .61 * _LifeFade;
+                    alpha = (1 - smoothstep(.26, .96, oval)) * lerp(.35, .88, threads) * .80 * _LifeFade;
                     relief = relief * .66 - .20;
                 }
                 else
                 {
-                    float x = abs(p.x);
-                    float crest = min(.94, .90 - .96 * pow(x, 1.85) + .34 * (field1 - .5) + .15 * (field2 - .5));
-                    float floorLine = -.78 + .25 * pow(x, 4) + .14 * (field2 - .5);
-                    float crown = crest - p.y;
-                    float top = smoothstep(0, .24, crown);
-                    float bottom = smoothstep(0, .20, p.y - floorLine);
-                    float tips = 1 - smoothstep(.72, .98, x);
-                    float billow = smoothstep(.14, .81, body);
-                    alpha = top * bottom * tips * lerp(.35, 1, billow) * lerp(.67, 1, _LayerIndex);
-                    rim = (1 - smoothstep(.05, .34, crown)) * smoothstep(.20, .73, p.y) *
-                        smoothstep(.24, .78, body);
+                    float wave = .16 * sin(p.x * 2.5 - time * 1.15 + seed.x) +
+                        .08 * cos(p.x * 4.3 + time * .75 - seed.y);
+                    float2 q = float2(p.x * .96, (p.y + .10 + .16 * p.x * p.x - wave) * 1.08);
+                    float baseMask = 1 - smoothstep(.22, 1.04, length(q));
+                    float rawDensity = baseMask * (.56 + .96 * field1 + .38 * (field2 - .45));
+                    float topCap = 1 - smoothstep(.28, .98, p.y);
+                    alpha = saturate((rawDensity - .30) * 2.15) * topCap * lerp(.68, 1, _LayerIndex);
+                    rim = (1 - smoothstep(.46, .70, rawDensity)) * smoothstep(.18, .67, p.y) *
+                        smoothstep(.27, .77, .70 * field1 + .30 * field2);
                 }
 
                 // A quiet falloff inside all four edges also covers the distorted wisp tips.

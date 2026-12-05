@@ -82,11 +82,13 @@ namespace RaidPartyManager.Presentation
                     fade = Mathf.Sin(life * Mathf.PI);
                     int pair = wisp / 2;
                     float track = pair / (WispCount / 2 - 1f);
-                    float x = direction * Mathf.Lerp(.14f + .10f * track, .45f + .08f * track, life) + .025f * life;
-                    float y = Mathf.Lerp(-.16f, -.07f, track) + Mathf.Lerp(.23f, .44f, track) * life;
-                    float span = Mathf.Lerp(.21f, .36f, life);
-                    float thickness = Mathf.Lerp(.18f, .12f, life);
-                    // The wisp quad tops out at .43 of the bank height above center, clear of the lamp row.
+                    float x = direction * Mathf.Lerp(.26f + .08f * track, .66f + .08f * track, life) +
+                        .04f * Mathf.Sin(life * 5.2f + wisp);
+                    float y = Mathf.Lerp(-.14f, -.02f, track) + Mathf.Lerp(.20f, .38f, track) * life +
+                        .035f * Mathf.Cos(life * 4.1f + wisp);
+                    float span = Mathf.Lerp(.24f, .42f, life);
+                    float thickness = Mathf.Lerp(.20f, .14f, life);
+                    // At its highest the wisp quad stays below the top edge of the bank quad.
                     Place(layer.transform, eye, x, y, -.10f, span, thickness);
                 }
                 ink.SetFloat(Drift, direction);
