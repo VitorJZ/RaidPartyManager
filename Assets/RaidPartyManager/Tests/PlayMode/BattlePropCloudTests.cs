@@ -18,6 +18,7 @@ namespace RaidPartyManager.Tests
     public sealed class BattlePropCloudTests
     {
         private const BindingFlags PrivateInstance = BindingFlags.NonPublic | BindingFlags.Instance;
+        private readonly MaterialPropertyBlock ink = new();
         private BattlePrototype scene;
         private VisualElement root;
 
@@ -59,6 +60,11 @@ namespace RaidPartyManager.Tests
             Assert.That(page.verticalScroller.resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
             Assert.That(page.contentContainer.layout.height, Is.LessThanOrEqualTo(page.contentViewport.layout.height + 1));
 
+            var reference = root.Q("equipment-position-3");
+            var referenceSlots = reference.Q("equipment-slots");
+            Assert.That(referenceSlots.childCount, Is.EqualTo(3));
+            var theatre = scene.transform.Find("Paper Theatre");
+            float cloudY = InPanel(theatre.Find("PropClouds/PropCloud-3").position).y;
             for (int position = 1; position <= 4; position++)
             {
                 var card = root.Q($"party-position-{position}");
@@ -67,17 +73,22 @@ namespace RaidPartyManager.Tests
                 var slots = equipment.Q("equipment-slots");
                 Assert.That(equipment.worldBound.center.x, Is.EqualTo(card.worldBound.center.x).Within(1));
                 Assert.That(energy.worldBound.yMin, Is.GreaterThan(card.Q("health-bar").worldBound.yMax));
-                Assert.That(slots.worldBound.yMin - energy.worldBound.yMax, Is.EqualTo(8).Within(1));
+                Assert.That(slots.worldBound.yMin - energy.worldBound.yMax, Is.EqualTo(6).Within(1));
+                Assert.That(slots.worldBound.height, Is.EqualTo(56).Within(1));
+                Assert.That(energy.worldBound.center.y, Is.EqualTo(reference.Q("equipment-energy").worldBound.center.y).Within(2));
+                foreach (var tile in slots.Children().Take(3))
+                    Assert.That(tile.worldBound.center.y, Is.EqualTo(referenceSlots[0].worldBound.center.y).Within(2));
+                Assert.That(InPanel(theatre.Find($"PropClouds/PropCloud-{position}").position).y, Is.EqualTo(cloudY).Within(2));
             }
 
             AssertStaggered(root.Q("equipment-position-1"), 5);
             AssertStaggered(root.Q("equipment-position-2"), 4);
-            var dense = scene.transform.Find("Paper Theatre/PropClouds/PropCloud-1/Main").GetComponent<MeshRenderer>();
-            Assert.That(dense.sharedMaterial.GetFloat("_Density"), Is.EqualTo(1));
+            var dense = theatre.Find("PropClouds/PropCloud-1/Puff-06").GetComponent<MeshRenderer>();
+            Assert.That(Read(dense, "_Density"), Is.GreaterThan(.90f));
         }
 
         [UnityTest]
-        public IEnumerator ThreeProjectedLayersFollowEnergyAndDisperseWithTheHud()
+        public IEnumerator ProjectedGlobesHaveDepthAndStayVisibleWithoutEquipment()
         {
             InstallParty(staggered: false);
             yield return WaitForOpenStage();
@@ -87,12 +98,15 @@ namespace RaidPartyManager.Tests
             for (int position = 1; position <= 4; position++)
             {
                 var group = clouds.Find($"PropCloud-{position}");
-                var layers = group.GetComponentsInChildren<MeshRenderer>();
-                Assert.That(layers.Length, Is.EqualTo(3));
-                Assert.That(layers.Select(layer => layer.GetComponent<MeshFilter>().sharedMesh.vertexCount), Is.All.EqualTo(4));
-                Assert.That(layers.Select(layer => layer.transform.position.z), Is.Ordered.Descending);
-                Assert.That(layers.Select(layer => layer.sharedMaterial.GetFloat("_LayerIndex")), Is.EqualTo(new[] { 0f, 1f, 2f }));
-                Assert.That(layers.All(layer => layer.enabled && layer.sharedMaterial.shader.isSupported), Is.True);
+                var puffs = group.GetComponentsInChildren<MeshRenderer>();
+                Assert.That(puffs.Length, Is.EqualTo(12));
+                foreach (var puff in puffs) AssertSolidMesh(puff);
+                var layers = puffs.GroupBy(puff => Read(puff, "_LayerIndex")).OrderBy(layer => layer.Key).ToArray();
+                Assert.That(layers.Select(layer => layer.Count()), Is.EqualTo(new[] { 4, 5, 3 }));
+                for (int i = 1; i < layers.Length; i++)
+                    Assert.That(layers[i - 1].Min(puff => puff.transform.position.z),
+                        Is.GreaterThan(layers[i].Max(puff => puff.transform.position.z)));
+                Assert.That(puffs.All(puff => puff.enabled && puff.sharedMaterial.shader.isSupported), Is.True);
 
                 var slots = root.Q($"equipment-position-{position}").Q("equipment-slots");
                 var tiles = slots.Children().ToArray();
@@ -108,53 +122,130 @@ namespace RaidPartyManager.Tests
                 if (occupied.Length > 0)
                     Assert.That(occupied.Average(tile => tile.worldBound.center.x), Is.EqualTo(slots.worldBound.center.x).Within(pixel));
 
-                var camera = Camera.main;
-                var mainLayer = group.Find("Main");
-                var mark = camera.WorldToViewportPoint(mainLayer.position);
-                var edge = camera.WorldToViewportPoint(mainLayer.TransformPoint(Vector3.right * .5f));
-                var panel = root.worldBound;
-                Assert.That(panel.xMin + mark.x * panel.width, Is.EqualTo(slots.worldBound.center.x).Within(1));
-                Assert.That(panel.yMax - mark.y * panel.height, Is.EqualTo(slots.worldBound.yMax + 4).Within(1));
-                float cloudWidth = Mathf.Min(slots.worldBound.width, 12 + tiles.Length * 29) * 1.2f;
-                Assert.That(2 * (edge.x - mark.x) * panel.width, Is.EqualTo(cloudWidth).Within(1));
+                var mark = InPanel(group.position);
+                Assert.That(mark.x, Is.EqualTo(slots.worldBound.center.x).Within(1));
+                Assert.That(mark.y, Is.EqualTo(slots.worldBound.center.y).Within(1));
+                if (occupied.Length != 0) continue;
+
+                Assert.That(puffs.Select(puff => Read(puff, "_Density")), Is.All.GreaterThanOrEqualTo(.78f));
+                Assert.That(puffs.Select(puff => Read(puff, "_Visibility")), Is.All.GreaterThan(.95f));
+                // Use mesh vertices since the renderer bounds also include the shader's travelling dispersal.
+                var outline = puffs.SelectMany(puff => puff.GetComponent<MeshFilter>().sharedMesh.vertices
+                    .Select(vertex => InPanel(puff.transform.TransformPoint(vertex)))).ToArray();
+                float width = outline.Max(point => point.x) - outline.Min(point => point.x);
+                float height = outline.Max(point => point.y) - outline.Min(point => point.y);
+                Assert.That(width, Is.GreaterThanOrEqualTo(Mathf.Min(116, slots.parent.worldBound.width)));
+                Assert.That(height, Is.InRange(53, 65));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ModelledFootlightsFollowEnergyAndBothEffectsHideWithTheHud()
+        {
+            InstallParty(staggered: false);
+            yield return WaitForOpenStage();
+            var theatre = scene.transform.Find("Paper Theatre");
+            var lights = theatre.Find("Footlights");
+            Assert.That(lights, Is.Not.Null);
+            Assert.That(lights.childCount, Is.EqualTo(4));
+            for (int position = 1; position <= 4; position++)
+            {
+                var row = lights.Find($"FootlightRow-{position}");
+                var cells = root.Q($"equipment-position-{position}").Q("equipment-energy");
+                Assert.That(row.childCount, Is.EqualTo(cells.childCount));
+                for (int i = 0; i < row.childCount; i++)
+                {
+                    var fixture = row.Find($"Footlight-{i + 1}");
+                    Assert.That(fixture.GetComponentsInChildren<MeshRenderer>(true).Length, Is.EqualTo(7));
+                    foreach (string part in new[] { "Turned brass base", "Scalloped brass hood", "Glass chimney", "Flame core" })
+                    {
+                        var renderer = fixture.Find(part).GetComponent<MeshRenderer>();
+                        AssertSolidMesh(renderer);
+                        Assert.That(renderer.enabled && renderer.sharedMaterial.shader.isSupported, Is.True);
+                    }
+                    var point = InPanel(fixture.position);
+                    Assert.That(point.x, Is.EqualTo(cells[i].worldBound.center.x).Within(1));
+                    Assert.That(point.y, Is.EqualTo(cells[i].worldBound.center.y).Within(1));
+                    Assert.That(cells[i].worldBound.width, Is.EqualTo(24).Within(1));
+                    Assert.That(cells[i].worldBound.height, Is.EqualTo(22).Within(1));
+                }
             }
 
-            var main = clouds.Find("PropCloud-1/Main").GetComponent<MeshRenderer>();
-            var empty = clouds.Find("PropCloud-2/Main").GetComponent<MeshRenderer>();
+            var basePlate = lights.Find("FootlightRow-1/Footlight-1/Turned brass base").GetComponent<MeshRenderer>();
+            var flame = lights.Find("FootlightRow-1/Footlight-1/Flame core").GetComponent<MeshRenderer>();
+            var main = theatre.Find("PropClouds/PropCloud-1/Puff-06").GetComponent<MeshRenderer>();
+            var empty = theatre.Find("PropClouds/PropCloud-2/Puff-06").GetComponent<MeshRenderer>();
 #if UNITY_EDITOR
-            Assert.That(UnityEditor.ShaderUtil.GetShaderMessages(main.sharedMaterial.shader).Select(message => message.message), Is.Empty);
+            foreach (var renderer in new[] { basePlate, main })
+                Assert.That(UnityEditor.ShaderUtil.GetShaderMessages(renderer.sharedMaterial.shader)
+                    .Where(message => message.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error)
+                    .Select(message => message.message), Is.Empty);
 #endif
-            Assert.That(main.sharedMaterial.GetFloat("_Density"), Is.EqualTo(.85f).Within(.001f));
-            Assert.That(empty.sharedMaterial.GetFloat("_Density"), Is.EqualTo(.35f).Within(.001f));
-            float lit = main.sharedMaterial.GetFloat("_LampLight");
-            Assert.That(lit, Is.GreaterThan(.8f));
+            Assert.That(Read(main, "_LampLight"), Is.GreaterThan(.8f));
             var energy = root.Q("equipment-position-1").Q("equipment-energy");
-            energy.GetType().GetMethod("Paint", new[] { typeof(BattleEnergy) }).Invoke(energy, new object[] { new BattleEnergy(2, 0) });
+            var paintEnergy = energy.GetType().GetMethod("Paint", new[] { typeof(BattleEnergy) });
+            paintEnergy.Invoke(energy, new object[] { new BattleEnergy(2, 0) });
             Assert.That(energy.Children().All(cell => cell.ClassListContains("footlight-out")), Is.True);
             yield return new WaitForSecondsRealtime(.2f);
-            Assert.That(main.sharedMaterial.GetFloat("_LampLight"), Is.Zero);
-            Assert.That(empty.sharedMaterial.GetFloat("_LampLight"), Is.GreaterThan(.8f));
+            Assert.That(Read(main, "_LampLight"), Is.Zero);
+            Assert.That(Read(empty, "_LampLight"), Is.GreaterThan(.8f));
+            Assert.That(Read(basePlate, "_LampLight"), Is.Zero);
+            Assert.That(Read(flame, "_LampLight"), Is.Zero);
+            Assert.That(flame.enabled, Is.False);
+            Assert.That(basePlate.enabled && basePlate.gameObject.activeInHierarchy, Is.True);
 
             var apron = root.Q("battle-apron");
             apron.style.scale = new Scale(Vector2.zero);
             yield return null;
             yield return null;
             AssertHidden(main);
+            Assert.That(basePlate.gameObject.activeInHierarchy, Is.False);
             apron.style.scale = new Scale(Vector2.one);
             yield return null;
             yield return null;
-            Assert.That(main.sharedMaterial.GetFloat("_Visibility"), Is.GreaterThan(.95f));
+            Assert.That(Read(main, "_Visibility"), Is.GreaterThan(.95f));
+            Assert.That(Read(basePlate, "_Visibility"), Is.GreaterThan(.95f));
+
+            paintEnergy.Invoke(energy, new object[] { new BattleEnergy(5, 5) });
+            yield return null;
+            yield return null;
+            Assert.That(energy.childCount, Is.EqualTo(5));
+            Assert.That(lights.Find("FootlightRow-1").childCount, Is.EqualTo(5));
+            Assert.That(energy.Children().Select(cell => cell.worldBound.height), Is.All.EqualTo(19).Within(1));
+            Assert.That(energy.Children().All(cell => cell.worldBound.xMin >= energy.parent.worldBound.xMin - 1 &&
+                cell.worldBound.xMax <= energy.parent.worldBound.xMax + 1), Is.True);
 
             var entrance = typeof(BattlePrototype).GetField("entrance", PrivateInstance).GetValue(scene);
             entrance.GetType().GetProperty("HudOpacity").GetSetMethod(true).Invoke(entrance, new object[] { 0f });
             yield return null;
             yield return null;
             AssertHidden(main);
+            Assert.That(basePlate.gameObject.activeInHierarchy, Is.False);
         }
 
-        private static void AssertHidden(MeshRenderer layer)
+        private Vector2 InPanel(Vector3 position)
         {
-            Assert.That(layer.sharedMaterial.GetFloat("_Visibility"), Is.Zero);
+            var point = Camera.main.WorldToViewportPoint(position);
+            var panel = root.worldBound;
+            return new Vector2(panel.xMin + point.x * panel.width, panel.yMax - point.y * panel.height);
+        }
+
+        private float Read(MeshRenderer renderer, string property)
+        {
+            renderer.GetPropertyBlock(ink);
+            return ink.GetFloat(property);
+        }
+
+        private static void AssertSolidMesh(MeshRenderer renderer)
+        {
+            var mesh = renderer.GetComponent<MeshFilter>().sharedMesh;
+            Assert.That(mesh.vertexCount, Is.GreaterThan(32));
+            Assert.That(mesh.vertices.Max(vertex => vertex.z) - mesh.vertices.Min(vertex => vertex.z), Is.GreaterThan(.05f));
+        }
+
+        private void AssertHidden(MeshRenderer layer)
+        {
+            Assert.That(Read(layer, "_Visibility"), Is.Zero);
             Assert.That(layer.enabled, Is.False);
         }
 
@@ -177,16 +268,35 @@ namespace RaidPartyManager.Tests
             var type = typeof(BattlePrototype);
             var content = (EncounterData)type.GetField("content", PrivateInstance).GetValue(scene);
             var roster = content.Party.OrderBy(unit => unit.Position).ToArray();
-            var guard = roster[0].Character;
-            var champion = new CharacterDefinition(guard.Id, guard.Name, guard.Profession, guard.Personality,
-                guard.BaseStats, guard.ActionInterval, guard.BasicAttack, rosterNumber: guard.RosterNumber, stage: 3);
-            var singer = content.CharacterCatalog.Single(character => character.Id == "Chant");
-            var members = roster.Select((unit, index) =>
+            var members = roster.Select(unit =>
             {
-                var character = staggered && index == 0 ? champion : staggered && index == 3 ? singer : unit.Character;
+                var character = staggered && unit.Position == 2
+                    ? content.CharacterCatalog.Single(entry => entry.Id == "HeavyBulwark") : unit.Character;
                 return new PartyMemberStart(unit.Id, character, unit.Position, character.BaseStats.Health);
             });
-            var party = new PartyRun(members, Array.Empty<EquipmentDefinition>());
+            var party = new PartyRun(members, Array.Empty<EquipmentDefinition>(), contractsEnabled: false);
+            if (staggered)
+            {
+                var checkpoint = new AdventureRun(party, content.CharacterCatalog, content.StartingEquipment, false).CheckpointForExit();
+                foreach (var member in checkpoint.Party.Members)
+                {
+                    member.Trait = PlayerTrait.None;
+                    member.Slots = new string[3];
+                }
+                var front = checkpoint.Party.Members.Single(member => member.Position == 1);
+                front.Super = true;
+                front.SuperAttack = roster[0].Character.BaseStats.Attack;
+                front.SuperDefense = roster[0].Character.BaseStats.Defense;
+                front.SuperSpecialDefense = roster[0].Character.BaseStats.SpecialDefense;
+                front.SuperHealth = front.Health;
+                front.Trait = PlayerTrait.Warehouse;
+                front.Slots = new string[5];
+                var second = checkpoint.Party.Members.Single(member => member.Position == 2);
+                second.Trait = PlayerTrait.Warehouse;
+                second.Slots = new string[4];
+                party = AdventureRun.RestoreCheckpoint(checkpoint, content.CharacterCatalog, content.StartingEquipment,
+                    contractsEnabled: false).Party;
+            }
             var gear = content.StartingEquipment.First(item => item.Effect == EquipmentEffect.StoneArmor);
             foreach (var member in party.Members.Take(staggered ? 2 : 1))
             {

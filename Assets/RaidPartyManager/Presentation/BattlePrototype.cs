@@ -46,8 +46,8 @@ namespace RaidPartyManager.Presentation
         private readonly Dictionary<string, BattleUnitCard> unitCards = new Dictionary<string, BattleUnitCard>();
         private readonly Dictionary<string, BattleEnergy> partyEnergy = new Dictionary<string, BattleEnergy>();
         private readonly Dictionary<string, FootlightRow> energyBars = new Dictionary<string, FootlightRow>();
-        private readonly (VisualElement Slots, FootlightRow Lamps, int Equipped, int SlotCount)[] propCloudAnchors =
-            new (VisualElement, FootlightRow, int, int)[Rules.Positions];
+        private readonly (VisualElement Slots, FootlightRow Lamps, int Equipped)[] apronAnchors =
+            new (VisualElement, FootlightRow, int)[Rules.Positions];
         // Lamps last shown per member, so a rebuilt apron can relight what the settlement refilled.
         private readonly Dictionary<string, int> litFootlights = new Dictionary<string, int>();
         private readonly Dictionary<string, BattleSpriteView> battleSprites = new Dictionary<string, BattleSpriteView>();
@@ -532,29 +532,29 @@ namespace RaidPartyManager.Presentation
                 count++;
             }
             stage?.Update(PlaybackNow, baseline, focus, Time.unscaledDeltaTime * playbackSpeed);
-            DrawPropClouds();
+            DrawStageApron();
             if (tellerView?.panel == null || DockPlayhouse.Moving) return;
             double now = Time.unscaledTimeAsDouble;
             commentary.Advance(now);
             if (count > 0) tellerView.Draw(commentary, now, foot, totalHeight / count, unitCards.Values);
         }
 
-        private void DrawPropClouds()
+        private void DrawStageApron()
         {
             if (stage == null) return;
             float visibility = 0;
-            if (battleFooter?.panel != null && battleFooter.visible && !DockPlayhouse.HoldingSet)
+            if (battleFooter?.panel != null && battleFooter.visible && root.visible && !DockPlayhouse.HoldingSet)
             {
                 var scale = battleFooter.resolvedStyle.scale.value;
                 float apronScale = Mathf.Clamp01(Mathf.Min(Mathf.Abs(scale.x), Mathf.Abs(scale.y)));
                 visibility = Mathf.Min(entrance.HudOpacity, battleFooter.resolvedStyle.opacity) *
                     apronScale * root.resolvedStyle.opacity;
             }
-            for (int i = 0; i < propCloudAnchors.Length; i++)
+            for (int i = 0; i < apronAnchors.Length; i++)
             {
-                var (slots, lamps, equipped, slotCount) = propCloudAnchors[i];
-                float light = lamps == null ? 0 : lamps.Brightness * Mathf.Lerp(.90f, 1, lamps.Flicker);
-                stage.DrawPropCloud(i + 1, slots, equipped, slotCount, light, visibility);
+                var (slots, lamps, equipped) = apronAnchors[i];
+                lamps?.Tick();
+                stage.DrawApron(i + 1, slots, lamps, equipped, visibility);
             }
         }
 
@@ -1149,7 +1149,7 @@ namespace RaidPartyManager.Presentation
             root.Clear();
             unitCards.Clear();
             energyBars.Clear();
-            Array.Clear(propCloudAnchors, 0, propCloudAnchors.Length);
+            Array.Clear(apronAnchors, 0, apronAnchors.Length);
             root.style.backgroundColor = stage == null ? PrototypeStyle.Background : Color.clear;
             root.style.color = PrototypeStyle.Ink;
 
@@ -1553,8 +1553,8 @@ namespace RaidPartyManager.Presentation
             var disabledSlots = new bool[equippedItems.Length];
             var slots = new VisualElement { name = "equipment-slots", pickingMode = PickingMode.Ignore };
             slots.style.width = Length.Percent(100);
-            slots.style.maxWidth = 96;
-            slots.style.height = 30 + 23 * ((equippedItems.Length - 1) / 3);
+            slots.style.maxWidth = 100;
+            slots.style.height = 56;
             slots.style.flexShrink = 0;
             int equipped = 0;
             for (int slot = 0; slot < equippedItems.Length; slot++)
@@ -1570,12 +1570,12 @@ namespace RaidPartyManager.Presentation
 
             var energy = phase != Phase.Preparation && partyEnergy.TryGetValue(id, out var current)
                 ? current : BattleEnergy.Full(equippedItems.Where(item => item != null), bonusEnergy, character);
-            var lamps = new FootlightRow(energy, litFootlights.TryGetValue(id, out int lit) ? lit : -1);
+            var lamps = new FootlightRow(energy, litFootlights.TryGetValue(id, out int lit) ? lit : -1, paintFallback: stage == null);
             litFootlights[id] = energy.Remaining;
             energyBars[id] = lamps;
             card.Add(lamps);
             card.Add(slots);
-            propCloudAnchors[position - 1] = (slots, lamps, equipped, equippedItems.Length);
+            apronAnchors[position - 1] = (slots, lamps, equipped);
 
             // The actor on stage stands in for the old roster portrait.
             if (unitCards.TryGetValue(id, out var actor))
@@ -1665,14 +1665,13 @@ namespace RaidPartyManager.Presentation
                 view.AddToClassList("equipment-slot-empty");
                 view.pickingMode = PickingMode.Ignore;
                 view.style.alignItems = Align.Center;
-                view.style.justifyContent = Justify.FlexEnd;
+                view.style.justifyContent = Justify.Center;
                 var mark = new VisualElement { name = "equipment-empty-mark", pickingMode = PickingMode.Ignore };
-                mark.style.width = 5;
-                mark.style.height = 3;
-                mark.style.marginBottom = 3;
-                mark.style.backgroundColor = (Color)new Color32(235, 224, 198, 72);
+                mark.style.width = 4;
+                mark.style.height = 4;
+                mark.style.backgroundColor = (Color)new Color32(255, 244, 220, 89);
                 mark.style.borderTopLeftRadius = mark.style.borderTopRightRadius =
-                    mark.style.borderBottomLeftRadius = mark.style.borderBottomRightRadius = 1;
+                    mark.style.borderBottomLeftRadius = mark.style.borderBottomRightRadius = 2;
                 view.Add(mark);
                 return view;
             }

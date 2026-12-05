@@ -62,6 +62,7 @@ namespace RaidPartyManager.Presentation
         private readonly BattleStageArt stageArt;
         private readonly SceneryFlipbook scenery;
         private readonly StagePropCloud propClouds;
+        private readonly StageFootlightRig footlights;
 
         private MeshRenderer teller, tellerShadow;
 
@@ -123,6 +124,7 @@ namespace RaidPartyManager.Presentation
             {
                 house = existingHouse;
                 propClouds = new StagePropCloud(stage.transform, house.Set);
+                footlights = new StageFootlightRig(stage.transform, house.Set);
                 house.Set.Lighting.Apply(paper);
                 paper.SetInt("_PortalTest",(int)CompareFunction.NotEqual);
                 RenderPipelineManager.beginCameraRendering += BeforeCamera;
@@ -213,6 +215,7 @@ namespace RaidPartyManager.Presentation
                 curtainRight = Flat("Right drape", art.drapery, 33, Surface.Unlit);
             }
             propClouds = new StagePropCloud(stage.transform, house?.Set);
+            footlights = new StageFootlightRig(stage.transform, house?.Set);
             panel.RegisterCallback<PointerMoveEvent>(OnPointer, TrickleDown.TrickleDown);
             RenderPipelineManager.beginCameraRendering += BeforeCamera;
             RenderPipelineManager.endCameraRendering += AfterCamera;
@@ -622,36 +625,65 @@ namespace RaidPartyManager.Presentation
             }
         }
 
-        internal void DrawPropCloud(int position, VisualElement anchor, int equipped, int slots, float lampLight, float visibility)
+        internal void DrawApron(int position, VisualElement slots, FootlightRow lamps, int equipped, float visibility)
         {
-            if (anchor?.panel != null && anchor.visible && visibility > 0)
+            var screen = panel.worldBound;
+            if (screen.width <= 0 || screen.height <= 0) visibility = 0;
+            var rotation = camera.transform.rotation;
+            int count = 0;
+            if (visibility > 0 && lamps?.panel != null && lamps.visible && lamps.worldBound.height > 0)
             {
-                var screen = panel.worldBound;
-                var bounds = anchor.worldBound;
-                if (screen.width > 0 && screen.height > 0 && bounds.width > 0 && bounds.height > 0)
+                var row = lamps.worldBound;
+                float depth = ApronDepth(new Vector2(row.center.x, row.yMax), screen);
+                count = lamps.childCount;
+                for (int i = 0; i < count; i++)
                 {
-                    float width = Mathf.Min(bounds.width, 12 + Mathf.Min(3, slots) * 29) * 1.20f;
-                    float height = Mathf.Min(bounds.height, 27);
-                    // Set the crown behind the lower half of the props and let the sides taper past them.
-                    var contact = new Vector2(bounds.center.x, bounds.yMax + 4);
-                    var boards = house != null ? house.DeckBounds : deck.bounds;
-                    float floor = boards.max.y + .06f;
-                    var ray = camera.ViewportPointToRay(ViewportPoint(contact, screen));
-                    float depth = house != null ? castDistance : CameraDistance;
-                    if (new Plane(Vector3.up, Vector3.up * floor).Raycast(ray, out float distance))
-                        depth = Vector3.Dot(ray.GetPoint(distance) - camera.transform.position, camera.transform.forward);
-                    // The cloud sits on the front boards, between the performers and the stalls.
-                    float cameraZ = camera.transform.position.z;
-                    depth = Mathf.Clamp(depth, boards.min.z - cameraZ + .3f, boards.max.z - cameraZ - .3f);
+                    var cell = lamps[i].worldBound;
+                    var center = Project(cell.center, screen, depth);
+                    float height = Mathf.Min(cell.height, cell.width * .98f);
+                    var across = Project(cell.center + Vector2.right * cell.width, screen, depth) - center;
+                    var up = Project(cell.center - Vector2.up * height, screen, depth) - center;
+                    footlights.Draw(position, i, center, rotation, across.magnitude, up.magnitude,
+                        height > 0 ? visibility : 0, lamps.FrameAt(i));
+                }
+            }
+            footlights.HideFrom(position, count);
 
-                    var foot = Project(contact, screen, depth);
-                    var across = Project(contact + Vector2.right * width, screen, depth) - foot;
-                    var up = Project(contact - Vector2.up * height, screen, depth) - foot;
-                    propClouds.Draw(position, foot, across, up, camera, equipped, lampLight, visibility);
+            if (visibility > 0 && slots?.panel != null && slots.visible)
+            {
+                var bounds = slots.worldBound;
+                if (bounds.width > 0 && bounds.height > 0 && slots.layout.width > 0)
+                {
+                    float scale = bounds.width / slots.layout.width;
+                    float load = StagePropCloud.LoadScale(equipped);
+                    var column = slots.parent;
+                    float pitch = column.worldBound.width + (column.resolvedStyle.marginLeft + column.resolvedStyle.marginRight) * scale;
+                    float width = Mathf.Min(Mathf.Max(120 * scale, bounds.width * 1.32f * load), pitch - 4 * scale);
+                    float height = Mathf.Min(76, 78 * load) * scale;
+                    // Place the cloud around the slot rack's common midline, above the deck lip.
+                    var anchor = bounds.center;
+                    float depth = ApronDepth(new Vector2(anchor.x, bounds.yMax + 12 * scale), screen);
+                    var center = Project(anchor, screen, depth);
+                    var across = Project(anchor + Vector2.right * width, screen, depth) - center;
+                    var up = Project(anchor - Vector2.up * height, screen, depth) - center;
+                    float light = lamps == null ? 0 : lamps.Brightness * Mathf.Lerp(.90f, 1, lamps.Flicker);
+                    propClouds.Draw(position, center, camera, across.magnitude, up.magnitude, equipped, light, visibility);
                     return;
                 }
             }
-            propClouds.Draw(position, default, default, default, camera, equipped, lampLight, 0);
+            propClouds.Draw(position, default, camera, 0, 0, equipped, 0, 0);
+        }
+
+        private float ApronDepth(Vector2 contact, Rect screen)
+        {
+            var boards = house != null ? house.DeckBounds : deck.bounds;
+            var ray = camera.ViewportPointToRay(ViewportPoint(contact, screen));
+            var floor = new Plane(Vector3.up, Vector3.up * (boards.max.y + .06f));
+            float depth = house != null ? castDistance : CameraDistance;
+            if (floor.Raycast(ray, out float distance))
+                depth = Vector3.Dot(ray.GetPoint(distance) - camera.transform.position, camera.transform.forward);
+            float cameraZ = camera.transform.position.z;
+            return Mathf.Clamp(depth, boards.min.z - cameraZ + .3f, boards.max.z - cameraZ - .3f);
         }
 
         private static Vector2 ViewportPoint(Vector2 p, Rect screen) =>
@@ -700,6 +732,7 @@ namespace RaidPartyManager.Presentation
             Camera.onPostRender -= RestoreShot;
             Camera.onPreCull -= BeforeCull;
             panel.UnregisterCallback<PointerMoveEvent>(OnPointer, TrickleDown.TrickleDown);
+            footlights.Dispose();
             propClouds.Dispose();
             if (!castOnly && camera != null)
             {
