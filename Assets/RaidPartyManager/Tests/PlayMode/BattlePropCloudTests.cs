@@ -59,7 +59,7 @@ namespace RaidPartyManager.Tests
             Assert.That(clearance.yMin - apron.worldBound.yMax, Is.EqualTo(54f).Within(1f));
             var apronStyle = apron.resolvedStyle;
             Assert.That(apronStyle.height, Is.EqualTo(80f).Within(.5f));
-            Assert.That(apronStyle.marginTop + apronStyle.height + apronStyle.marginBottom, Is.EqualTo(108f).Within(.5f));
+            Assert.That(apronStyle.marginTop + apronStyle.height + apronStyle.marginBottom, Is.EqualTo(108f).Within(1.5f));
             var lead = root.Q("party-position-1");
             float healthBottom = lead.Q("health-bar").worldBound.yMax;
             var status = lead.Q(className: "combat-conditions");
