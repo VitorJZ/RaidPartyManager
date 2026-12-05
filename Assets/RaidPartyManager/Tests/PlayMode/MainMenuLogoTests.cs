@@ -37,7 +37,8 @@ namespace RaidPartyManager.Tests
             Assert.That(subtitle.parent.resolvedStyle.opacity, Is.GreaterThan(.9f));
             Assert.That(subtitle.layout.width, Is.GreaterThan(0));
             Assert.That(subtitle.layout.height, Is.GreaterThan(0));
-            Assert.That(subtitle.layout.width / subtitle.layout.height, Is.EqualTo(1500f / 180f).Within(.15f));
+            Assert.That(subtitle.style.width.value.value / subtitle.style.height.value.value, Is.EqualTo(1500f / 180f).Within(.01f));
+            Assert.That(subtitle.layout.height, Is.EqualTo(subtitle.layout.width * (180f / 1500f)).Within(1.5f));
         }
     }
 }
