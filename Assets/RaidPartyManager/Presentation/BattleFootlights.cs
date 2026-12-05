@@ -8,6 +8,9 @@ namespace RaidPartyManager.Presentation
     // The cells own energy state and timing in both the projected and fallback HUDs.
     internal sealed class FootlightRow : VisualElement
     {
+        internal const float Height = 22;
+        internal const float BottomGap = 2;
+
         internal readonly struct LampFrame
         {
             internal readonly float Light, Flicker, Relight, SmokeAge, SmokeStrength;
@@ -39,8 +42,8 @@ namespace RaidPartyManager.Presentation
             style.justifyContent = Justify.Center;
             style.alignItems = Align.Center;
             style.maxWidth = Length.Percent(100);
-            style.height = 24;
-            style.marginBottom = 6;
+            style.height = Height;
+            style.marginBottom = BottomGap;
             style.flexShrink = 0;
             Paint(energy, previouslyLit);
             if (paintFallback) schedule.Execute(Tick).Every(16);
@@ -71,8 +74,8 @@ namespace RaidPartyManager.Presentation
             for (int i = 0; i < lamps.Count; i++)
             {
                 var lamp = lamps[i];
-                lamp.style.width = compact ? 20 : 24;
-                lamp.style.height = compact ? 19 : 22;
+                lamp.style.width = compact ? 19 : 22;
+                lamp.style.height = compact ? 18 : 20;
                 lamp.style.marginRight = i == lamps.Count - 1 ? 0 : 4;
                 bool on = i < LitCount;
                 if (on != lamp.Lit)

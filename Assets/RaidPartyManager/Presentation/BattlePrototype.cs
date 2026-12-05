@@ -1234,8 +1234,6 @@ namespace RaidPartyManager.Presentation
 
             if (stage != null)
             {
-                // Percent margins in Yoga are based on width. Use the panel height for this sightline.
-                page.RegisterCallback<GeometryChangedEvent>(_ => apron.style.marginBottom = root.layout.height * .12f);
                 var clearance = new VisualElement { name = "audience-clearance", pickingMode = PickingMode.Ignore };
                 clearance.style.height = Length.Percent(AudienceForeground.ClearancePercent);
                 clearance.style.flexShrink = 0;
@@ -1466,14 +1464,18 @@ namespace RaidPartyManager.Presentation
             return card;
         }
 
+        private const float EquipmentSlotsHeight = 46;
+
         // The party's loadout lives on the stage lip under each actor, with the footlights above the props.
         private VisualElement BuildApron(Vector2? previousInspection, VisualElement partyLine)
         {
             var apron = PrototypeStyle.Row("battle-apron");
             apron.style.alignItems = Align.Stretch;
             apron.style.flexShrink = 0;
-            apron.style.marginTop = 4;
-            apron.style.marginBottom = stage == null ? 14 : root.layout.height * .12f;
+            // Keep the bottom-aligned actor line at its original height, even with empty positions.
+            apron.style.height = FootlightRow.Height + FootlightRow.BottomGap + EquipmentSlotsHeight;
+            apron.style.marginTop = 2;
+            apron.style.marginBottom = stage == null ? 14 : 36;
 
             var members = run.Members;
             var inventory = run.Inventory;
@@ -1554,7 +1556,7 @@ namespace RaidPartyManager.Presentation
             var slots = new VisualElement { name = "equipment-slots", pickingMode = PickingMode.Ignore };
             slots.style.width = Length.Percent(100);
             slots.style.maxWidth = 100;
-            slots.style.height = 56;
+            slots.style.height = EquipmentSlotsHeight;
             slots.style.flexShrink = 0;
             int equipped = 0;
             for (int slot = 0; slot < equippedItems.Length; slot++)
@@ -1647,7 +1649,7 @@ namespace RaidPartyManager.Presentation
                     style.width = slotWidth;
                     style.height = tile;
                     style.left = x;
-                    style.bottom = 2 + 23 * row;
+                    style.bottom = 2 + 16 * row;
                     x += slotWidth + rowGap;
                 }
             }

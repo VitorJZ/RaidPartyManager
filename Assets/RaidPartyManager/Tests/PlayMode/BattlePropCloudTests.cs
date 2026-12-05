@@ -54,8 +54,14 @@ namespace RaidPartyManager.Tests
 
             var apron = root.Q("battle-apron");
             Assert.That(apron.parent, Is.SameAs(root.Q("battlefield")));
-            float bottom = (root.worldBound.yMax - apron.worldBound.yMax) / root.worldBound.height;
-            Assert.That(bottom, Is.InRange(.175f, .19f));
+            var clearance = root.Q("audience-clearance").worldBound;
+            Assert.That(clearance.yMin - apron.worldBound.yMax, Is.EqualTo(36f).Within(1f));
+            var lead = root.Q("party-position-1");
+            float healthBottom = lead.Q("health-bar").worldBound.yMax;
+            var status = lead.Q(className: "combat-conditions");
+            float spaceBelowHealth = status.worldBound.height + status.resolvedStyle.marginTop;
+            Assert.That(healthBottom, Is.InRange(clearance.yMin - spaceBelowHealth - 112f,
+                clearance.yMin - spaceBelowHealth - 104f), "The apron must keep the lead actor at the original stage height.");
             var page = root.Q<ScrollView>("prototype");
             Assert.That(page.verticalScroller.resolvedStyle.display, Is.EqualTo(DisplayStyle.None));
             Assert.That(page.contentContainer.layout.height, Is.LessThanOrEqualTo(page.contentViewport.layout.height + 1));
@@ -73,11 +79,12 @@ namespace RaidPartyManager.Tests
                 var slots = equipment.Q("equipment-slots");
                 Assert.That(equipment.worldBound.center.x, Is.EqualTo(card.worldBound.center.x).Within(1));
                 Assert.That(energy.worldBound.yMin, Is.GreaterThan(card.Q("health-bar").worldBound.yMax));
-                Assert.That(slots.worldBound.yMin - energy.worldBound.yMax, Is.EqualTo(6).Within(1));
-                Assert.That(slots.worldBound.height, Is.EqualTo(56).Within(1));
+                Assert.That(energy.worldBound.height, Is.EqualTo(22).Within(1));
+                Assert.That(slots.worldBound.yMin - energy.worldBound.yMax, Is.EqualTo(2).Within(1));
+                Assert.That(slots.worldBound.height, Is.EqualTo(46).Within(1));
                 Assert.That(energy.worldBound.center.y, Is.EqualTo(reference.Q("equipment-energy").worldBound.center.y).Within(2));
                 foreach (var tile in slots.Children().Take(3))
-                    Assert.That(tile.worldBound.center.y, Is.EqualTo(referenceSlots[0].worldBound.center.y).Within(2));
+                    Assert.That(tile.worldBound.yMax, Is.EqualTo(referenceSlots[0].worldBound.yMax).Within(1));
                 Assert.That(InPanel(theatre.Find($"PropClouds/PropCloud-{position}").position).y, Is.EqualTo(cloudY).Within(2));
             }
 
@@ -124,7 +131,7 @@ namespace RaidPartyManager.Tests
 
                 var mark = InPanel(group.position);
                 Assert.That(mark.x, Is.EqualTo(slots.worldBound.center.x).Within(1));
-                Assert.That(mark.y, Is.EqualTo(slots.worldBound.center.y).Within(1));
+                Assert.That(mark.y, Is.EqualTo(slots.worldBound.center.y - 4).Within(1));
                 if (occupied.Length != 0) continue;
 
                 Assert.That(puffs.Select(puff => Read(puff, "_Density")), Is.All.GreaterThanOrEqualTo(.78f));
@@ -166,8 +173,8 @@ namespace RaidPartyManager.Tests
                     var point = InPanel(fixture.position);
                     Assert.That(point.x, Is.EqualTo(cells[i].worldBound.center.x).Within(1));
                     Assert.That(point.y, Is.EqualTo(cells[i].worldBound.center.y).Within(1));
-                    Assert.That(cells[i].worldBound.width, Is.EqualTo(24).Within(1));
-                    Assert.That(cells[i].worldBound.height, Is.EqualTo(22).Within(1));
+                    Assert.That(cells[i].worldBound.width, Is.EqualTo(22).Within(1));
+                    Assert.That(cells[i].worldBound.height, Is.EqualTo(20).Within(1));
                 }
             }
 
@@ -211,7 +218,8 @@ namespace RaidPartyManager.Tests
             yield return null;
             Assert.That(energy.childCount, Is.EqualTo(5));
             Assert.That(lights.Find("FootlightRow-1").childCount, Is.EqualTo(5));
-            Assert.That(energy.Children().Select(cell => cell.worldBound.height), Is.All.EqualTo(19).Within(1));
+            Assert.That(energy.Children().Select(cell => cell.worldBound.width), Is.All.EqualTo(19).Within(1));
+            Assert.That(energy.Children().Select(cell => cell.worldBound.height), Is.All.EqualTo(18).Within(1));
             Assert.That(energy.Children().All(cell => cell.worldBound.xMin >= energy.parent.worldBound.xMin - 1 &&
                 cell.worldBound.xMax <= energy.parent.worldBound.xMax + 1), Is.True);
 
@@ -323,7 +331,8 @@ namespace RaidPartyManager.Tests
             Assert.That(front.Select(tile => tile.center.x), Is.Ordered.Ascending);
             float rearCenter = expected == 5 ? front[1].center.x : (front[0].center.x + front[1].center.x) * .5f;
             Assert.That(rear.Average(tile => tile.center.x), Is.EqualTo(rearCenter).Within(1.5f));
-            Assert.That(rear.All(tile => tile.center.y < front[0].center.y - 16), Is.True);
+            foreach (var tile in rear)
+                Assert.That(front[0].yMax - tile.yMax, Is.EqualTo(16f).Within(1f));
             float pixel = 1 / card.panel.scaledPixelsPerPoint;
             foreach (var (tile, index) in tiles.Select((tile, index) => (tile, index)))
             {
@@ -331,6 +340,8 @@ namespace RaidPartyManager.Tests
                 Assert.That(tile.Q("equipment-icon").worldBound.width, Is.EqualTo(tile.worldBound.width).Within(.05f));
                 Assert.That(tile.worldBound.xMin, Is.GreaterThanOrEqualTo(card.worldBound.xMin));
                 Assert.That(tile.worldBound.xMax, Is.LessThanOrEqualTo(card.worldBound.xMax));
+                Assert.That(tile.worldBound.yMin, Is.GreaterThanOrEqualTo(tile.parent.worldBound.yMin));
+                Assert.That(tile.worldBound.yMax, Is.LessThanOrEqualTo(tile.parent.worldBound.yMax));
             }
         }
     }

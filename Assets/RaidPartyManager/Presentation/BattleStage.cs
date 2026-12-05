@@ -660,8 +660,8 @@ namespace RaidPartyManager.Presentation
                     float pitch = column.worldBound.width + (column.resolvedStyle.marginLeft + column.resolvedStyle.marginRight) * scale;
                     float width = Mathf.Min(Mathf.Max(120 * scale, bounds.width * 1.32f * load), pitch - 4 * scale);
                     float height = Mathf.Min(76, 78 * load) * scale;
-                    // Place the cloud around the slot rack's common midline, above the deck lip.
-                    var anchor = bounds.center;
+                    // Lift the cloud around the staggered slots and leave room above the stalls.
+                    var anchor = bounds.center - Vector2.up * (4 * scale);
                     float depth = ApronDepth(new Vector2(anchor.x, bounds.yMax + 12 * scale), screen);
                     var center = Project(anchor, screen, depth);
                     var across = Project(anchor + Vector2.right * width, screen, depth) - center;

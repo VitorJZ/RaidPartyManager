@@ -500,6 +500,24 @@ namespace RaidPartyManager.Tests
         }
 
         [UnityTest]
+        public IEnumerator ApronKeepsFourteenPointBottomMarginWithoutStage()
+        {
+            yield return SceneManager.LoadSceneAsync("BattlePrototype");
+            yield return WaitForScene("BattlePrototype");
+
+            var scene = Object.FindAnyObjectByType<BattlePrototype>();
+            typeof(BattlePrototype).GetField("stageArt", PrivateInstance).SetValue(scene, null);
+            typeof(BattlePrototype).GetMethod("ResetDemo", PrivateInstance).Invoke(scene, new object[] { false });
+            yield return null;
+            yield return null;
+
+            var root = scene.GetComponent<UIDocument>().rootVisualElement.Q("battle-screen");
+            Assert.That(root.Q("audience-clearance"), Is.Null);
+            Assert.That(root.worldBound.yMax - root.Q("battle-apron").worldBound.yMax,
+                Is.EqualTo(14f).Within(1f));
+        }
+
+        [UnityTest]
         public IEnumerator BuiltSceneSupportsPreparationPlaybackLootAndReset()
         {
             yield return SceneManager.LoadSceneAsync("BattlePrototype");
@@ -530,7 +548,7 @@ namespace RaidPartyManager.Tests
             Assert.That(root.Q("battle-log"), Is.Null);
             var clearance = root.Q("audience-clearance").worldBound;
             Assert.That(clearance.height / root.worldBound.height, Is.InRange(.061f, .067f));
-            Assert.That((clearance.yMin - apronBounds.yMax) / root.worldBound.height, Is.InRange(.11f, .125f));
+            Assert.That(clearance.yMin - apronBounds.yMax, Is.EqualTo(36f).Within(1f));
             Assert.That(root.Q<ScrollView>("prototype").verticalScroller.resolvedStyle.display, Is.EqualTo(DisplayStyle.None),
                 "Lamp glows must not make the battle page scroll.");
             var seats = house != null ? house.transform.Find("Stalls/Front row/Seat L1").GetComponent<MeshRenderer>() :
