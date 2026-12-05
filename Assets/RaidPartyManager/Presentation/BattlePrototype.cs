@@ -46,6 +46,8 @@ namespace RaidPartyManager.Presentation
         private readonly Dictionary<string, BattleUnitCard> unitCards = new Dictionary<string, BattleUnitCard>();
         private readonly Dictionary<string, BattleEnergy> partyEnergy = new Dictionary<string, BattleEnergy>();
         private readonly Dictionary<string, FootlightRow> energyBars = new Dictionary<string, FootlightRow>();
+        private readonly (VisualElement Slots, FootlightRow Lamps, int Equipped, int SlotCount)[] propCloudAnchors =
+            new (VisualElement, FootlightRow, int, int)[Rules.Positions];
         // Lamps last shown per member, so a rebuilt apron can relight what the settlement refilled.
         private readonly Dictionary<string, int> litFootlights = new Dictionary<string, int>();
         private readonly Dictionary<string, BattleSpriteView> battleSprites = new Dictionary<string, BattleSpriteView>();
@@ -530,10 +532,30 @@ namespace RaidPartyManager.Presentation
                 count++;
             }
             stage?.Update(PlaybackNow, baseline, focus, Time.unscaledDeltaTime * playbackSpeed);
+            DrawPropClouds();
             if (tellerView?.panel == null || DockPlayhouse.Moving) return;
             double now = Time.unscaledTimeAsDouble;
             commentary.Advance(now);
             if (count > 0) tellerView.Draw(commentary, now, foot, totalHeight / count, unitCards.Values);
+        }
+
+        private void DrawPropClouds()
+        {
+            if (stage == null) return;
+            float visibility = 0;
+            if (battleFooter?.panel != null && battleFooter.visible && !DockPlayhouse.HoldingSet)
+            {
+                var scale = battleFooter.resolvedStyle.scale.value;
+                float apronScale = Mathf.Clamp01(Mathf.Min(Mathf.Abs(scale.x), Mathf.Abs(scale.y)));
+                visibility = Mathf.Min(entrance.HudOpacity, battleFooter.resolvedStyle.opacity) *
+                    apronScale * root.resolvedStyle.opacity;
+            }
+            for (int i = 0; i < propCloudAnchors.Length; i++)
+            {
+                var (slots, lamps, equipped, slotCount) = propCloudAnchors[i];
+                float light = lamps == null ? 0 : lamps.Brightness * Mathf.Lerp(.90f, 1, lamps.Flicker);
+                stage.DrawPropCloud(i + 1, slots, equipped, slotCount, light, visibility);
+            }
         }
 
         private void AdvancePlayback(double now)
@@ -1127,6 +1149,7 @@ namespace RaidPartyManager.Presentation
             root.Clear();
             unitCards.Clear();
             energyBars.Clear();
+            Array.Clear(propCloudAnchors, 0, propCloudAnchors.Length);
             root.style.backgroundColor = stage == null ? PrototypeStyle.Background : Color.clear;
             root.style.color = PrototypeStyle.Ink;
 
@@ -1153,7 +1176,7 @@ namespace RaidPartyManager.Presentation
                 openEnemyEditor: setup && content.EnemyRoster.Count > 0 && adventure == null ? OpenEnemyEditor : null,
                 codexChanged: SetCodexOpen);
             root.Add(topBar);
-            var page = new ScrollView { name = "prototype" };
+            var page = new ScrollView { name = "prototype", verticalScrollerVisibility = ScrollerVisibility.Hidden };
             page.style.flexGrow = 1;
             page.style.minHeight = 0;
             page.verticalScroller.valueChanged += _ => HideEquipmentTooltip();
@@ -1211,6 +1234,8 @@ namespace RaidPartyManager.Presentation
 
             if (stage != null)
             {
+                // Percent margins in Yoga are based on width. Use the panel height for this sightline.
+                page.RegisterCallback<GeometryChangedEvent>(_ => apron.style.marginBottom = root.layout.height * .12f);
                 var clearance = new VisualElement { name = "audience-clearance", pickingMode = PickingMode.Ignore };
                 clearance.style.height = Length.Percent(AudienceForeground.ClearancePercent);
                 clearance.style.flexShrink = 0;
@@ -1441,15 +1466,14 @@ namespace RaidPartyManager.Presentation
             return card;
         }
 
-        // The party's loadout lives on the stage lip under each actor: props on a shelf, energy as footlights.
+        // The party's loadout lives on the stage lip under each actor, with the footlights above the props.
         private VisualElement BuildApron(Vector2? previousInspection, VisualElement partyLine)
         {
             var apron = PrototypeStyle.Row("battle-apron");
-            apron.style.alignItems = Align.FlexEnd;
+            apron.style.alignItems = Align.Stretch;
             apron.style.flexShrink = 0;
-            apron.style.marginTop = 10;
-            // Room for the flickering lamp halos: anything poking below the page makes it scroll.
-            apron.style.marginBottom = 14;
+            apron.style.marginTop = 4;
+            apron.style.marginBottom = stage == null ? 14 : root.layout.height * .12f;
 
             var members = run.Members;
             var inventory = run.Inventory;
@@ -1457,7 +1481,7 @@ namespace RaidPartyManager.Presentation
             cards.style.flexGrow = 1;
             cards.style.flexBasis = 0;
             cards.style.minWidth = 0;
-            cards.style.alignItems = Align.FlexEnd;
+            cards.style.alignItems = Align.Stretch;
             for (int position = Rules.Positions; position >= 1; position--)
             {
                 string id = battle == null
@@ -1522,107 +1546,36 @@ namespace RaidPartyManager.Presentation
             card.style.minWidth = 0;
             card.style.marginLeft = card.style.marginRight = 4;
             card.style.alignItems = Align.Center;
-            card.style.justifyContent = Justify.FlexEnd;
-            if (id == null)
-            {
-                card.pickingMode = PickingMode.Ignore;
-                return card;
-            }
             card.pickingMode = PickingMode.Ignore;
+            if (id == null) return card;
 
-            // Footlight wash: a violet beam rising toward the actor and a pool lighting the props from below.
-            var beam = new VisualElement { name = "footlight-beam", pickingMode = PickingMode.Ignore };
-            beam.style.position = Position.Absolute;
-            beam.style.left = beam.style.right = Length.Percent(-4);
-            beam.style.bottom = FootlightRow.LampHeight * .4f;
-            beam.style.height = 150;
-            beam.style.backgroundImage = ApronArt.Beam;
-            beam.style.unityBackgroundImageTintColor = (Color)new Color32(176, 104, 255, 255);
-            card.Add(beam);
-            var pool = ApronArt.Soft("footlight-pool", new Color32(205, 128, 255, 255));
-            pool.style.left = pool.style.right = Length.Percent(-6);
-            pool.style.bottom = FootlightRow.LampHeight * .5f;
-            pool.style.height = 64;
-            card.Add(pool);
-
-            // Props stand on a low oak riser just upstage of the lamps; the riser is drawn first so props sit on its top.
-            var stand = new VisualElement { name = "equipment-stand", pickingMode = PickingMode.Ignore };
-            stand.style.maxWidth = Length.Percent(100);
-            stand.style.paddingLeft = stand.style.paddingRight = 4;
-            var shelf = new VisualElement { name = "equipment-shelf", pickingMode = PickingMode.Ignore };
-            shelf.style.position = Position.Absolute;
-            shelf.style.left = shelf.style.right = shelf.style.bottom = 0;
-            shelf.style.height = RiserHeight;
-            if (ApronArt.Riser != null)
-            {
-                shelf.style.backgroundImage = ApronArt.Riser;
-                shelf.style.unitySliceLeft = shelf.style.unitySliceRight = RiserSlice;
-                shelf.style.unitySliceScale = RiserHeight / ApronArt.Riser.height;
-                // The painted riser carries a warm highlight; cool it toward the violet footlights.
-                shelf.style.unityBackgroundImageTintColor = new Color(.86f, .8f, .9f);
-            }
-            else
-            {
-                shelf.style.backgroundColor = (Color)new Color32(74, 49, 33, 255);
-                PrototypeStyle.Outline(shelf, new Color32(150, 112, 62, 255), 3);
-            }
-            var riserShadow = ApronArt.Soft("equipment-shelf-shadow", new Color(0, 0, 0, .6f));
-            riserShadow.style.left = riserShadow.style.right = Length.Percent(-3);
-            riserShadow.style.bottom = -5;
-            riserShadow.style.height = 12;
-            stand.Add(riserShadow);
-            stand.Add(shelf);
-            var slots = PrototypeStyle.Row("equipment-slots");
-            slots.pickingMode = PickingMode.Ignore;
-            slots.style.justifyContent = Justify.Center;
-            slots.style.alignItems = Align.FlexEnd;
-            slots.style.paddingLeft = slots.style.paddingRight = 6;
-            slots.style.marginBottom = RiserHeight - RiserTopDepth;
             var equippedItems = new EquipmentDefinition[equipment?.Count ?? Rules.EquipmentSlots];
             var disabledSlots = new bool[equippedItems.Length];
-            var tiles = new List<VisualElement>();
+            var slots = new VisualElement { name = "equipment-slots", pickingMode = PickingMode.Ignore };
+            slots.style.width = Length.Percent(100);
+            slots.style.maxWidth = 96;
+            slots.style.height = 30 + 23 * ((equippedItems.Length - 1) / 3);
+            slots.style.flexShrink = 0;
+            int equipped = 0;
             for (int slot = 0; slot < equippedItems.Length; slot++)
             {
                 var held = inventory.FirstOrDefault(item => item.Id == equipment?[slot])?.Definition;
                 equippedItems[slot] = held;
+                if (held != null) equipped++;
                 bool disabled = phase == Phase.Playback && held != null && battleLoadout?.Disabled.Contains(equipment[slot]) == true;
                 disabledSlots[slot] = disabled;
-                var tile = EquipmentTile($"equipment-slot-{slot + 1}", held, slot + 1, disabled);
-                tiles.Add(tile);
-                slots.Add(tile);
+                slots.Add(EquipmentTile(slot, position, held, disabled));
             }
-            stand.Add(slots);
-            card.Add(stand);
-            card.RegisterCallback<GeometryChangedEvent>(_ =>
-            {
-                if (!(card.layout.width > 0)) return;
-                float size = Mathf.Clamp(Mathf.Floor((card.layout.width - 20) / tiles.Count) - 4, 18, 38);
-                foreach (var tile in tiles)
-                    tile.style.width = tile.style.height = size;
-            });
+            slots.RegisterCallback<GeometryChangedEvent>(_ => PlaceEquipmentSlots(slots));
 
             var energy = phase != Phase.Preparation && partyEnergy.TryGetValue(id, out var current)
                 ? current : BattleEnergy.Full(equippedItems.Where(item => item != null), bonusEnergy, character);
             var lamps = new FootlightRow(energy, litFootlights.TryGetValue(id, out int lit) ? lit : -1);
-            // The lamps stand on the lip in front of the riser, overlapping its foot for depth.
-            lamps.style.marginTop = -8;
-            lamps.Illuminate(beam, pool);
-            // Footlights sit below and in front, so each prop throws a long shadow upstage that breathes with the flames
-            // and fades out entirely once every lamp in the run is dark.
-            var casts = card.Query("equipment-cast-shadow").ToList();
-            if (casts.Count > 0)
-                card.schedule.Execute(() =>
-                {
-                    float reach = 1.25f + .22f * lamps.Flicker;
-                    foreach (var cast in casts)
-                    {
-                        cast.style.opacity = .55f * lamps.Brightness;
-                        cast.style.scale = new Scale(new Vector2(1.05f + .04f * lamps.Flicker, reach));
-                    }
-                }).Every(16);
             litFootlights[id] = energy.Remaining;
             energyBars[id] = lamps;
             card.Add(lamps);
+            card.Add(slots);
+            propCloudAnchors[position - 1] = (slots, lamps, equipped, equippedItems.Length);
 
             // The actor on stage stands in for the old roster portrait.
             if (unitCards.TryGetValue(id, out var actor))
@@ -1642,80 +1595,125 @@ namespace RaidPartyManager.Presentation
             litFootlights[id] = energy.Remaining;
         }
 
-        // Measured on PropRiser.png: how tall the riser draws, how deep its top surface reads, and its end-cap width.
-        private const float RiserHeight = 30, RiserTopDepth = 9;
-        private const int RiserSlice = 34;
-
-        private VisualElement EquipmentTile(string name, EquipmentDefinition item, int? slot = null, bool disabled = false)
+        private static void PlaceEquipmentSlots(VisualElement slots)
         {
-            var view = new VisualElement { name = name };
-            view.style.width = view.style.height = 30;
-            view.style.minWidth = 0;
-            view.style.marginLeft = view.style.marginRight = 3;
-            view.style.flexShrink = 0;
+            int columns = Mathf.Min(3, slots.childCount);
+            const float gap = 4;
+            float width = slots.layout.width;
+            if (columns == 0 || !(width > (columns - 1) * gap)) return;
+            float size = Mathf.Min(28, (width - (columns - 1) * gap) / columns);
+            float stride = size + gap;
+            float pixelsPerPoint = slots.panel.scaledPixelsPerPoint;
+            for (int i = 0; i < slots.childCount; i++)
+            {
+                int row = i / 3, column = i % 3;
+                int count = Mathf.Min(3, slots.childCount - row * 3);
+                float tile = row == 0 ? size : size * .9f;
+                // Whole device pixels keep the icon fill and its absolute slot the same size.
+                tile = Mathf.Round(tile * pixelsPerPoint) / pixelsPerPoint;
+                float offset = row == 0 ? 0 : count == 1 ? -.5f * stride : count == 3 ? .1f * size : 0;
+                float center = width * .5f + (column - (count - 1) * .5f) * stride + offset;
+                var style = slots[i].style;
+                style.width = style.height = tile;
+                style.left = Mathf.Clamp(center - tile * .5f, 0, width - tile);
+                style.bottom = 2 + 23 * row;
+            }
+        }
+
+        private VisualElement EquipmentTile(int index, int position, EquipmentDefinition item, bool disabled)
+        {
+            var view = new VisualElement { name = $"equipment-slot-{index + 1}" };
+            view.style.position = Position.Absolute;
             if (item == null)
             {
-                // An empty slot is a chalked mark waiting for its prop.
                 view.pickingMode = PickingMode.Ignore;
-                if (ApronArt.Chalk != null)
-                {
-                    // A chalk ring drawn flat on the riser top, foreshortened, marking where a prop would stand.
-                    var mark = new VisualElement { name = "equipment-empty-mark", pickingMode = PickingMode.Ignore };
-                    mark.style.position = Position.Absolute;
-                    mark.style.left = mark.style.right = Length.Percent(8);
-                    mark.style.bottom = -RiserTopDepth * .55f;
-                    mark.style.height = Length.Percent(34);
-                    mark.style.backgroundImage = ApronArt.Chalk;
-                    mark.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
-                    mark.style.unityBackgroundImageTintColor = new Color(.92f, .86f, .78f, .38f);
-                    view.Add(mark);
-                }
-                else
-                {
-                    var empty = PrototypeStyle.Text(slot?.ToString() ?? "", 11, PrototypeStyle.Muted);
-                    empty.pickingMode = PickingMode.Ignore;
-                    empty.style.flexGrow = 1;
-                    PrototypeStyle.Middle(empty);
-                    view.Add(empty);
-                }
+                view.style.alignItems = Align.Center;
+                view.style.justifyContent = Justify.FlexEnd;
+                var mark = new VisualElement { name = "equipment-empty-mark", pickingMode = PickingMode.Ignore };
+                mark.style.width = 5;
+                mark.style.height = 3;
+                mark.style.marginBottom = 3;
+                mark.style.backgroundColor = (Color)new Color32(235, 224, 198, 72);
+                mark.style.borderTopLeftRadius = mark.style.borderTopRightRadius =
+                    mark.style.borderBottomLeftRadius = mark.style.borderBottomRightRadius = 1;
+                view.Add(mark);
                 return view;
             }
 
             var artwork = content.IconFor(item.Id);
-            if (artwork != null)
+            var icon = new EquipmentIcon(item, artwork, disabled: disabled);
+            view.Add(icon);
+            VisualElement seal = null;
+            if (disabled)
             {
-                var cast = new Image { name = "equipment-cast-shadow", image = artwork, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
-                cast.tintColor = new Color(.05f, .02f, .08f, 1);
-                cast.style.position = Position.Absolute;
-                cast.style.left = cast.style.right = cast.style.top = cast.style.bottom = 0;
-                cast.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(92));
-                cast.style.opacity = 0;
-                var blur = new FilterFunction(FilterFunctionType.Blur);
-                blur.AddParameter(new FilterParameter(1.6f));
-                cast.style.filter = new List<FilterFunction> { blur };
-                view.Add(cast);
-            }
-            var contact = ApronArt.Soft("equipment-shadow", new Color(0, 0, 0, .7f));
-            contact.style.left = contact.style.right = Length.Percent(14);
-            contact.style.bottom = -3;
-            contact.style.height = Length.Percent(22);
-            view.Add(contact);
-            view.Add(new EquipmentIcon(item, artwork, disabled: disabled));
-            if (disabled && ApronArt.Seal != null)
-            {
-                var cloth = new VisualElement { name = "equipment-sealed", pickingMode = PickingMode.Ignore };
-                cloth.style.position = Position.Absolute;
-                // The drape covers the lower part so the sealed prop still peeks out above the chain.
-                cloth.style.left = cloth.style.right = Length.Percent(-8);
-                cloth.style.top = Length.Percent(30);
-                cloth.style.bottom = Length.Percent(-12);
-                cloth.style.backgroundImage = ApronArt.Seal;
-                cloth.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
-                cloth.style.opacity = .88f;
-                view.Add(cloth);
+                seal = new VisualElement { name = "equipment-sealed", pickingMode = PickingMode.Ignore };
+                PrototypeStyle.Fill(seal);
+                seal.generateVisualContent += context => PaintEquipmentSeal(context.painter2D, seal.contentRect);
+                view.Add(seal);
             }
             RegisterEquipmentTooltip(view, item, artwork, disabled);
+            float offset = 0;
+            view.schedule.Execute(() =>
+            {
+                float target = equipmentTooltipAnchor == view ? 0 :
+                    2 * Mathf.Sin(Time.unscaledTime * 2.35f + index * 1.83f + position * 2.37f);
+                offset = Mathf.MoveTowards(offset, target, Time.unscaledDeltaTime * 13);
+                var lift = new Translate(0, offset);
+                icon.style.translate = lift;
+                if (seal != null) seal.style.translate = lift;
+            }).Every(16);
             return view;
+        }
+
+        private static void PaintEquipmentSeal(Painter2D pen, Rect rect)
+        {
+            if (rect.width < 10 || rect.height < 10) return;
+            var center = rect.center;
+            float scale = Mathf.Min(rect.width, rect.height) / 28;
+            for (int direction = -1; direction <= 1; direction += 2)
+            {
+                // Alternating square links cross the artwork while leaving the face of the prop visible.
+                for (int link = -2; link <= 2; link++)
+                {
+                    Vector2 point = center + new Vector2(link * 4, direction * link * 4) * scale;
+                    pen.strokeColor = (Color)new Color32(44, 43, 44, 240);
+                    pen.lineWidth = 2.6f * scale;
+                    pen.BeginPath();
+                    pen.MoveTo(point - new Vector2(2, direction * 2) * scale);
+                    pen.LineTo(point + new Vector2(2, direction * 2) * scale);
+                    pen.Stroke();
+                    pen.strokeColor = (Color)new Color32(158, 151, 144, 238);
+                    pen.lineWidth = scale;
+                    pen.BeginPath();
+                    pen.MoveTo(point - new Vector2(1.5f, direction * 1.5f) * scale);
+                    pen.LineTo(point + new Vector2(.6f, direction * .6f) * scale);
+                    pen.Stroke();
+                }
+            }
+            Vector2 At(float x, float y) => center + new Vector2(x, y) * scale;
+            pen.strokeColor = (Color)new Color32(216, 161, 98, 255);
+            pen.lineWidth = 1.2f * scale;
+            pen.BeginPath();
+            pen.MoveTo(At(-2, 0));
+            pen.LineTo(At(-2, -3.5f));
+            pen.LineTo(At(2, -3.5f));
+            pen.LineTo(At(2, 0));
+            pen.Stroke();
+
+            pen.fillColor = (Color)new Color32(172, 111, 63, 255);
+            pen.BeginPath();
+            pen.MoveTo(At(-3.4f, -1));
+            pen.LineTo(At(3.4f, -1));
+            pen.LineTo(At(3.4f, 4));
+            pen.LineTo(At(-3.4f, 4));
+            pen.ClosePath();
+            pen.Fill();
+            pen.strokeColor = (Color)new Color32(72, 44, 29, 255);
+            pen.lineWidth = scale;
+            pen.BeginPath();
+            pen.MoveTo(At(0, .5f));
+            pen.LineTo(At(0, 2.5f));
+            pen.Stroke();
         }
 
         private void RegisterEquipmentTooltip(VisualElement view, EquipmentDefinition item, Texture2D artwork, bool disabled = false)

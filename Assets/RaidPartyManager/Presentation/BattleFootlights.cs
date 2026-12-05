@@ -5,371 +5,184 @@ using UnityEngine.UIElements;
 
 namespace RaidPartyManager.Presentation
 {
-    // Stage-lip art for the battle apron: each energy cell is a footlight, each equipment slot a prop on a shelf.
-    internal static class ApronArt
-    {
-        private static Texture2D body, flame, spark, riser, chalk, seal, glow, beam;
-
-        public static Texture2D Body => body ??= Resources.Load<Texture2D>("Footlights/LampBody");
-        public static Texture2D Flame => flame ??= Resources.Load<Texture2D>("Footlights/Flame");
-        public static Texture2D Spark => spark ??= Resources.Load<Texture2D>("Footlights/Spark");
-        public static Texture2D Riser => riser ??= Resources.Load<Texture2D>("Footlights/PropRiser");
-        public static Texture2D Chalk => chalk ??= Resources.Load<Texture2D>("Footlights/ChalkMark");
-        public static Texture2D Seal => seal ??= Resources.Load<Texture2D>("Footlights/SealCloth");
-
-        // Soft light and smoke key badly from generated art, so they are a procedural radial falloff.
-        public static Texture2D Glow
-        {
-            get
-            {
-                if (glow != null) return glow;
-                const int size = 64;
-                glow = new Texture2D(size, size, TextureFormat.RGBA32, false)
-                {
-                    name = "ApronGlow", hideFlags = HideFlags.DontSave, wrapMode = TextureWrapMode.Clamp
-                };
-                var pixels = new Color32[size * size];
-                for (int y = 0; y < size; y++)
-                    for (int x = 0; x < size; x++)
-                    {
-                        float dx = (x + .5f) / size * 2 - 1, dy = (y + .5f) / size * 2 - 1;
-                        float falloff = Mathf.Clamp01(1 - Mathf.Sqrt(dx * dx + dy * dy));
-                        pixels[y * size + x] = new Color32(255, 255, 255, (byte)(255 * falloff * falloff));
-                    }
-                glow.SetPixels32(pixels);
-                glow.Apply();
-                return glow;
-            }
-        }
-
-        // Footlights throw light up the stage: bright at the lip, soft-edged, fading before it reaches the actor.
-        public static Texture2D Beam
-        {
-            get
-            {
-                if (beam != null) return beam;
-                const int width = 32, height = 96;
-                beam = new Texture2D(width, height, TextureFormat.RGBA32, false)
-                {
-                    name = "ApronBeam", hideFlags = HideFlags.DontSave, wrapMode = TextureWrapMode.Clamp
-                };
-                var pixels = new Color32[width * height];
-                for (int y = 0; y < height; y++)
-                    for (int x = 0; x < width; x++)
-                    {
-                        // Row 0 is the lip. The cone narrows as it rises and dies out well before the actor's health bar.
-                        float rise = (y + .5f) / height;
-                        float across = Mathf.Abs((x + .5f) / width * 2 - 1) / Mathf.Lerp(1f, .42f, rise);
-                        float edge = across >= 1 ? 0 : Mathf.Pow(1 - across * across, 1.6f);
-                        float fade = Mathf.Pow(1 - rise, 2.4f);
-                        pixels[y * width + x] = new Color32(255, 255, 255, (byte)(255 * edge * fade));
-                    }
-                beam.SetPixels32(pixels);
-                beam.Apply();
-                return beam;
-            }
-        }
-
-        public static VisualElement Soft(string name, Color tint)
-        {
-            var element = new VisualElement { name = name, pickingMode = PickingMode.Ignore };
-            element.style.position = Position.Absolute;
-            element.style.backgroundImage = Glow;
-            element.style.unityBackgroundImageTintColor = tint;
-            return element;
-        }
-    }
-
-    // One character's run of footlights. A lit lamp is one unspent energy; casting a skill snuffs one out.
+    // One bead per energy cell. A spent cell snuffs its bead without moving the row.
     internal sealed class FootlightRow : VisualElement
     {
-        // LampBody.png is 118x180; a run of four lamps shrinks to fit the actor's column.
-        public const float LampHeight = 60, LampAspect = 118f / 180f;
         private readonly List<Footlight> lamps = new();
-        private VisualElement wash, pool;
-        private float brightness = -1;
 
-        // Light reaching the props: how many lamps burn, and how their flames are breathing right now.
-        public float Brightness => Mathf.Max(0, brightness);
+        public float Brightness { get; private set; }
         public float Flicker { get; private set; }
+        public int LitCount { get; private set; }
 
         public FootlightRow(BattleEnergy energy, int previouslyLit)
         {
             name = "equipment-energy";
-            pickingMode = PickingMode.Position;
             style.flexDirection = FlexDirection.Row;
             style.justifyContent = Justify.Center;
-            style.alignItems = Align.FlexEnd;
-            style.height = LampHeight;
+            style.alignItems = Align.Center;
+            style.maxWidth = Length.Percent(100);
+            style.height = 16;
+            style.marginBottom = 4;
             style.flexShrink = 0;
             Paint(energy, previouslyLit);
             schedule.Execute(Tick).Every(16);
         }
 
-        public void Paint(BattleEnergy energy) => Paint(energy, -1);
+        public void Paint(BattleEnergy energy) => Paint(energy, LitCount);
 
         private void Paint(BattleEnergy energy, int previouslyLit)
         {
+            LitCount = energy.Remaining;
             tooltip = $"能量  {energy.Remaining}/{energy.Capacity}";
-            while (lamps.Count < energy.Capacity)
-            {
-                var lamp = new Footlight(lamps.Count, previouslyLit < 0 || lamps.Count < previouslyLit,
-                    energy.Capacity > 3 ? LampHeight * .78f : LampHeight);
-                lamps.Add(lamp);
-                Add(lamp);
-            }
             while (lamps.Count > energy.Capacity)
             {
                 lamps[^1].RemoveFromHierarchy();
                 lamps.RemoveAt(lamps.Count - 1);
             }
+            while (lamps.Count < energy.Capacity)
+            {
+                int index = lamps.Count;
+                var lamp = new Footlight(index, index < (previouslyLit < 0 ? energy.Remaining : previouslyLit));
+                lamps.Add(lamp);
+                Add(lamp);
+            }
+
             double now = Time.unscaledTimeAsDouble;
             int relit = 0;
+            bool compact = lamps.Count >= 5;
             for (int i = 0; i < lamps.Count; i++)
             {
-                bool on = i < energy.Remaining;
-                // Refilled lamps catch one after another, the way a stagehand walks the lip with a taper.
-                if (on && !lamps[i].Lit) lamps[i].Set(true, now + .14 * relit++);
-                else if (!on && lamps[i].Lit) lamps[i].Set(false, now);
+                var lamp = lamps[i];
+                lamp.style.width = compact ? 10 : 12;
+                lamp.style.height = compact ? 5 : 6;
+                lamp.style.marginRight = i == lamps.Count - 1 ? 0 : 5;
+                bool on = i < LitCount;
+                if (on != lamp.Lit)
+                    lamp.Set(on, on ? now + .14 * relit++ : now);
             }
-        }
-
-        // The beam and floor pool belong to the actor's column, behind the props; their strength follows the lit lamps.
-        public void Illuminate(VisualElement beam, VisualElement floorPool)
-        {
-            wash = beam;
-            pool = floorPool;
-            brightness = -1;
             Tick();
         }
 
         private void Tick()
         {
             double now = Time.unscaledTimeAsDouble;
-            int glowing = 0;
+            float light = 0, shimmer = 0;
             foreach (var lamp in lamps)
             {
                 lamp.Tick(now);
-                if (lamp.GlowingAt(now)) glowing++;
+                light += lamp.Intensity;
+                shimmer += lamp.Flicker * lamp.Intensity;
             }
-            if (wash == null) return;
-            float target = lamps.Count == 0 ? 0 : (float)glowing / lamps.Count;
-            brightness = brightness < 0 ? target : Mathf.MoveTowards(brightness, target, .025f);
-            float sum = 0;
-            foreach (var lamp in lamps) if (lamp.GlowingAt(now)) sum += lamp.Flicker;
-            Flicker = glowing > 0 ? sum / glowing : .5f;
-            float flicker = .86f + .2f * Flicker;
-            wash.style.opacity = .24f * brightness * flicker;
-            pool.style.opacity = .5f * brightness * flicker;
+            Brightness = light / Mathf.Max(1, lamps.Count);
+            Flicker = light > 0 ? shimmer / light : 0;
         }
 
         private sealed class Footlight : VisualElement
         {
-            private const double SnuffTime = 1.0, CatchTime = .5;
-            // Where the wick sits in LampBody.png, as fractions of the lamp box (x from left, y from top).
-            private const float WickX = .5f, WickY = .51f, FlameHeight = .36f, FlameAspect = 96f / 216f;
-            private readonly float LampWidth, LampHeight;
-            private readonly VisualElement halo, body, flame, core, shadow;
-            private readonly VisualElement[] smoke = new VisualElement[3];
-            private readonly VisualElement[] sparks = new VisualElement[2];
-            private readonly double[] sparkBorn = { double.NegativeInfinity, double.NegativeInfinity };
-            private readonly float[] sparkDrift = new float[2];
-            private readonly float seed;
-            private double changedAt = double.NegativeInfinity, nextSpark;
-            private bool shownLit;
+            private static readonly Color Bronze = new Color32(89, 75, 59, 255);
+            private static readonly Color Charcoal = new Color32(38, 32, 29, 255);
+            private static readonly Color Rim = new Color32(243, 210, 132, 255);
+            private static readonly Color Core = new Color32(255, 243, 194, 255);
+            private static readonly Color Amber = new Color32(248, 200, 92, 255);
+            private readonly float phase;
+            private double changedAt = double.NegativeInfinity;
+            private float age, snuffedLight;
 
-            public bool Lit { get; private set; }
-            public float Flicker { get; private set; }
-            public bool GlowingAt(double now) => Lit && now >= changedAt;
+            internal bool Lit { get; private set; }
+            internal float Intensity { get; private set; }
+            internal float Flicker { get; private set; }
 
-            public Footlight(int index, bool lit, float height)
+            internal Footlight(int index, bool lit)
             {
-                LampHeight = height;
-                LampWidth = height * LampAspect;
                 name = $"energy-cell-{index + 1}";
                 pickingMode = PickingMode.Ignore;
-                seed = index * 1.73f + Random.value * 10;
-                style.width = LampWidth;
-                style.height = LampHeight;
-                style.marginLeft = style.marginRight = 1;
-                style.overflow = Overflow.Visible;
-                nextSpark = Time.unscaledTimeAsDouble + Random.Range(.4f, 2.2f);
-
-                // Contact shadow anchors the brass base to the boards.
-                shadow = ApronArt.Soft("footlight-shadow", new Color(0, 0, 0, .7f));
-                shadow.style.left = shadow.style.right = Length.Percent(4);
-                shadow.style.bottom = -3;
-                shadow.style.height = LampHeight * .2f;
-                Add(shadow);
-
-                halo = ApronArt.Soft("footlight-glow", FlameColor);
-                halo.style.width = LampWidth * 2.3f;
-                halo.style.height = LampHeight;
-                halo.style.left = LampWidth * (WickX - 1.15f);
-                halo.style.top = LampHeight * (WickY - FlameHeight * .45f) - LampHeight * .5f;
-                Add(halo);
-
-                for (int i = 0; i < smoke.Length; i++)
-                {
-                    smoke[i] = ApronArt.Soft("footlight-smoke", new Color(.72f, .64f, .82f, 0));
-                    smoke[i].style.display = DisplayStyle.None;
-                    Add(smoke[i]);
-                }
-
-                body = Layer("footlight-lamp", ApronArt.Body);
-                body.style.left = body.style.right = body.style.top = body.style.bottom = 0;
-                Add(body);
-
-                // The flame is its own layer so it can sway, stretch and gutter like a live wick.
-                float flameHeight = LampHeight * FlameHeight, flameWidth = flameHeight * FlameAspect;
-                flame = Layer("footlight-flame", ApronArt.Flame);
-                flame.style.width = flameWidth;
-                flame.style.height = flameHeight;
-                flame.style.left = LampWidth * WickX - flameWidth * .5f;
-                flame.style.top = LampHeight * WickY - flameHeight;
-                flame.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(100));
-                Add(flame);
-                core = Layer("footlight-flame-core", ApronArt.Flame);
-                core.style.width = flameWidth * .55f;
-                core.style.height = flameHeight * .55f;
-                core.style.left = LampWidth * WickX - flameWidth * .275f;
-                core.style.top = LampHeight * WickY - flameHeight * .58f;
-                core.style.unityBackgroundImageTintColor = new Color(1, .93f, 1, .85f);
-                core.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(100));
-                Add(core);
-
-                for (int i = 0; i < sparks.Length; i++)
-                {
-                    sparks[i] = Layer("footlight-spark", ApronArt.Spark ?? ApronArt.Glow);
-                    sparks[i].style.display = DisplayStyle.None;
-                    Add(sparks[i]);
-                }
-
-                Lit = shownLit = lit;
-                Show(lit);
-                if (!lit) changedAt = double.NegativeInfinity;
+                phase = index * 1.71f;
+                Set(lit, double.NegativeInfinity);
+                generateVisualContent += PaintBead;
             }
 
-            private static VisualElement Layer(string name, Texture2D art)
+            internal void Set(bool lit, double at)
             {
-                var layer = new VisualElement { name = name, pickingMode = PickingMode.Ignore };
-                layer.style.position = Position.Absolute;
-                layer.style.backgroundImage = art;
-                layer.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
-                return layer;
-            }
-
-            private static Color FlameColor => new Color32(194, 105, 255, 255);
-
-            public void Set(bool lit, double at)
-            {
+                snuffedLight = Intensity;
                 Lit = lit;
                 changedAt = at;
                 EnableInClassList("footlight-lit", lit);
                 EnableInClassList("footlight-out", !lit);
             }
 
-            private void Show(bool lit)
+            internal void Tick(double now)
             {
-                shownLit = lit;
-                EnableInClassList("footlight-lit", Lit);
-                EnableInClassList("footlight-out", !Lit);
-                // A cold lamp keeps its brass but loses the light on it: darker, cooler, sooty glass.
-                body.style.unityBackgroundImageTintColor = lit ? Color.white : new Color(.5f, .47f, .56f);
-                if (ApronArt.Body == null)
-                    body.style.backgroundColor = lit ? FlameColor : new Color(.25f, .2f, .28f);
+                age = (float)(now - changedAt);
+                Flicker = .5f + .32f * Mathf.Sin((float)now * 4.2f + phase) +
+                    .14f * Mathf.Sin((float)now * 9.1f + phase * 2);
+                Intensity = Lit ? Mathf.SmoothStep(0, 1, Mathf.Clamp01(age / .22f)) :
+                    snuffedLight * (1 - Mathf.SmoothStep(0, 1, Mathf.Clamp01(age / .14f)));
+                MarkDirtyRepaint();
             }
 
-            public void Tick(double now)
+            private void PaintBead(MeshGenerationContext context)
             {
-                double age = now - changedAt;
-                float t = (float)now;
-                float sway = Mathf.PerlinNoise(seed, t * 4.6f);
-                float lick = Mathf.PerlinNoise(seed + 3.1f, t * 7.3f);
-                float jitter = Mathf.PerlinNoise(seed + 9.7f, t * 15f);
-                Flicker = sway;
-
-                // Intensity 0..1: grows with an overshoot when lit, collapses quickly when snuffed.
-                float intensity;
-                if (Lit)
+                var pen = context.painter2D;
+                float w = contentRect.width, h = contentRect.height;
+                if (w <= 3 || h <= 3) return;
+                float glow = Intensity * (.74f + .26f * Flicker);
+                Chip(pen, new Rect(-1, h - 1, w + 2, 3), 1, new Color(.04f, .025f, .02f, .27f));
+                if (glow > 0)
                 {
-                    if (age < 0) intensity = 0;
-                    else
-                    {
-                        if (!shownLit) Show(true);
-                        float k = Mathf.Clamp01((float)(age / CatchTime));
-                        intensity = k >= 1 ? 1 : 1 - Mathf.Pow(1 - k, 3) + Mathf.Sin(k * Mathf.PI) * .35f;
-                    }
+                    Chip(pen, new Rect(-2, -2, w + 4, h + 4), 2, Alpha(Amber, .075f * glow));
+                    Chip(pen, new Rect(-1, -1, w + 2, h + 2), 1.5f, Alpha(Amber, .16f * glow));
                 }
-                else
+                Chip(pen, new Rect(0, 0, w, h), 1.3f, Bronze);
+                Chip(pen, new Rect(.6f, .6f, w - 1.2f, h - 1.2f), 1, Color.Lerp(Bronze, Rim, Intensity));
+                Chip(pen, new Rect(1.45f, 1.45f, w - 2.9f, h - 2.9f), .7f, Color.Lerp(Charcoal, Core, glow));
+                if (Lit && age > 0 && age < .32f)
                 {
-                    float k = Mathf.Clamp01((float)(age / .2));
-                    intensity = 1 - k;
-                    if (k >= 1 && shownLit) Show(false);
+                    float t = age / .32f;
+                    Chip(pen, new Rect(Mathf.Lerp(2, w - 3, t), 1, 1, 1), 0,
+                        Alpha(Color.white, .78f * Mathf.Sin(t * Mathf.PI)));
                 }
-
-                float stretch = .86f + .3f * sway + .08f * jitter;
-                float girth = 1.08f - .18f * sway + .06f * lick;
-                float lean = (lick - .5f) * 12f;
-                flame.style.display = core.style.display = intensity > .01f ? DisplayStyle.Flex : DisplayStyle.None;
-                flame.style.scale = new Scale(new Vector2(girth * Mathf.Lerp(1.4f, 1f, intensity), stretch * intensity));
-                flame.style.rotate = new Rotate(new Angle(lean));
-                flame.style.opacity = .9f + .1f * jitter;
-                float coreStretch = .8f + .3f * lick;
-                core.style.scale = new Scale(new Vector2(1, coreStretch * intensity));
-                core.style.rotate = new Rotate(new Angle(lean * .6f));
-
-                float flash = Lit ? 0 : Mathf.Clamp01(1 - (float)(age / .35));
-                halo.style.opacity = intensity * (.58f + .3f * sway + .1f * jitter) + flash;
-                float grow = .9f + .18f * sway + .3f * flash;
-                halo.style.scale = new Scale(new Vector2(grow, grow));
-                shadow.style.scale = new Scale(new Vector2(1 + .06f * sway * intensity, 1));
-
-                TickSparks(now, intensity);
-                TickSmoke(age);
+                if (!Lit && snuffedLight > 0 && age >= 0 && age < .85f)
+                    PaintSmoke(pen, w);
             }
 
-            // Now and then a lit wick spits an ember that drifts up and dies.
-            private void TickSparks(double now, float intensity)
+            private void PaintSmoke(Painter2D pen, float width)
             {
-                if (intensity > .9f && now >= nextSpark)
+                for (int curl = 0; curl < 3; curl++)
                 {
-                    int slot = sparkBorn[0] <= sparkBorn[1] ? 0 : 1;
-                    sparkBorn[slot] = now;
-                    sparkDrift[slot] = Random.Range(-9f, 9f);
-                    nextSpark = now + Random.Range(.9f, 2.8f);
-                }
-                for (int i = 0; i < sparks.Length; i++)
-                {
-                    float life = (float)((now - sparkBorn[i]) / 1.1);
-                    var spark = sparks[i];
-                    if (life < 0 || life >= 1) { spark.style.display = DisplayStyle.None; continue; }
-                    spark.style.display = DisplayStyle.Flex;
-                    float size = Mathf.Lerp(5, 2, life);
-                    spark.style.width = spark.style.height = size;
-                    spark.style.left = LampWidth * WickX - size * .5f + sparkDrift[i] * life + Mathf.Sin(life * 9 + i) * 2;
-                    spark.style.top = LampHeight * (WickY - FlameHeight) - size * .5f - life * 34;
-                    spark.style.opacity = Mathf.Clamp01((1 - life) * 1.6f);
+                    float t = (age - .10f * curl) / .65f;
+                    if (t <= 0 || t >= 1) continue;
+                    float x = width * (.28f + .22f * curl) + Mathf.Sin(t * 5 + phase + curl) * 1.35f;
+                    float y = -t * 6.5f;
+                    pen.lineWidth = 1;
+                    pen.strokeColor = new Color(.79f, .73f, .65f, .36f * Mathf.Sin(t * Mathf.PI));
+                    pen.BeginPath();
+                    pen.MoveTo(new Vector2(x, y));
+                    pen.BezierCurveTo(new Vector2(x - 1, y - 1), new Vector2(x + 1.7f, y - 2), new Vector2(x + .7f, y - 3.4f));
+                    pen.Stroke();
                 }
             }
 
-            // A snuffed lamp trails three curls of violet smoke.
-            private void TickSmoke(double age)
+            private static Color Alpha(Color color, float alpha)
             {
-                bool smoking = !Lit && age >= 0 && age < SnuffTime + .3;
-                for (int i = 0; i < smoke.Length; i++)
-                {
-                    float t = smoking ? (float)((age - i * .13) / SnuffTime) : -1;
-                    var puff = smoke[i];
-                    if (t <= 0 || t >= 1) { puff.style.display = DisplayStyle.None; continue; }
-                    puff.style.display = DisplayStyle.Flex;
-                    float size = Mathf.Lerp(8, 26, t);
-                    float drift = Mathf.Sin(t * 5 + i * 2) * 6;
-                    puff.style.width = puff.style.height = size;
-                    puff.style.left = LampWidth * WickX - size * .5f + drift;
-                    puff.style.top = LampHeight * (WickY - FlameHeight * .5f) - size * .5f - t * 36;
-                    puff.style.unityBackgroundImageTintColor = new Color(.72f, .64f, .82f, .6f * (1 - t) * Mathf.Clamp01(t * 6));
-                }
+                color.a = alpha;
+                return color;
+            }
+
+            private static void Chip(Painter2D pen, Rect rect, float corner, Color color)
+            {
+                corner = Mathf.Min(corner, Mathf.Min(rect.width, rect.height) * .5f);
+                pen.fillColor = color;
+                pen.BeginPath();
+                pen.MoveTo(new Vector2(rect.xMin + corner, rect.yMin));
+                pen.LineTo(new Vector2(rect.xMax - corner, rect.yMin));
+                pen.LineTo(new Vector2(rect.xMax, rect.yMin + corner));
+                pen.LineTo(new Vector2(rect.xMax, rect.yMax - corner));
+                pen.LineTo(new Vector2(rect.xMax - corner, rect.yMax));
+                pen.LineTo(new Vector2(rect.xMin + corner, rect.yMax));
+                pen.LineTo(new Vector2(rect.xMin, rect.yMax - corner));
+                pen.LineTo(new Vector2(rect.xMin, rect.yMin + corner));
+                pen.ClosePath();
+                pen.Fill();
             }
         }
     }
