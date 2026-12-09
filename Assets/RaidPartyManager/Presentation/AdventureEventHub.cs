@@ -40,12 +40,13 @@ namespace RaidPartyManager.Presentation
             if (run?.Current?.Kind == NodeKind.Town || run?.AtRecruitmentWheel == true ||
                 run?.HasBattleRewardScreen == true && run.Current.Event == null)
             {
-                var scene = resumeMarket ? "TalentMarket" : AdventureFlow.SceneFor(run.Current.Kind);
+                bool resumeTavern = run.ActiveTavernHand.HasValue;
+                var scene = resumeTavern ? "Tavern" : resumeMarket ? "TalentMarket" : AdventureFlow.SceneFor(run.Current.Kind);
                 // OnEnable can run while the menu is still loading this hub.
                 PrototypeSceneMenu.AfterSceneLoad(() =>
                 {
                     if (this != null && isActiveAndEnabled)
-                        AdventureFlow.OpenNodeScene(scene, fromTown: resumeMarket);
+                        AdventureFlow.OpenNodeScene(scene, fromTown: resumeTavern || resumeMarket);
                 });
                 return;
             }
@@ -169,7 +170,7 @@ namespace RaidPartyManager.Presentation
             foreach (var kind in new[] { NodeKind.Town, NodeKind.Camp, NodeKind.NormalBattle, NodeKind.EliteBattle, NodeKind.Boss, NodeKind.TreasureChest })
             {
                 var captured = kind;
-                Card(grid, AdventureFlow.NodeName(kind), kind == NodeKind.Town ? "人才市场、商店、委托可反复往返，营地可用一次" :
+                Card(grid, AdventureFlow.NodeName(kind), kind == NodeKind.Town ? "人才市场、商店、酒馆可反复往返，营地可用一次" :
                     kind == NodeKind.TreasureChest ? "开箱并挑选一件物品" :
                     kind == NodeKind.Camp ? "升阶或休息，二选一" : "进入真实自动战斗",
                     "inspect-node-" + kind, assets.NodeIcon(kind), () => { if (run.Inspect(captured)) PresentVisit(); });

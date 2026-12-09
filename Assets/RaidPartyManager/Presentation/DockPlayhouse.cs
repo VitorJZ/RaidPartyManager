@@ -371,7 +371,7 @@ namespace RaidPartyManager.Presentation
                 if (winners.Length == 0) finale.schedule.Execute(returnToMenu).StartingIn(5000);
                 else finale.schedule.Execute(() =>
                 {
-                    if (!ImmersiveRoom.Active) { returnToMenu(); return; }
+                    if (!ImmersiveRoom.AudienceActive) { returnToMenu(); return; }
                     finale.Clear();
                     owner.gameObject.SetActive(false);
                     spectators.CallWinners(winners);
@@ -400,7 +400,7 @@ namespace RaidPartyManager.Presentation
             float dt = Mathf.Min(Time.unscaledDeltaTime, .08f) * TransitionSpeed;
             if (award != null)
             {
-                if (!ImmersiveRoom.Active || award.Tick(Mathf.Min(Time.unscaledDeltaTime, .12f), Ease(travel)))
+                if (!ImmersiveRoom.AudienceActive || award.Tick(Mathf.Min(Time.unscaledDeltaTime, .12f), Ease(travel)))
                 {
                     var done = afterAwards;
                     afterAwards = null;

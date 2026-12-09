@@ -75,10 +75,11 @@ namespace RaidPartyManager.Presentation
                 () => topBar.WhenRewardsArrive(() => AdventureFlow.OpenNodeScene("DockShop", true)));
             Service(services, "营地", TownService.Camp, 2,
                 () => topBar.WhenRewardsArrive(() => AdventureFlow.OpenNodeScene("Camp", true)));
-            Service(services, "委托", TownService.Quest, 3, OpenQuest);
+            Service(services, "酒馆", TownService.Tavern, 3,
+                () => topBar.WhenRewardsArrive(() => AdventureFlow.OpenNodeScene("Tavern", true)));
             FirstRunGuide.ShowFacility(town, run, GuideStep.Town,
                 (serviceSigns[0], run.Party.ContractsEnabled ? "签约 · 卖人" : "招募 · 卖人"), (serviceSigns[1], "买卖装备"),
-                (serviceSigns[2], "每次进城用一次"), (serviceSigns[3], "接活 · 回城领赏"));
+                (serviceSigns[2], "每次进城用一次"), (serviceSigns[3], "21 点 · 德州扑克"));
             if (string.IsNullOrEmpty(run.Current.Message)) return;
             var notice = PrototypeStyle.Text(run.Current.Message, 17, PrototypeStyle.Accent);
             notice.pickingMode = PickingMode.Ignore;
@@ -90,49 +91,13 @@ namespace RaidPartyManager.Presentation
             town.Add(notice);
         }
 
-        private void OpenQuest()
-        {
-            if (ImmersiveRoom.Active) town.Q<QuestBoard>()?.RemoveFromHierarchy();
-            else town.Clear();
-            void ReturnToTown() => topBar.WhenRewardsArrive(() => {
-                Render();
-                serviceSigns[(int)TownService.Quest].Focus();
-            });
-            // The board's own close ring returns to town, so no exit sign hangs above it.
-            var board = new QuestBoard($"{run.RegionName} · 委托", ReturnToTown);
-            board.style.paddingTop = 18;
-            board.style.paddingBottom = 10;
-            board.style.top = RunTopBar.Height;
-            if (run.QuestActive)
-            {
-                board.Accepted(run.Commission, run.QuestProgress, run.TownQuestGold, () => {
-                    string title = run.Commission.Title;
-                    if (!topBar.CollectReward(board.Q("quest-payout"), run.ClaimCommission)) return;
-                    TheatreAudience.React(AudienceDecision.Gain, $"领到「{title}」的赏金");
-                    OpenQuest();
-                });
-            }
-            else
-            {
-                int order = 0;
-                foreach (var job in run.Current.Commissions)
-                    board.Offer(job, run.CommissionReward(job), order++, () => {
-                        if (!run.AcceptCommission(job.Id)) return;
-                        TheatreAudience.React(job.Difficulty == 2 ? AudienceDecision.Risk : AudienceDecision.Trade, $"接下{job.Rank}委托「{job.Title}」");
-                        topBar.Refresh();
-                        OpenQuest();
-                    });
-            }
-            town.Add(board);
-        }
-
         private void Service(VisualElement parent, string title, TownService service, int index, System.Action click)
         {
             // The same hanging sign as everywhere else; its board hangs in the scenery and mirrors it.
             var button = new HangingSign("town-service-" + service, title, click);
             var icon = service switch
             {
-                TownService.Quest => Resources.Load<Texture2D>("QuestBoard/IconWins"),
+                TownService.Tavern => null,
                 TownService.Camp => assets.NodeIcon(NodeKind.Camp),
                 TownService.Shop => assets.NodeIcon(NodeKind.Shop),
                 _ => Resources.Load<Texture2D>("Codex/IconCharacters")

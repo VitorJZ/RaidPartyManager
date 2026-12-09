@@ -102,7 +102,11 @@ namespace RaidPartyManager.Presentation
             ["party-editor"] = "队伍编辑",
             ["loadout-popup"] = "装备与技能",
             ["expense-ledger"] = "金币账单",
-            ["town-quest-board"] = "悬赏委托",
+            ["tavern-room"] = "酒馆",
+            ["tavern-transition"] = "酒馆",
+            ["tavern-blackjack-table"] = "21 点",
+            ["tavern-holdem-table"] = "德州扑克",
+            ["town-quest-board"] = "旧委托",
             ["camp-choice"] = "营地",
             ["shop-sale-window"] = "出售物品",
             ["shop-fusion-panel"] = "合成器",
@@ -120,7 +124,7 @@ namespace RaidPartyManager.Presentation
         };
         static readonly HashSet<string> StageOnly =
             new() { "battlefield", "battle-teller",      "battle-number-layer",  "battle-meteor-layer", "audience-speech", "audience-danmaku",
-                    "menu-march",  "run-backpack-items", "run-settings-closing", "selected-sign-flight" };
+                    "menu-march", "run-backpack-items", "run-settings-closing", "selected-sign-flight", "tavern-heading", "tavern-table-heading" };
         static readonly Regex Rich = new("</?(?:color|b|i|size|br)(?:=[^>]*)?>", RegexOptions.IgnoreCase);
         static string Clean(string s) => string.IsNullOrWhiteSpace(s) ? "" : Rich.Replace(s.Trim(), "");
         static bool Shown(VisualElement e) => e.style.display != DisplayStyle.None && e.resolvedStyle.display != DisplayStyle.None
@@ -216,12 +220,14 @@ namespace RaidPartyManager.Presentation
                 Decorate(action, townExit, "");
             }
             Walk(scope, "");
+            if (bar != null && state.page is ("tavern-room" or "tavern-blackjack-table" or "tavern-holdem-table"))
+                Walk(bar, "");
             return state;
 
             void Walk(VisualElement e, string section)
             {
                 bool pagedChoice = e.ClassListContains("phone-event-choice");
-                if ((!Shown(e) && !pagedChoice) || StageOnly.Contains(e.name ?? "") || e.name == "settings-immersive" ||
+                if ((!Shown(e) && !pagedChoice) || StageOnly.Contains(e.name ?? "") || e.name is "settings-immersive" or "settings-interactive" ||
                     e.name is "earlier-event-options" or "later-event-options" or "town-return-sign" or
                         "shop-item-price" or "shop-counter-hint" or "market-candidate-profile" ||
                     e.name?.StartsWith("town-price-") == true || e is Scroller || e is RepeatButton)
@@ -280,7 +286,8 @@ namespace RaidPartyManager.Presentation
 
                 bool disabled = !e.enabledInHierarchy || (stageBusy &&
                     (e.GetFirstAncestorOfType<DockRouteSigns>() != null ||
-                     e.name?.StartsWith("town-service-") == true || e.name is "return-event-select" or "finish-event"
+                     e.name?.StartsWith("town-service-") == true || e.name?.StartsWith("tavern-seat-") == true ||
+                     e.name is "return-event-select" or "finish-event"
                      or "close-event" or "dismiss-paper" or "battle-continue"));
                 if (!(formation && e.name == "editor-bench") && bindings.TryGetValue(e, out var binding))
                     foreach (var extra in binding.Extra)
@@ -321,10 +328,10 @@ namespace RaidPartyManager.Presentation
                         kind = "portrait";
                     if (b.name?.StartsWith("town-recruit-") == true)
                         kind = "candidate";
-                    if (state.page == "town-quest-board" && b.name == "dismiss-paper")
+                    if (b.name == "dismiss-paper" && state.page == "town-quest-board")
                     {
                         kind = "town-return";
-                        label = "返回城镇";
+                        label = "返回酒馆";
                         detail = null;
                     }
                     if (b.GetFirstAncestorOfType<DockRouteSigns>() != null)
@@ -383,6 +390,9 @@ namespace RaidPartyManager.Presentation
                     if (img.image is Texture2D picture && img.sourceRect.width >= picture.width - 1 &&
                         Thumbnail?.Invoke(picture) is {} art)
                         state.controls.Add(new DeskControl { kind = "art", art = art });
+                    return;
+                case TavernTable.CardRow cards:
+                    state.controls.Add(new DeskControl { kind = "note", label = cards.DeskText, section = section });
                     return;
                 case Label l:
                     if (e.GetFirstAncestorOfType<RunTopBar>() == null && !string.IsNullOrWhiteSpace(l.text))
@@ -465,6 +475,7 @@ namespace RaidPartyManager.Presentation
         static string SceneTitle(string scene) => scene switch
         {
             "Town" => "城镇",
+            "Tavern" => "酒馆",
             "DockShop" => AdventureFlow.Active?.AtRecruitmentWheel == true ? "招募转盘" : "商店",
             "TalentMarket" => "人才市场",
             "Camp" => "营地",

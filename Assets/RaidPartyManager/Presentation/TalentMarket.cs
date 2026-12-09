@@ -31,7 +31,7 @@ namespace RaidPartyManager.Presentation
         {
             root = GetComponent<UIDocument>().rootVisualElement;
             PrototypeStyle.ApplySystemFont(root, out font, out fontAsset);
-            run = AdventureFlow.TalentMarketRun(assets);
+            run = AdventureFlow.TownFacilityRun(assets, "TalentMarket");
             var candidates = run.Current.Recruits.Where(c => c.CanSuperTrain || run.Party.Members.All(m => m.Character.Id != c.Id)).ToArray();
             CharacterCodexProgress.Record(candidates);
             stage = new TalentMarketStage(transform, root, stageArt, candidates, assets.Encounter, run.InGraveyard, run.InCapital);

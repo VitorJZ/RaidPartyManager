@@ -957,6 +957,37 @@ namespace RaidPartyManager.Run
             return true;
         }
 
+        internal bool TryTavernGold(int stake, int loss, int returned, int winnings, string reason, Func<bool> persist)
+        {
+            if (activeBattle != null || stake < 0 || stake > Gold) return false;
+            int previousGold = Gold, previousExpenses = expenses.Count;
+            long previousDebt = PayrollDebt;
+            var arrears = ContractsEnabled && winnings > 0 && PayrollDebt > 0
+                ? members.Select(member => (member, member.Contract?.Copy(), member.UnpaidWages)).ToArray() : null;
+            bool accepted = false;
+            try
+            {
+                Gold -= stake;
+                Gold += Math.Min(returned, int.MaxValue - Gold);
+                AddGold(Math.Min(winnings, int.MaxValue - Gold));
+                RecordExpense(reason, loss);
+                accepted = persist?.Invoke() != false;
+                return accepted;
+            }
+            finally
+            {
+                if (!accepted)
+                {
+                    Gold = previousGold;
+                    PayrollDebt = previousDebt;
+                    expenses.RemoveRange(previousExpenses, expenses.Count - previousExpenses);
+                    if (arrears != null)
+                        foreach (var (member, contract, wages) in arrears)
+                            (member.Contract, member.UnpaidWages) = (contract, wages);
+                }
+            }
+        }
+
         public void CancelBattle()
         {
             if (stolenDuringBattle.Count > 0 && activeBattle != null)

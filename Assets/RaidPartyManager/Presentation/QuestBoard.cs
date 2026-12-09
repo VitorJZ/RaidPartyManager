@@ -7,8 +7,7 @@ using UnityEngine.UIElements;
 namespace RaidPartyManager.Presentation
 {
     /// <summary>
-    /// The town's commission board: a wall-mounted oak board with one pinned notice per difficulty. Clicking a
-    /// notice takes the job; once taken, the board shows only that notice, stamped, with its progress and the payout ribbon.
+    /// Shows the notice, progress and payout ribbon for a commission kept in an older save.
     /// </summary>
     internal sealed class QuestBoard : VisualElement
     {
@@ -102,29 +101,6 @@ namespace RaidPartyManager.Presentation
                 board.style.opacity = 1;
                 board.style.translate = new Translate(0, 0);
             }).ExecuteLater(16);
-        }
-
-        /// <summary>Pins an open commission; pressing it takes the job.</summary>
-        internal Button Offer(TownCommission job, int reward, int order, Action accept)
-        {
-            var note = Note("town-quest-offer-" + job.Difficulty, job.Difficulty, order, accept);
-            var body = note.Q("quest-note-body");
-            Header(body, job);
-            body.Add(Objective(job));
-            body.Add(Spacer());
-            body.Add(Reward(reward, "quest-reward"));
-            var cue = Lettering("揭 榜", 13, Cinnabar, bold: true);
-            cue.name = "quest-note-take";
-            cue.style.alignSelf = Align.Center;
-            cue.style.letterSpacing = 6;
-            cue.style.opacity = 0;
-            Animate(cue, 160, "opacity");
-            body.Add(cue);
-            note.RegisterCallback<PointerEnterEvent>(_ => cue.style.opacity = 1);
-            note.RegisterCallback<PointerLeaveEvent>(_ => cue.style.opacity = 0);
-            note.RegisterCallback<FocusInEvent>(_ => cue.style.opacity = 1);
-            note.RegisterCallback<FocusOutEvent>(_ => cue.style.opacity = 0);
-            return note;
         }
 
         /// <summary>Pins the job in hand with its stamp, progress and the payout ribbon <paramref name="claim"/> presses.</summary>

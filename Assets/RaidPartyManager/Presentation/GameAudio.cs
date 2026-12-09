@@ -147,7 +147,7 @@ namespace RaidPartyManager.Presentation
         private static MusicSetting? SettingFor(string scene) => scene switch
         {
             "EventSelect" or "BattlePrototype" or "WhisperingGraveyard" or "ClockworkCapital" or "BloodMoonHunt" => MusicSetting.Exploration,
-            "Town" => MusicSetting.Town,
+            "Town" or "Tavern" => MusicSetting.Town,
             "DockShop" => MusicSetting.Shop,
             "TalentMarket" => MusicSetting.TalentMarket,
             "Camp" => MusicSetting.Camp,
@@ -167,6 +167,7 @@ namespace RaidPartyManager.Presentation
                 ? SoundCue.AmbCapitalExterior : cemetery ? SoundCue.AmbGraveyardExterior : SoundCue.AmbMistboundDocks,
             "Town" => capital ? SoundCue.AmbCapitalTown : cemetery ? SoundCue.AmbGraveyardTown : SoundCue.AmbDocksideTown,
             "TalentMarket" => capital ? SoundCue.AmbCapitalMarket : cemetery ? SoundCue.AmbGraveyardMarket : SoundCue.AmbDocksideTown,
+            "Tavern" => SoundCue.AmbShopInterior,
             "DockShop" => capital ? SoundCue.AmbCapitalShop : cemetery ? SoundCue.AmbGraveyardShop : SoundCue.AmbShopInterior,
             _ => SoundCue.None
         };

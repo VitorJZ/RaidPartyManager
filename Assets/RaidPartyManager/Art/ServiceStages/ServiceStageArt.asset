@@ -56,7 +56,7 @@ MonoBehaviour:
   - {fileID: 2800000, guid: d5c256b2b1da4549b555565a6c4ae870, type: 3}
   - {fileID: 2800000, guid: 76e6382b72de42b8a7ab99b6ba0c1aa7, type: 3}
   - {fileID: 2800000, guid: fed1a6b29d6e4e6daa436e7dc21a3d49, type: 3}
-  - {fileID: 2800000, guid: 4da63a82f0994933838d30c198a099b7, type: 3}
+  - {fileID: 2800000, guid: d6fa2db5ea2f4feca0aedb90a806c4c3, type: 3}
   graveyardSky: {fileID: 2800000, guid: 86013047caba450ba1dc9906b17e30e5, type: 3}
   gravestones: {fileID: 2800000, guid: f68fad52db2249b9a3e610b2f478b3e0, type: 3}
   mooring: {fileID: 2800000, guid: 562fb0156c9a4eb5b4c0df13c0c0bee8, type: 3}
@@ -73,7 +73,7 @@ MonoBehaviour:
   - {fileID: 2800000, guid: c6afdb3c25b24a20a1b6e152ff0ab0d7, type: 3}
   - {fileID: 2800000, guid: 63384a64a40841a192689eed25a406ed, type: 3}
   - {fileID: 2800000, guid: 3a6bc9d4be0549828a5d93d7ced6e711, type: 3}
-  - {fileID: 2800000, guid: 290ac25c3ee04d059f2fb40d2b015e73, type: 3}
+  - {fileID: 2800000, guid: ce8546a08dc246d8a86dd9ebd20925fa, type: 3}
   residents:
   - {fileID: 2800000, guid: 72f3b67f56534f87947ae33f56b34f48, type: 3}
   - {fileID: 2800000, guid: e152683235534cff8feee54958d0920e, type: 3}

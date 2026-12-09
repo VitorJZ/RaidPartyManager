@@ -15,6 +15,7 @@ namespace RaidPartyManager.Presentation
         private Process process;
         private Uri address;
         private bool registered;
+        internal volatile bool RateLimited;
         internal bool Running => process != null && !process.HasExited;
 
         internal Uri ReadyAddress
@@ -47,6 +48,7 @@ namespace RaidPartyManager.Presentation
         private void Read(object sender, DataReceivedEventArgs evt)
         {
             if (string.IsNullOrEmpty(evt.Data)) return;
+            if (evt.Data.IndexOf("status 429", StringComparison.OrdinalIgnoreCase) >= 0) RateLimited = true;
             var url = InviteHost.Match(evt.Data);
             lock (gate)
             {

@@ -323,7 +323,7 @@ namespace RaidPartyManager.Presentation
 
         internal static void React(AudienceDecision tone, string action, AudienceMoment moment = AudienceMoment.Other)
         {
-            if (ImmersiveRoom.Active || active == null || active.battleHighlights != null) return;
+            if (ImmersiveRoom.AudienceActive || active == null || active.battleHighlights != null) return;
             // A fast sequence of clicks should leave one current choice to discuss when the camera pulls back.
             active.nextDecision = (tone, action, moment, Time.unscaledTimeAsDouble);
         }
@@ -353,7 +353,7 @@ namespace RaidPartyManager.Presentation
             int maximumHealth, IReadOnlyList<StatusStack> previous)
         {
             var house = active;
-            if (ImmersiveRoom.Active || house?.battleHighlights == null) return;
+            if (ImmersiveRoom.AudienceActive || house?.battleHighlights == null) return;
             if (HuntDialogue.For(e) != null)
             {
                 house.Offer(AudienceTopic.HuntMove, e.ActionName);
@@ -374,7 +374,7 @@ namespace RaidPartyManager.Presentation
 
         private void Offer(AudienceTopic topic, string who = "", AudienceHighlight? highlight = null)
         {
-            if (ImmersiveRoom.Active) return;
+            if (ImmersiveRoom.AudienceActive) return;
             double now = Time.unscaledTimeAsDouble;
             if (now - lastTopic[(int)topic] < (highlight.HasValue ? 10 : 18)) return;
             int weight = topic switch
@@ -401,7 +401,7 @@ namespace RaidPartyManager.Presentation
             if (occupants == null) return;
             if (panel != null && eye != null && AdventureFlow.Active != null && run != AdventureFlow.Active) Bind(panel, eye);
             double now = Time.unscaledTimeAsDouble;
-            if (ImmersiveRoom.Active)
+            if (ImmersiveRoom.AudienceActive)
             {
                 if (!quietAudience || exchange != Exchange.Quiet)
                 {

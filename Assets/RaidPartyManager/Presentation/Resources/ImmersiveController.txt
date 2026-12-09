@@ -797,6 +797,11 @@
     .hold.armed {
       background: #57452f;
     }
+    #broadcast { margin: .55rem 0; }
+    #broadcast summary { cursor: pointer; font-weight: 600; }
+    #stage-video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #141319; border-radius: 7px; margin-top: .4rem; }
+    #broadcast.compact video { max-height: 22vh; }
+    #stage-message { font-size: .85rem; color: var(--gold); }
   </style>
   <main>
     <header>
@@ -807,6 +812,11 @@
       <nav id="nav"></nav>
     </header>
     <nav id="page-controls" aria-label="页面操作"></nav>
+    <details id="broadcast" class="panel" hidden open>
+      <summary>舞台直播</summary>
+      <video id="stage-video" playsinline autoplay muted controls disableRemotePlayback></video>
+      <small id="stage-message" role="status"></small>
+    </details>
     <p id="msg" role="status" aria-live="polite"></p>
     <section id="pair">
       <p id="welcome"></p>
@@ -874,6 +884,7 @@
     </section>
     <section id="invite" hidden>
       <h2>观众入场</h2>
+      <label>邀请网络<select id="invite-network"><option value="lan">局域网</option><option value="wan">外网</option></select></label>
       <img id="code" alt="观众入场二维码" />
       <label>观众邀请链接<input id="audience-invite-link" readonly /></label>
       <button id="copy-audience-invite" type="button">复制观众链接</button>
@@ -940,7 +951,7 @@
         const data = await response.json();
         lastSeen = Date.now();
         if (data.status === "ended") {
-          finish(data.error || "已退出沉浸模式");
+          finish(data.error || (role === "a" ? "已离开剧场" : "已退出沉浸模式"));
           return null;
         }
         if (data.error) {
@@ -953,6 +964,8 @@
       }
     }
     function finish(text) {
+      stopStagePlayer();
+      $("broadcast").hidden = true;
       ended = true;
       token = "";
       for (const id of ["pair", "guest", "desk", "foot", "invite"]) $(id).hidden = true;
@@ -967,12 +980,69 @@
     }
     function live(data) {
       if (!data) return;
+      if (data.status === "audience" || data.status === "manager") {
+        $("broadcast").hidden = false;
+        $("broadcast").classList.toggle("compact", role === "m" && data.desk && data.desk.page !== "stage");
+        stageUrl = data.stream || "";
+        if (!stageUrl) {
+          if (playingUrl) stopStagePlayer();
+          $("stage-message").textContent = data.streamStatus || "正在准备舞台直播…";
+        } else if ($("broadcast").open) startStagePlayer();
+      }
       if (role === "a" && (data.status === "audience" || data.status === "waiting")) {
         showAudience(data.audience, data.status === "waiting");
       } else if (role === "m" && data.desk) {
         draw(data.desk);
       }
     }
+    let stageUrl = "", playingUrl = "", stageHls, playerLibrary, retryAt = 0;
+    const stageVideo = $("stage-video");
+    function stopStagePlayer() {
+      playingUrl = "";
+      stageHls?.destroy();
+      stageHls = null;
+      stageVideo.pause();
+      stageVideo.removeAttribute("src");
+      stageVideo.load();
+    }
+    function retryStage(url) {
+      if (playingUrl !== url) return;
+      stopStagePlayer();
+      retryAt = Date.now() + 1500;
+      $("stage-message").textContent = "舞台直播正在重连…";
+    }
+    async function startStagePlayer() {
+      const url = stageUrl;
+      if (!url || playingUrl === url || Date.now() < retryAt || ended) return;
+      stopStagePlayer();
+      playingUrl = url;
+      $("stage-message").textContent = "正在连接舞台…";
+      if (stageVideo.canPlayType("application/vnd.apple.mpegurl")) {
+        stageVideo.src = url;
+      } else {
+        try {
+          if (!playerLibrary) playerLibrary = new Promise((resolve, reject) => {
+            const script = document.createElement("script");
+            script.onload = resolve; script.onerror = () => { script.remove(); reject(); };
+            script.src = "/stage-player.js"; document.head.append(script);
+          });
+          await playerLibrary;
+        } catch { playerLibrary = null; retryStage(url); return; }
+        if (playingUrl !== url) return;
+        if (!window.Hls?.isSupported()) { $("stage-message").textContent = "请使用支持 H.264 视频播放的浏览器观看。"; return; }
+        const h = stageHls = new Hls({ liveSyncDurationCount: 2, liveMaxLatencyDurationCount: 5, maxLiveSyncPlaybackRate: 1.1, backBufferLength: 5 });
+        h.on(Hls.Events.ERROR, (_, data) => { if (data.fatal && h === stageHls) retryStage(url); });
+        h.loadSource(url);
+        h.attachMedia(stageVideo);
+      }
+      stageVideo.play().catch(() => { if (playingUrl === url && stageVideo.paused) $("stage-message").textContent = "点按播放即可观看。"; });
+    }
+    stageVideo.addEventListener("playing", () => { $("stage-message").textContent = ""; });
+    stageVideo.addEventListener("error", () => { if (playingUrl && !stageHls && stageVideo.error) retryStage(playingUrl); });
+    $("broadcast").ontoggle = () => {
+      if (!$("broadcast").open) stopStagePlayer();
+      else if (!$("broadcast").hidden) startStagePlayer();
+    };
     function showAudience(data, waiting) {
       $("guest").hidden = false;
       $("title").textContent = "观众席";
@@ -1197,7 +1267,7 @@
         });
         $("avatars").replaceChildren(...choices);
       } catch {
-        notice("无法获取观众形象，请检查局域网连接后刷新");
+        notice("无法获取观众形象，请检查网络连接后刷新");
       }
     }
     function draw(d) {
@@ -1743,6 +1813,8 @@
       $("join").disabled = true;
       notice("请扫描电脑设置中的二维码进入");
     } else if (role === "a") {
+      $("title").textContent = "观众席";
+      document.title = "讨伐队经理 · 观众席";
       $("join").hidden = true;
       $("audience-profile").hidden = false;
       loadAvatarChoices();
@@ -1771,7 +1843,7 @@
           live(data);
         }
       } catch {
-        notice("无法连接电脑，请检查局域网连接");
+        notice("无法连接电脑，请检查网络和邀请链接");
       } finally {
         busy = false;
       }
@@ -1793,21 +1865,33 @@
       if ((await audienceAction("say", { value: text })) && input.value === text) input.value = "";
     };
     function setAudienceInvite(data) {
+      const network = $("invite-network");
+      network.options[0].disabled = !data.hasLanInvite;
+      network.options[1].disabled = !data.hasWanInvite;
+      network.value = data.inviteNetwork;
       const art = $("code");
       art.hidden = !data.audienceQr;
       if (data.audienceQr) art.src = data.audienceQr;
       $("audience-invite-link").value = data.audienceUrl || "";
       $("copy-audience-invite").disabled = !data.audienceUrl;
     }
-    $("show").onclick = async () => {
-      $("invite").hidden = !$("invite").hidden;
-      if ($("invite").hidden || busy) return;
+    let inviteRequest = 0;
+    async function refreshAudienceInvite() {
+      const revision = ++inviteRequest;
+      $("code").hidden = true;
+      $("audience-invite-link").value = "";
+      $("copy-audience-invite").disabled = true;
       try {
-        const data = await request("invite");
-        if (data) setAudienceInvite(data);
+        const data = await request("invite", { value: $("invite-network").value });
+        if (data && revision === inviteRequest) setAudienceInvite(data);
       } catch {
-        notice("无法刷新观众邀请，请检查连接。");
+        if (revision === inviteRequest) notice("无法刷新观众邀请，请检查连接。");
       }
+    }
+    $("invite-network").onchange = refreshAudienceInvite;
+    $("show").onclick = () => {
+      $("invite").hidden = !$("invite").hidden;
+      if (!$("invite").hidden) refreshAudienceInvite();
     };
     $("copy-audience-invite").onclick = async () => {
       const input = $("audience-invite-link");
@@ -1844,7 +1928,7 @@
         const state = await request("state");
         if (!busy && stamp === seq) live(state);
       } catch {
-        if (Date.now() - lastSeen > 12000) finish("连接已中断，请在电脑上重新开启沉浸模式");
+        if (Date.now() - lastSeen > 12000) finish(role === "a" ? "连接已中断，请重新获取观众邀请" : "连接已中断，请在电脑上重新开启沉浸模式");
       } finally {
         polling = false;
       }
