@@ -176,7 +176,8 @@ namespace RaidPartyManager.Presentation
 
         private float ActJoint(JointSpec j, int i)
         {
-            if (i == Acting.jawIndex) return d * L(Acting.closed, Acting.open, U(jaw));
+            if (i == Acting.jawIndex || j.opposedJaw)
+                return (j.opposedJaw ? -d : d) * L(Acting.closed, Acting.open, U(jaw));
             if (j.id == "chest" || j.id == "torso")
                 return Acting.lean * (impulse - .66f * concentration) * balance - .026f * impact;
             if (j.id == "neck" || j.id == "head")
