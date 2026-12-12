@@ -140,10 +140,10 @@
     "dropX": 49.150000000000006,
     "stride": 0.196,
     "propJoint": "pendant",
-    "gripX": 299,
-    "gripY": 701,
-    "emitterX": 303,
-    "emitterY": 336,
+    "gripX": 292,
+    "gripY": 332,
+    "emitterX": 267,
+    "emitterY": 724,
     "hovering": 0.012
   },
   "layers": [
