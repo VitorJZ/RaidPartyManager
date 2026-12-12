@@ -2242,6 +2242,23 @@ namespace RaidPartyManager.Tests
             Assert.That(root.Q("dock-route-signs"), Is.Not.Null);
         }
 
+        // A rig paints a mesh via generateVisualContent. Its walk clock advances
+        // even though there is no Image or sourceRect on that path.
+        private static (Rect cel, float phase) WalkerFrame(VisualElement walker)
+        {
+            var rig = walker.Children().FirstOrDefault(e => e.name?.StartsWith("menu-rig-") == true);
+            if (rig == null)
+            {
+                var sprite = walker.Q<Image>();
+                Assert.That(sprite, Is.Not.Null, "Missing menu artwork for " + walker.name);
+                return (sprite.sourceRect, 0);
+            }
+            var view = rig.GetType().GetField("view", Private).GetValue(rig);
+            var sample = view.GetType().GetProperty("Sample", Private).GetValue(view);
+            Assert.That(sample.GetType().GetField("Action").GetValue(sample).ToString(), Is.EqualTo("Walk"));
+            return (default, (float)sample.GetType().GetField("Phase").GetValue(sample));
+        }
+
         [UnityTest]
         public IEnumerator MenuWalkCycleChangesTheRenderedSprite()
         {
@@ -2252,7 +2269,9 @@ namespace RaidPartyManager.Tests
             var march = document.rootVisualElement.Q("menu-march");
             march.Q("menu-promenade-strip").visible = false;
             var walkers = march.Children().Where(child => child.name?.StartsWith("menu-walker-") == true).ToArray();
-            var sprite = walkers.First().Q<Image>();
+            var walker = walkers.First();
+            foreach (var lead in march.Children().Where(e => e.name?.StartsWith("menu-rig-") == true))
+                lead.visible = false;
             foreach (var other in walkers.Skip(1))
                 other.visible = false;
             var previousTarget = document.panelSettings.targetTexture;
@@ -2263,13 +2282,13 @@ namespace RaidPartyManager.Tests
             {
                 yield return new WaitForSecondsRealtime(.12f);
                 var first = CaptureWalker();
-                var originalCel = sprite.sourceRect;
+                var originalCel = WalkerFrame(walker);
                 yield return new WaitForSecondsRealtime(.18f);
                 var second = CaptureWalker();
 
-                Assert.That(sprite.sourceRect, Is.Not.EqualTo(originalCel));
+                Assert.That(WalkerFrame(walker), Is.Not.EqualTo(originalCel));
                 Assert.That(second.Where((pixel, index) => !pixel.Equals(first[index])).Count(), Is.GreaterThan(50),
-                    "The walking atlas must change rendered pixels when it advances.");
+                    "The walk cycle must change rendered pixels when it advances.");
             }
             finally
             {
@@ -2297,15 +2316,18 @@ namespace RaidPartyManager.Tests
             var menu = Root<PrototypeSceneMenu>();
             var march = menu.Q("menu-march");
             var defaultWalkers = march.Children().Where(child => child.name?.StartsWith("menu-walker-") == true).ToArray();
-            Assert.That(defaultWalkers, Has.Length.EqualTo(2));
-            var sprite = defaultWalkers[0].Q<Image>();
+            var showcase = march.Children().Where(e => e.name == "menu-rig-StarMage").ToArray();
+            Assert.That(defaultWalkers.Length + showcase.Length, Is.EqualTo(2));
+            Assert.That(defaultWalkers, Is.Not.Empty);
             var strip = march.Q("menu-promenade-strip");
             Assert.That(strip.Q<Image>().image.name, Is.EqualTo("MistboundPromenade"));
+            // MenuRig starts at Idle. Wait for the scheduled first layout before measuring.
+            yield return new WaitForSecondsRealtime(.12f);
             float scrollBefore = strip.style.translate.value.x.value;
-            var firstCel = sprite.sourceRect;
+            var firstCel = WalkerFrame(defaultWalkers[0]);
             yield return new WaitForSecondsRealtime(.23f);
             Assert.That(strip.style.translate.value.x.value, Is.LessThan(scrollBefore));
-            Assert.That(sprite.sourceRect, Is.Not.EqualTo(firstCel));
+            Assert.That(WalkerFrame(defaultWalkers[0]), Is.Not.EqualTo(firstCel));
             Press(menu, "open-route");
             yield return WaitScene("EventSelect");
 
@@ -2389,7 +2411,11 @@ namespace RaidPartyManager.Tests
             yield return WaitScene("MainMenu");
             menu = Root<PrototypeSceneMenu>();
             var savedWalkers = menu.Q("menu-march").Children().Where(child => child.name?.StartsWith("menu-walker-") == true);
-            Assert.That(savedWalkers.Select(walker => walker.name), Is.EqualTo(members.Select(member => "menu-walker-" + member.Character.Id)));
+            // The showcased leader is a direct child, never a second copy in the row.
+            var savedLead = menu.Q("menu-march").Children().SingleOrDefault(e => e.name == "menu-rig-StarMage");
+            Assert.That(savedWalkers.Select(walker => walker.name), Is.EqualTo(members
+                .Where(member => savedLead == null || member.Character.Id != "StarMage")
+                .Select(member => "menu-walker-" + member.Character.Id)));
             Assert.That(menu.Q<Label>("menu-run-progress").text, Does.Contain("第 1 天"));
 
             ResetAdventureFlow();

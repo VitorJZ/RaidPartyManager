@@ -141,7 +141,8 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="rig2d-check-", dir=output.parent if output else None) as temp:
         tmp = Path(temp)
         app = tmp / "Rig2DCheck.dll"
-        sources = [SOLVER / f"{name}.cs" for name in ("RigLayout", "RegisteredPose", "RigMotion", "RigPerformance")]
+        sources = [SOLVER / f"{name}.cs" for name in (
+            "RigLayout", "RegisteredPose", "RigMotion", "RigPerformance", "RigDeformation", "RigSilhouette", "RigSkin")]
         sources.append(ROOT / "Tools/Rig2DCheck.cs")
         config = {"runtimeOptions": {"framework": {"name": "Microsoft.NETCore.App", "version": runtime}}}
         app.with_suffix(".runtimeconfig.json").write_text(json.dumps(config), encoding="utf-8")
@@ -164,7 +165,11 @@ def main() -> None:
         summary = dict(actors=len(entries), heroes=sum(not row["enemy"] for row in entries),
                        enemies=sum(row["enemy"] for row in entries),
                        layers=sum(row["layers"] for row in checks),
-                       samples=sum(row["frames"] for row in checks), maxErrors=maxima)
+                       samples=sum(row["frames"] for row in checks),
+                       activeTriangles=sum(row["triangles"] for row in checks),
+                       minAreaRatio=min(row["minAreaRatio"] for row in checks),
+                       curvedTrunks=sum(row["localBend"] > 0.01 for row in checks),
+                       maxErrors=maxima)
         print(json.dumps(summary, ensure_ascii=False))
         if output:
             report = dict(summary=summary, actors=checks,

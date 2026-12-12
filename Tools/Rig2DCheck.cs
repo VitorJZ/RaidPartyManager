@@ -183,6 +183,10 @@ internal static class Rig2DCheck
         int frames = 0, hidden = 0;
         var actions = new HashSet<RigAction>();
         float plant = 0, support = 0, grip = 0, length = 0, menu = 0;
+        float minAreaRatio = float.MaxValue, localBend = 0;
+        long triangles = 0;
+        var painted = new Vector2[grid.Rest.Length];
+        bool standingHowl = rig.id == "EnemyRedEyeWolf";
         var releases = rig.layers.Where(l => l.releaseOnContact).ToArray();
         bool rigid = rig.layers.Any(l => l.jointIndex == data.propIndex &&
             l.bone is "Weapon" or "Bow" or "Shield" or "Orb");
@@ -204,7 +208,9 @@ internal static class Rig2DCheck
                 var h = spec.Heel(walk);
                 var t = spec.Ball(walk);
                 nearest = Math.Min(nearest, Math.Min(h.Y - heel.Y, t.Y - toe.Y));
-                if (!walk && sample.Action != RigAction.Death && !(strike && spec.raise > 0))
+                if (!walk && sample.Action != RigAction.Death &&
+                    (!(strike && spec.raise > 0) || (standingHowl &&
+                        (sample.Action == RigAction.Special || spec.phase == 0))))
                     plant = Math.Max(plant, Math.Max(Vector2.Distance(h, heel), Vector2.Distance(t, toe)));
             }
             if (walk && pose.Supports > 0) support = Math.Max(support, Math.Abs(nearest));
@@ -239,9 +245,50 @@ internal static class Rig2DCheck
             }
             for (int i = 0; i < grid.Rest.Length; ++i)
             {
-                var p = motion.Skin(grid.Layer[i], grid.Rest[i]);
+                var p = painted[i] = motion.Skin(grid.Layer[i], grid.Rest[i]);
                 Check(float.IsFinite(p.X) && float.IsFinite(p.Y) &&
                     Math.Abs(p.X) < 4 * rig.width && Math.Abs(p.Y) < 4 * rig.height, "bad vertex");
+            }
+            int first = 0, cell = 0;
+            foreach (var l in rig.layers)
+            {
+                int stride = l.cols + 1, count = stride * (l.rows + 1);
+                int last = cell + l.cols * l.rows * 6;
+                // Intentional expression, step and release masks collapse every
+                // vertex to the same point. Partial collapses are not valid masks.
+                if (painted[first] == painted[first + count - 1])
+                {
+                    for (int n = first+1; n < first+count; ++n)
+                        Check(painted[n] == painted[first], "partial collapse");
+                }
+                else
+                {
+                    float rest = l.w * (float)l.h / (l.cols * l.rows);
+                    for (int i=cell; i<last; i+=3)
+                    {
+                        Vector2 a=painted[grid.Indices[i]], u=painted[grid.Indices[i+1]]-a, v=painted[grid.Indices[i+2]]-a;
+                        float area = (u.X * v.Y - u.Y * v.X) / rest;
+                        if (!(area > .0001f))
+                            throw new InvalidDataException($"{l.file} {sample.Action} phase {sample.Phase} surface {i/3}: {area}");
+                        minAreaRatio = Math.Min(minAreaRatio, area);
+                        triangles++;
+                    }
+                    if (l.file is "body" or "torso" or "vest")
+                        for (int n=first+stride; n<first+count-stride; ++n)
+                            localBend = Math.Max(localBend, Vector2.Distance(painted[n], .5f*(painted[n-stride]+painted[n+stride])));
+                }
+                first += count;
+                cell = last;
+            }
+            if (standingHowl && sample.Action == RigAction.Special)
+                Check(Math.Abs(Joint(0).X - Pivot(0).X) < .03f*rig.span, "pelvis left the braced stance");
+            if (rig.template == "bow" && strike && sample.Phase/sample.Contact is >= .82f and <= .97f)
+            {
+                int wrist = data.bow.drawIndex;
+                int elbow = joints[wrist].parentIndex;
+                int arm = joints[elbow].parentIndex;
+                Check(Joint(elbow).Y < Joint(arm).Y + .045f*rig.span, "elbow dropped through the chest");
+                Check(Vector2.Distance(Joint(wrist),Joint(elbow)) <= 1.03f*Vector2.Distance(Pivot(wrist),Pivot(elbow)), "forearm stretch");
             }
         }
         if (!entry.enemy && pose.Supports > 0)
@@ -273,8 +320,10 @@ internal static class Rig2DCheck
         }
         Check(plant < .01f && support < .01f && grip < .01f && length < .01f &&
             menu < .002f && actions.Count == 6, "pose tolerance or incomplete actions");
+        if (!entry.enemy || standingHowl)
+            Check(localBend > .01f, "missing local torso deformation");
         return new { entry.id, frames, hidden, vertices = grid.Rest.Length, layers = rig.layers.Length,
-            plant, support, grip, length, menu };
+            plant, support, grip, length, menu, minAreaRatio, triangles, localBend };
     }
 
     public static int Main(string[] args)

@@ -825,6 +825,16 @@ namespace RaidPartyManager.Tests
 
             var theatre = scene.transform.Find("Paper Theatre");
             float peak = 0, deadline = Time.realtimeSinceStartup + 4;
+            // Rig2D has a fixed overscan box for culling. The virtual cell still
+            // starts at the foot pivot, just like the original printed sheet.
+            bool Registered(MeshRenderer r) =>
+                r.GetComponent<MeshFilter>().sharedMesh.name.StartsWith("Rig2D ");
+            float Foot(MeshRenderer r) => Registered(r) ? r.transform.position.y : r.bounds.min.y;
+            float Height(MeshRenderer r) => Registered(r)
+                ? r.transform.TransformVector(Vector3.up).magnitude : r.bounds.size.y;
+            float Width(MeshRenderer r) => Registered(r)
+                ? r.transform.TransformVector(Vector3.right).magnitude : r.bounds.size.x;
+            bool checkedVertices = false;
             MeshRenderer wave = null;
             var ink = new MaterialPropertyBlock();
             var waveFrames = new HashSet<Vector4>();
@@ -836,7 +846,7 @@ namespace RaidPartyManager.Tests
                 if (!wave.enabled && peak > 0) break;
                 if (!wave.enabled) continue;
                 var rider = wave.transform.parent.GetComponent<MeshRenderer>();
-                float rise = (rider.bounds.min.y - wave.bounds.min.y) / rider.bounds.size.y;
+                float rise = (Foot(rider) - wave.bounds.min.y) / Height(rider);
                 peak = Mathf.Max(peak, rise);
                 wave.GetPropertyBlock(ink);
                 waveFrames.Add(ink.GetVector("_MainTex_ST"));
@@ -845,9 +855,16 @@ namespace RaidPartyManager.Tests
                 rider.GetPropertyBlock(ink);
                 Assert.That(ink.GetFloat("_RideFoam"), Is.GreaterThan(.9f));
                 Assert.That(ink.GetTexture("_RideWaveTex").name, Is.EqualTo("DeepSeaWhisper-Wave"));
-                Assert.That(wave.bounds.size.x, Is.GreaterThan(2 * rider.bounds.size.x));
+                Assert.That(wave.bounds.size.x, Is.GreaterThan(2 * Width(rider)));
                 Assert.That(wave.sortingOrder, Is.LessThan(rider.sortingOrder));
-                Assert.That(Mathf.Abs(wave.bounds.max.y - rider.bounds.min.y), Is.LessThan(.2f * rider.bounds.size.y));
+                Assert.That(Mathf.Abs(wave.bounds.max.y - Foot(rider)), Is.LessThan(.2f * Height(rider)));
+                if (!checkedVertices && Registered(rider))
+                {
+                    var v = rider.GetComponent<MeshFilter>().sharedMesh.vertices;
+                    float bottom = v.Min(p => rider.transform.TransformPoint(p).y);
+                    Assert.That(Mathf.Abs(bottom - wave.bounds.max.y), Is.LessThan(.2f * Height(rider)));
+                    checkedVertices = true;
+                }
             }
             Assert.That(peak, Is.InRange(.76f, .85f), "Rise by one painted character height.");
             Assert.That(waveFrames.Count, Is.GreaterThan(2));
@@ -856,15 +873,18 @@ namespace RaidPartyManager.Tests
             MeshRenderer Standing() => theatre.GetComponentsInChildren<MeshRenderer>().FirstOrDefault(r =>
             {
                 r.GetPropertyBlock(inks);
-                return r.enabled && r.name == "battle-sprite" && inks.GetTexture("_MainTex")?.name == "DeepSeaWhisper-Combat";
+                return r.enabled && r.name == "battle-sprite" &&
+                    (inks.GetTexture("_MainTex")?.name == "DeepSeaWhisper-Combat" ||
+                     r.GetComponent<MeshFilter>().sharedMesh.name == "Rig2D DeepSeaWhisper");
             });
             deadline = Time.realtimeSinceStartup + 2;
             while (Standing() == null && Time.realtimeSinceStartup < deadline) yield return null;
             var standing = Standing();
             Assert.That(standing, Is.Not.Null, "The grounded idle pose should take over after landing.");
             var ally = theatre.GetComponentsInChildren<MeshRenderer>().First(r => r != standing && r.enabled && r.name == "battle-sprite");
-            Assert.That(standing.bounds.min.y, Is.EqualTo(ally.bounds.min.y).Within(.06f * standing.bounds.size.y));
-            Assert.That(standing.bounds.size.y, Is.EqualTo(ally.bounds.size.y).Within(.06f * standing.bounds.size.y));
+            if (Registered(standing)) Assert.That(checkedVertices, Is.True, "The rig must reach the crest of the wave.");
+            Assert.That(Foot(standing), Is.EqualTo(Foot(ally)).Within(.06f * Height(standing)));
+            Assert.That(Height(standing), Is.EqualTo(Height(ally)).Within(.06f * Height(standing)));
             scene.enabled = false;
             Object.Destroy(encounter);
         }
