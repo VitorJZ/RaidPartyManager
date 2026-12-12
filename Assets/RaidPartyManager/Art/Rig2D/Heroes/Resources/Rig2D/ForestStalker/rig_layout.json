@@ -272,7 +272,7 @@
         "stagger": -0.063,
         "secondary": 0.59,
         "sink": -0.44,
-        "fall": 0.24,
+        "fall": -0.18,
         "recover": 0,
         "flick": 0
       },
@@ -293,7 +293,7 @@
         "stagger": -0.08,
         "secondary": 0.62,
         "sink": -0.32,
-        "fall": 0.13,
+        "fall": -0.02,
         "specialPrepare": 0,
         "flick": 0
       }
