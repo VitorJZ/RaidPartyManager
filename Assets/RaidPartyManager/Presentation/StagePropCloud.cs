@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using RaidPartyManager.Domain;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.UIElements;
 using Object = UnityEngine.Object;
 
 namespace RaidPartyManager.Presentation
@@ -11,6 +13,8 @@ namespace RaidPartyManager.Presentation
         private const int Rear = 0, Main = 1, FirstWisp = 2, WispCount = 6;
         private const float RearWidth = 1.04f, RearHeight = .86f;
         private static readonly int Aspect = Shader.PropertyToID("_Aspect");
+        private static readonly int Pose = Shader.PropertyToID("_Pose");
+        private static readonly int GearSpan = Shader.PropertyToID("_GearSpan");
         private static readonly int TimeOffset = Shader.PropertyToID("_TimeOffset");
         private static readonly int LampLight = Shader.PropertyToID("_LampLight");
         private static readonly int Density = Shader.PropertyToID("_Density");
@@ -20,8 +24,10 @@ namespace RaidPartyManager.Presentation
         private static readonly int LifeFade = Shader.PropertyToID("_LifeFade");
         private static readonly int LastUpdate = Shader.PropertyToID("_LastUpdate");
         private readonly MeshRenderer[][] stations = new MeshRenderer[Rules.Positions][];
-        private readonly Transform root;
-        private readonly Material material;
+        private readonly Transform root, propRoot;
+        private readonly Material material, propMaterial;
+        private readonly Dictionary<VisualElement, (VisualElement Art, MeshRenderer Ink)> props = new();
+        private readonly MaterialPropertyBlock propInk = new();
         private readonly Mesh quad;
         private readonly MaterialPropertyBlock ink = new();
         private readonly DockSet dock;
@@ -29,6 +35,8 @@ namespace RaidPartyManager.Presentation
         internal StagePropCloud(Transform parent, DockSet dock)
         {
             this.dock = dock;
+            propRoot = new GameObject("StageEquipment").transform;
+            propRoot.SetParent(parent, false);
             root = new GameObject("PropClouds").transform;
             root.SetParent(parent, false);
             var shader = Resources.Load<Shader>("StagePropCloud");
@@ -36,12 +44,108 @@ namespace RaidPartyManager.Presentation
             quad = MakeQuad();
             material = new Material(shader) { name = "Stage prop cloud" };
             if (dock != null) material.SetInt("_PortalTest", (int)CompareFunction.NotEqual);
+            var propShader = Resources.Load<Shader>("StageEquipment");
+            if (propShader == null || !propShader.isSupported) return;
+            propMaterial = new Material(propShader) { name = "Stage equipment" };
+            if (dock != null) propMaterial.SetInt("_PortalTest", (int)CompareFunction.NotEqual);
         }
 
-        internal static float LoadScale(int equipped) => equipped == 0 ? .80f : equipped <= 3 ? .95f : 1.08f;
+        // The original slot still handles hovering and layout. Draw its paint once,
+        // in front of the mist but behind the audience, including the quality plate and seal.
+        internal bool Mount(VisualElement tile, VisualElement art, Image image, bool disabled)
+        {
+            if (propMaterial == null || (image != null && image.image == null)) return false;
+            art.style.opacity = 0;
+            tile.RegisterCallback<AttachToPanelEvent>(_ =>
+            {
+                if (root == null || props.ContainsKey(tile)) return;
+                var obj = new GameObject(tile.name, typeof(MeshFilter), typeof(MeshRenderer));
+                obj.transform.SetParent(propRoot, false);
+                obj.GetComponent<MeshFilter>().sharedMesh = quad;
+                var renderer = obj.GetComponent<MeshRenderer>();
+                renderer.sharedMaterial = propMaterial;
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+                renderer.enabled = false;
+                propInk.Clear();
+                propInk.SetFloat("_Empty", image == null ? 1 : 0);
+                propInk.SetFloat("_Sealed", disabled ? 1 : 0);
+                if (image != null)
+                {
+                    propInk.SetTexture("_MainTex", image.image);
+                    var plate = image.style.backgroundImage.value.texture;
+                    if (plate != null) propInk.SetTexture("_Plate", plate);
+                    propInk.SetFloat("_HasPlate", plate != null ? 1 : 0);
+                    propInk.SetFloat("_ImageAspect", (float)image.image.width / image.image.height);
+                }
+                renderer.SetPropertyBlock(propInk);
+                dock?.Atmosphere.Add(renderer);
+                props.Add(tile, (art, renderer));
+            });
+            tile.RegisterCallback<DetachFromPanelEvent>(_ =>
+            {
+                if (!props.Remove(tile, out var prop)) return;
+                dock?.Atmosphere.Remove(prop.Ink);
+                prop.Ink.enabled = false;
+                Object.Destroy(prop.Ink.gameObject);
+            });
+            return true;
+        }
+
+        internal void DrawProps(VisualElement slots, Camera camera, Rect screen, float depth, float visibility,
+            float light, int position, VisualElement hoveredTile)
+        {
+            for (int i = 0; i < slots.childCount; i++)
+            {
+                if (!props.TryGetValue(slots[i], out var prop)) continue;
+                var renderer = prop.Ink;
+                var bounds = prop.Art.worldBound;
+                renderer.enabled = visibility > 0 && bounds.width > 0 && bounds.height > 0 && prop.Art.visible;
+                if (!renderer.enabled) continue;
+                Vector3 Project(Vector2 point) => camera.ViewportToWorldPoint(new Vector3(
+                    (point.x - screen.xMin) / screen.width, (screen.yMax - point.y) / screen.height, depth));
+                var center = Project(bounds.center);
+                var size = Project(bounds.max) - Project(bounds.min);
+                renderer.transform.SetPositionAndRotation(center, camera.transform.rotation);
+                renderer.transform.localScale = new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), 1);
+                renderer.sortingOrder = i < 3 ? -1 : -2;
+                renderer.GetPropertyBlock(propInk);
+                // Keep the hit target and the shadow stationary. The artwork settles while inspected.
+                float phase = position * 2.37f + i * 1.83f;
+                float time = Time.unscaledTime;
+                float hover = Mathf.MoveTowards(propInk.GetVector(Pose).w,
+                    slots[i] == hoveredTile ? 1 : 0, Time.unscaledDeltaTime * 6);
+                float motion = (1 - hover) * (slots.childCount > 3 ? .67f : 1);
+                float lift = .075f * motion * Mathf.Sin(time * 2.05f + phase);
+                float roll = .082f * motion * Mathf.Sin(time * 1.42f + phase + .7f);
+                propInk.SetVector(Pose, new Vector4(lift, roll, phase, hover));
+                propInk.SetFloat(LampLight, light);
+                propInk.SetFloat(Visibility, visibility);
+                propInk.SetFloat(LastUpdate, Time.time);
+                renderer.SetPropertyBlock(propInk);
+            }
+        }
+
+        // Use the stationary slots, not the bobbing artwork. The shader measures both axes
+        // in half-heights so the mist rolls around the end items without stretching.
+        internal static Vector4 PropSpan(VisualElement slots, Vector2 origin, float height)
+        {
+            var min = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
+            var max = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
+            for (int i = 0; i < slots.childCount; i++)
+            {
+                var slot = slots[i];
+                if (slot.ClassListContains("equipment-slot-empty") || !(slot.worldBound.width > 0)) continue;
+                min = Vector2.Min(min, slot.worldBound.min);
+                max = Vector2.Max(max, slot.worldBound.max);
+            }
+            if (min.x > max.x) return default;
+            var center = min + max - 2 * origin;
+            return new Vector4(center.x, -center.y, max.x - min.x, max.y - min.y) / height;
+        }
 
         internal void Draw(int position, Vector3 center, Camera camera, float width, float height,
-            int equipped, float lampLight, float visibility)
+            int equipped, float lampLight, float visibility, Vector4 propSpan = default)
         {
             if (material == null) return;
             bool visible = visibility > 0;
@@ -55,6 +159,7 @@ namespace RaidPartyManager.Presentation
             float density = equipped == 0 ? .78f : equipped <= 3 ? .90f : .95f;
             ink.SetFloat(LampLight, lampLight);
             ink.SetFloat(Density, density);
+            ink.SetVector(GearSpan, propSpan);
             ink.SetFloat(Visibility, visible ? visibility : 0);
             ink.SetFloat(LastUpdate, Time.time);
             var cloud = layers[Main].transform.parent;
@@ -86,12 +191,12 @@ namespace RaidPartyManager.Presentation
                     fade = Mathf.Sin(life * Mathf.PI);
                     int pair = wisp / 2;
                     float track = pair / (WispCount / 2 - 1f);
-                    float x = direction * Mathf.Lerp(.30f + .08f * track, .62f + .08f * track, life) +
+                    float x = direction * Mathf.Lerp(.21f + .05f * track, .53f + .06f * track, life) +
                         .035f * Mathf.Sin(life * 4.8f + wisp);
                     float y = Mathf.Lerp(-.14f, -.04f, track) + Mathf.Lerp(.18f, .32f, track) * life +
                         .03f * Mathf.Cos(life * 3.9f + wisp);
-                    float wispAspect = Mathf.Lerp(1.35f, 1.75f, life);
-                    float thickness = Mathf.Lerp(.32f, .22f, life);
+                    float wispAspect = Mathf.Lerp(1.68f, 2.04f, life);
+                    float thickness = Mathf.Lerp(.43f, .30f, life);
                     float span = thickness * wispAspect / bankAspect;
                     // At its highest the wisp quad stays below the top edge of the bank quad.
                     Place(layer.transform, eye, x, y, -.10f, span, thickness);
@@ -161,6 +266,11 @@ namespace RaidPartyManager.Presentation
                 foreach (var renderer in group) dock?.Atmosphere.Remove(renderer);
             }
             Object.Destroy(root.gameObject);
+            foreach (var prop in props.Values) dock?.Atmosphere.Remove(prop.Ink);
+            props.Clear();
+            propRoot.gameObject.SetActive(false);
+            Object.Destroy(propRoot.gameObject);
+            Object.Destroy(propMaterial);
             Object.Destroy(material);
             Object.Destroy(quad);
         }

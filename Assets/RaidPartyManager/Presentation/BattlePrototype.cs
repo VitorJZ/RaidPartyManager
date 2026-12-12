@@ -567,7 +567,7 @@ namespace RaidPartyManager.Presentation
             {
                 var (slots, lamps, equipped) = apronAnchors[i];
                 lamps?.Tick();
-                stage.DrawApron(i + 1, slots, lamps, equipped, visibility);
+                stage.DrawApron(i + 1, slots, lamps, equipped, visibility, equipmentTooltipAnchor);
             }
         }
 
@@ -1474,7 +1474,8 @@ namespace RaidPartyManager.Presentation
             }
             var card = new BattleUnitCard(side, id, character, content.PortraitFor(character?.Id),
                 maximumHealth, currentHealth, shield, PlaybackNow, portraitHeight,
-                statusIcon: content.StatusIcon, battleSprite: sprite, statusTooltip: statusTooltip);
+                statusIcon: content.StatusIcon, battleSprite: sprite, statusTooltip: statusTooltip,
+                badgesAboveName: stage != null && side == Side.Party);
             card.Refresh(currentHealth, shield, PlaybackNow, statuses.GetValueOrDefault(id),
                 phase == Phase.Settlement ? null : countdowns.GetValueOrDefault(id));
             unitCards[id] = card;
@@ -1489,10 +1490,12 @@ namespace RaidPartyManager.Presentation
             var apron = PrototypeStyle.Row("battle-apron");
             apron.style.alignItems = Align.Stretch;
             apron.style.flexShrink = 0;
-            // Keep the stage apron at 108 points including both margins, even with empty positions.
-            apron.style.height = FootlightRow.Height + FootlightRow.BottomGap + EquipmentSlotsHeight;
-            apron.style.marginTop = stage == null ? 2 : -26;
-            apron.style.marginBottom = stage == null ? 14 : 54;
+            // Keep the actor foot line fixed. Leave 99 points above the seat backs for the seated cast.
+            const float apronHeight = FootlightRow.Height + FootlightRow.BottomGap + EquipmentSlotsHeight;
+            const float audienceGap = 99;
+            apron.style.height = apronHeight;
+            apron.style.marginTop = stage == null ? 2 : 108 - apronHeight - audienceGap;
+            apron.style.marginBottom = stage == null ? 14 : audienceGap;
 
             var members = run.Members;
             var inventory = run.Inventory;
@@ -1667,7 +1670,10 @@ namespace RaidPartyManager.Presentation
                     style.width = slotWidth;
                     style.height = tile;
                     style.left = x;
-                    style.bottom = 2 + 16 * row;
+                    // A single row sits in the mist, leaving the foreground free for the audience.
+                    style.bottom = slots.childCount <= 3
+                        ? Snap((EquipmentSlotsHeight - tile) * .5f + 4)
+                        : 2 + Snap(16) * row;
                     x += slotWidth + rowGap;
                 }
             }
@@ -1693,6 +1699,7 @@ namespace RaidPartyManager.Presentation
                 mark.style.borderTopLeftRadius = mark.style.borderTopRightRadius =
                     mark.style.borderBottomLeftRadius = mark.style.borderBottomRightRadius = 2;
                 view.Add(mark);
+                stage?.MountProp(view, mark, null, false);
                 return view;
             }
 
@@ -1700,7 +1707,8 @@ namespace RaidPartyManager.Presentation
             var icon = new EquipmentIcon(item, artwork, disabled: disabled);
             view.Add(icon);
             VisualElement seal = null;
-            if (disabled)
+            bool mounted = stage?.MountProp(view, icon, icon.Q<Image>(), disabled) == true;
+            if (disabled && !mounted)
             {
                 seal = new VisualElement { name = "equipment-sealed", pickingMode = PickingMode.Ignore };
                 PrototypeStyle.Fill(seal);
@@ -1708,6 +1716,8 @@ namespace RaidPartyManager.Presentation
                 view.Add(seal);
             }
             RegisterEquipmentTooltip(view, item, artwork, disabled);
+            if (mounted) return view;
+
             float offset = 0;
             view.schedule.Execute(() =>
             {

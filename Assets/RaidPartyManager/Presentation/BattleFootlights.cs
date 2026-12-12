@@ -8,20 +8,18 @@ namespace RaidPartyManager.Presentation
     // The cells own energy state and timing in both the projected and fallback HUDs.
     internal sealed class FootlightRow : VisualElement
     {
-        internal const float Height = 22;
-        internal const float BottomGap = 14;
+        internal const float Height = 18;
+        internal const float BottomGap = 4;
 
         internal readonly struct LampFrame
         {
-            internal readonly float Light, Flicker, Relight, SmokeAge, SmokeStrength;
+            internal readonly float Light, Flicker, Relight;
 
-            internal LampFrame(float light, float flicker, float relight, float smokeAge, float smokeStrength)
+            internal LampFrame(float light, float flicker, float relight)
             {
                 Light = light;
                 Flicker = flicker;
                 Relight = relight;
-                SmokeAge = smokeAge;
-                SmokeStrength = smokeStrength;
             }
         }
 
@@ -41,6 +39,7 @@ namespace RaidPartyManager.Presentation
             style.flexDirection = FlexDirection.Row;
             style.justifyContent = Justify.Center;
             style.alignItems = Align.Center;
+            style.width = 100;
             style.maxWidth = Length.Percent(100);
             style.height = Height;
             style.marginBottom = BottomGap;
@@ -70,13 +69,14 @@ namespace RaidPartyManager.Presentation
 
             double now = Time.unscaledTimeAsDouble;
             int relit = 0;
-            bool compact = lamps.Count >= 5;
+            // A wider pitch for pairs, a small counting gap between banks of four.
+            float width = Mathf.Min(34, (lamps.Count > 4 ? 88f : 94f) / lamps.Count);
             for (int i = 0; i < lamps.Count; i++)
             {
                 var lamp = lamps[i];
-                lamp.style.width = compact ? 19 : 22;
-                lamp.style.height = compact ? 18 : 20;
-                lamp.style.marginRight = i == lamps.Count - 1 ? 0 : 4;
+                lamp.style.width = width;
+                lamp.style.height = Height;
+                lamp.style.marginRight = lamps.Count > 4 && i == (lamps.Count - 1) / 2 ? 6 : 0;
                 bool on = i < LitCount;
                 if (on != lamp.Lit)
                     lamp.Set(on, on ? now + .14 * relit++ : now);
@@ -139,31 +139,22 @@ namespace RaidPartyManager.Presentation
                 float light = Lit ? Mathf.SmoothStep(0, 1, Mathf.Clamp01(age / .22f)) :
                     snuffedLight * (1 - Mathf.SmoothStep(0, 1, Mathf.Clamp01(age / .14f)));
                 float relight = Lit && age > 0 && age < .32f ? Mathf.Sin(Mathf.PI * age / .32f) : 0;
-                Frame = new LampFrame(light, flicker, relight, Mathf.Clamp(age, 0, 1), Lit ? 0 : snuffedLight);
+                Frame = new LampFrame(light, flicker, relight);
             }
 
             private void PaintIcon(MeshGenerationContext context)
             {
                 var center = contentRect.center;
-                float radius = Mathf.Min(contentRect.width, contentRect.height) * .37f;
+                float radius = Mathf.Min(contentRect.width, contentRect.height) * .43f;
                 if (radius < 1) return;
                 var pen = context.painter2D;
-                pen.fillColor = Color.Lerp(new Color32(74, 60, 50, 255), new Color32(179, 111, 49, 255), Frame.Light);
+                pen.fillColor = new Color32(145, 94, 50, 255);
                 pen.BeginPath();
                 pen.Arc(center, radius, 0, 360);
                 pen.Fill();
-                pen.fillColor = Color.Lerp(new Color32(130, 149, 170, 255), new Color32(255, 219, 132, 255), Frame.Light);
+                pen.fillColor = Color.Lerp(new Color32(47, 53, 67, 255), new Color32(255, 206, 90, 255), Frame.Light);
                 pen.BeginPath();
-                pen.Arc(center + Vector2.up * (radius * .10f), radius * .48f, 0, 360);
-                pen.Fill();
-                center.y += radius * .55f;
-                pen.fillColor = new Color32(85, 58, 41, 255);
-                pen.BeginPath();
-                pen.MoveTo(center + new Vector2(-radius, 0));
-                pen.LineTo(center + new Vector2(radius, 0));
-                pen.LineTo(center + new Vector2(radius, radius * .43f));
-                pen.LineTo(center + new Vector2(-radius, radius * .43f));
-                pen.ClosePath();
+                pen.Arc(center, radius * .72f, 0, 360);
                 pen.Fill();
             }
         }

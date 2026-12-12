@@ -629,29 +629,29 @@ namespace RaidPartyManager.Presentation
             }
         }
 
-        internal void DrawApron(int position, VisualElement slots, FootlightRow lamps, int equipped, float visibility)
+        internal bool MountProp(VisualElement tile, VisualElement art, Image image, bool disabled) =>
+            propClouds.Mount(tile, art, image, disabled);
+
+        internal void DrawApron(int position, VisualElement slots, FootlightRow lamps, int equipped, float visibility,
+            VisualElement hoveredTile)
         {
             var screen = panel.worldBound;
             if (screen.width <= 0 || screen.height <= 0) visibility = 0;
-            var rotation = camera.transform.rotation;
-            int count = 0;
             if (visibility > 0 && lamps?.panel != null && lamps.visible && lamps.worldBound.height > 0)
             {
                 var row = lamps.worldBound;
-                float depth = ApronDepth(new Vector2(row.center.x, row.yMax), screen);
-                count = lamps.childCount;
-                for (int i = 0; i < count; i++)
-                {
-                    var cell = lamps[i].worldBound;
-                    var center = Project(cell.center, screen, depth);
-                    float height = Mathf.Min(cell.height, cell.width * .98f);
-                    var across = Project(cell.center + Vector2.right * cell.width, screen, depth) - center;
-                    var up = Project(cell.center - Vector2.up * height, screen, depth) - center;
-                    footlights.Draw(position, i, center, rotation, across.magnitude, up.magnitude,
-                        height > 0 ? visibility : 0, lamps.FrameAt(i));
-                }
+                // Intersect the contact mark with the actual printed deck. The brass rims stand
+                // upright in world space, so the lens and spill follow the stage perspective.
+                var boards = house != null ? house.DeckBounds : deck.bounds;
+                var mark = row.center + Vector2.up * (row.height * .27f);
+                float depth = ApronDepth(mark, screen, .004f);
+                var contact = Project(mark, screen, depth);
+                float width = (Project(mark + Vector2.right * row.width, screen, depth) - contact).magnitude;
+                contact.y = boards.max.y + .004f;
+                footlights.DrawRow(position, contact, width, visibility, lamps);
             }
-            footlights.HideFrom(position, count);
+            else
+                footlights.DrawRow(position, default, 0, 0, lamps);
 
             if (visibility > 0 && slots?.panel != null && slots.visible)
             {
@@ -659,29 +659,37 @@ namespace RaidPartyManager.Presentation
                 if (bounds.width > 0 && bounds.height > 0 && slots.layout.width > 0)
                 {
                     float scale = bounds.width / slots.layout.width;
-                    float load = StagePropCloud.LoadScale(equipped);
                     var column = slots.parent;
                     float pitch = column.worldBound.width + (column.resolvedStyle.marginLeft + column.resolvedStyle.marginRight) * scale;
-                    float width = Mathf.Min(Mathf.Max(124 * scale, bounds.width * 1.38f * load), pitch - 4 * scale);
-                    float height = Mathf.Lerp(50f, 58f, Mathf.InverseLerp(.80f, 1.08f, load)) * scale;
-                    var anchor = bounds.center + Vector2.up * (2 * scale);
+                    // Allow the soft ends of neighbouring banks to overlap. Keep the upper edge
+                    // below the footlights, including at fractional panel scales.
+                    float width = equipped > 0 ? Mathf.Min(142 * scale, pitch + 14 * scale)
+                        : Mathf.Min(124 * scale, pitch - 4 * scale);
+                    // The staggered front row sits low. Grow towards the audience only,
+                    // leaving the upper edge fixed just below the lamps.
+                    float extension = equipped > 0 && slots.childCount > 3 ? 12 * scale : 0;
+                    float height = equipped > 0 ? bounds.height + 4 * scale + extension : 38 * scale;
+                    var anchor = bounds.center + Vector2.up * (.5f * extension);
                     float depth = ApronDepth(new Vector2(anchor.x, bounds.yMax + 12 * scale), screen);
                     var center = Project(anchor, screen, depth);
                     var across = Project(anchor + Vector2.right * width, screen, depth) - center;
                     var up = Project(anchor - Vector2.up * height, screen, depth) - center;
                     float light = lamps == null ? 0 : lamps.Brightness * Mathf.Lerp(.90f, 1, lamps.Flicker);
-                    propClouds.Draw(position, center, camera, across.magnitude, up.magnitude, equipped, light, visibility);
+                    propClouds.Draw(position, center, camera, across.magnitude, up.magnitude, equipped, light, visibility,
+                        equipped > 0 ? StagePropCloud.PropSpan(slots, anchor, height) : default);
+                    propClouds.DrawProps(slots, camera, screen, depth - .18f, visibility, light, position, hoveredTile);
                     return;
                 }
             }
             propClouds.Draw(position, default, camera, 0, 0, equipped, 0, 0);
+            if (slots != null) propClouds.DrawProps(slots, camera, screen, 0, 0, 0, position, null);
         }
 
-        private float ApronDepth(Vector2 contact, Rect screen)
+        private float ApronDepth(Vector2 contact, Rect screen, float elevation = .06f)
         {
             var boards = house != null ? house.DeckBounds : deck.bounds;
             var ray = camera.ViewportPointToRay(ViewportPoint(contact, screen));
-            var floor = new Plane(Vector3.up, Vector3.up * (boards.max.y + .06f));
+            var floor = new Plane(Vector3.up, Vector3.up * (boards.max.y + elevation));
             float depth = house != null ? castDistance : CameraDistance;
             if (floor.Raycast(ray, out float distance))
                 depth = Vector3.Dot(ray.GetPoint(distance) - camera.transform.position, camera.transform.forward);

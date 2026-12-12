@@ -56,9 +56,9 @@ namespace RaidPartyManager.Tests
             var apron = root.Q("battle-apron");
             Assert.That(apron.parent, Is.SameAs(root.Q("battlefield")));
             var clearance = root.Q("audience-clearance").worldBound;
-            Assert.That(clearance.yMin - apron.worldBound.yMax, Is.EqualTo(54f).Within(1f));
+            Assert.That(clearance.yMin - apron.worldBound.yMax, Is.EqualTo(99f).Within(1f));
             var apronStyle = apron.resolvedStyle;
-            Assert.That(apronStyle.height, Is.EqualTo(80f).Within(.5f));
+            Assert.That(apronStyle.height, Is.EqualTo(66f).Within(.5f));
             Assert.That(apronStyle.marginTop + apronStyle.height + apronStyle.marginBottom, Is.EqualTo(108f).Within(1.5f));
             var lead = root.Q("party-position-1");
             float healthBottom = lead.Q("health-bar").worldBound.yMax;
@@ -83,21 +83,40 @@ namespace RaidPartyManager.Tests
                 var slots = equipment.Q("equipment-slots");
                 Assert.That(equipment.worldBound.center.x, Is.EqualTo(card.worldBound.center.x).Within(1));
                 Assert.That(energy.worldBound.yMin, Is.GreaterThan(card.Q("health-bar").worldBound.yMax));
-                Assert.That(energy.worldBound.height, Is.EqualTo(22).Within(1));
-                Assert.That(slots.worldBound.yMin - energy.worldBound.yMax, Is.EqualTo(14).Within(1));
+                Assert.That(energy.worldBound.height, Is.EqualTo(18).Within(1));
+                Assert.That(slots.worldBound.yMin - energy.worldBound.yMax, Is.EqualTo(4).Within(1));
                 Assert.That(slots.worldBound.height, Is.EqualTo(44).Within(1));
                 Assert.That(energy.worldBound.center.y, Is.EqualTo(reference.Q("equipment-energy").worldBound.center.y).Within(2));
                 foreach (var tile in slots.Children().Take(3))
-                    Assert.That(tile.worldBound.yMax, Is.EqualTo(referenceSlots[0].worldBound.yMax).Within(1));
+                {
+                    if (slots.childCount <= 3)
+                        Assert.That(tile.worldBound.center.y, Is.EqualTo(referenceSlots.worldBound.center.y - 4).Within(1));
+                    else
+                        Assert.That(tile.worldBound.yMax, Is.EqualTo(slots.worldBound.yMax - 2).Within(1));
+                }
                 var group = theatre.Find($"PropClouds/PropCloud-{position}");
-                Assert.That(InPanel(group.position).y, Is.EqualTo(cloudY).Within(2));
+                float drop = slots.childCount > 3 ? 6 : 0;
+                Assert.That(InPanel(group.position).y, Is.EqualTo(cloudY + drop).Within(2));
                 var bank = group.Find("MainBank").GetComponent<MeshRenderer>();
+                AssertMistCoverage(bank, slots);
                 Assert.That(Outline(bank).Min(point => point.y), Is.GreaterThan(energy.worldBound.yMax),
                     $"The cloud quad at position {position} must clear the footlight row.");
                 Assert.That(group.GetComponentsInChildren<MeshRenderer>().SelectMany(Outline).Min(point => point.y),
                     Is.GreaterThan(energy.worldBound.yMax), $"Every mist layer at position {position} must clear the footlights.");
             }
 
+            // Check the actual seated cast, not just the shorter chair backs.
+            var audience = Object.FindAnyObjectByType<DockPlayhouse>();
+            var patrons = audience.GetComponentsInChildren<MeshRenderer>()
+                .Where(r => r.sharedMaterial.shader.name == "RaidPartyManager/Auditorium cutout").ToArray();
+            Assert.That(patrons, Is.Not.Empty);
+            var gear = theatre.Find("StageEquipment").GetComponentsInChildren<MeshRenderer>();
+            Assert.That(gear.Length, Is.EqualTo(15));
+            float crown = patrons.Min(patron => InPanel(patron.bounds.max).y);
+            Assert.That(gear.SelectMany(Outline).Max(p => p.y), Is.LessThan(crown + 2));
+            Assert.That(gear.Max(r => r.sharedMaterial.renderQueue), Is.LessThan(patrons.Min(r => r.sharedMaterial.renderQueue)));
+            Assert.That(gear.Min(r => r.bounds.min.z), Is.GreaterThan(patrons.Max(r => r.bounds.max.z)));
+            Assert.That(apron.Q("equipment-icon").resolvedStyle.opacity, Is.Zero, "No overlay duplicate above the audience.");
             AssertStaggered(root.Q("equipment-position-1"), 5);
             AssertStaggered(root.Q("equipment-position-2"), 4);
             var dense = theatre.Find("PropClouds/PropCloud-1/MainBank").GetComponent<MeshRenderer>();
@@ -154,6 +173,7 @@ namespace RaidPartyManager.Tests
                 }
 
                 var slots = root.Q($"equipment-position-{position}").Q("equipment-slots");
+                AssertMistCoverage(layers[1], slots);
                 var tiles = slots.Children().ToArray();
                 var occupied = tiles.Where(tile => tile.Q("equipment-icon") != null).ToArray();
                 float pixel = 1 / slots.panel.scaledPixelsPerPoint;
@@ -169,18 +189,84 @@ namespace RaidPartyManager.Tests
 
                 var mark = InPanel(group.position);
                 Assert.That(mark.x, Is.EqualTo(slots.worldBound.center.x).Within(1));
-                Assert.That(mark.y, Is.EqualTo(slots.worldBound.center.y + 2).Within(1));
+                Assert.That(mark.y, Is.EqualTo(slots.worldBound.center.y).Within(1));
                 if (occupied.Length != 0) continue;
 
                 Assert.That(layers.Select(layer => Read(layer, "_Density")), Is.All.GreaterThanOrEqualTo(.75f));
                 Assert.That(layers.Select(layer => Read(layer, "_Visibility")), Is.All.GreaterThan(.95f));
                 Assert.That(bankSize.x, Is.EqualTo(Mathf.Min(124, slots.parent.worldBound.width + 4)).Within(1));
-                Assert.That(bankSize.y, Is.EqualTo(50).Within(1));
+                Assert.That(bankSize.y, Is.EqualTo(38).Within(1));
             }
         }
 
         [UnityTest]
-        public IEnumerator ModelledFootlightsFollowEnergyAndBothEffectsHideWithTheHud()
+        public IEnumerator StageKeepsTheSameArtworkAndSizeAcrossQualityPlates()
+        {
+            var type = typeof(BattlePrototype);
+            var party = (PartyRun)type.GetField("run", PrivateInstance).GetValue(scene);
+            var content = (EncounterData)type.GetField("content", PrivateInstance).GetValue(scene);
+            var gear = content.StartingEquipment.First(item => item.Effect == EquipmentEffect.StoneArmor);
+            var qualities = new[] { ItemQuality.Standard, ItemQuality.Gold, ItemQuality.Diamond };
+            string owner = party.Members.Single(member => member.Position == 1).Id;
+            for (int i = 0; i < qualities.Length; i++)
+                Assert.That(party.TryEquip(owner, i, party.AddEquipment(gear.WithQuality(qualities[i])).Id), Is.True);
+            type.GetMethod("ResetDemo", PrivateInstance).Invoke(scene, new object[] { false });
+            yield return WaitForOpenStage();
+
+            var props = scene.transform.Find("Paper Theatre/StageEquipment").GetComponentsInChildren<MeshRenderer>();
+            var slots = root.Q("equipment-position-1").Q("equipment-slots");
+            for (int i = 0; i < qualities.Length; i++)
+            {
+                var icon = slots[i].Q<Image>();
+                var prop = props.Single(r => Mathf.Abs(InPanel(r.transform.position).x - icon.worldBound.center.x) < 1);
+                prop.GetPropertyBlock(ink);
+                Assert.That(ink.GetTexture("_MainTex"), Is.SameAs(content.IconFor(gear.Id)));
+                Assert.That(ink.GetTexture("_Plate"), Is.SameAs(icon.resolvedStyle.backgroundImage.texture));
+                Assert.That(ink.GetFloat("_HasPlate"), Is.EqualTo(i == 0 ? 0f : 1f));
+                Assert.That(Vector2.Distance(ProjectedSize(prop), slots[0].worldBound.size), Is.LessThan(.1f));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator InspectingAPropSettlesTheArtworkWithoutMovingItsSlot()
+        {
+            InstallParty(staggered: false);
+            yield return WaitForOpenStage();
+            var slot = root.Q("equipment-position-1").Q("equipment-slot-1");
+            var bounds = slot.worldBound;
+            var prop = PropAt(slot);
+            var mouse = new Event { type = EventType.MouseMove, mousePosition = bounds.center };
+            using (var enter = PointerEnterEvent.GetPooled(mouse))
+            {
+                enter.target = slot;
+                slot.SendEvent(enter);
+            }
+            yield return new WaitForSecondsRealtime(.25f);
+            Assert.That(root.Q("equipment-tooltip"), Is.Not.Null);
+            prop.GetPropertyBlock(ink);
+            var pose = ink.GetVector("_Pose");
+            Assert.That(pose.w, Is.EqualTo(1));
+            Assert.That(pose.x, Is.Zero);
+            Assert.That(pose.y, Is.Zero);
+            Assert.That(slot.worldBound, Is.EqualTo(bounds));
+
+            using (var leave = PointerLeaveEvent.GetPooled(mouse))
+            {
+                leave.target = slot;
+                slot.SendEvent(leave);
+            }
+            yield return new WaitForSecondsRealtime(.25f);
+            prop.GetPropertyBlock(ink);
+            Assert.That(ink.GetVector("_Pose").w, Is.Zero);
+            Assert.That(root.Q("equipment-tooltip"), Is.Null);
+        }
+
+        private MeshRenderer PropAt(VisualElement slot) => scene.transform.Find("Paper Theatre/StageEquipment")
+            .GetComponentsInChildren<MeshRenderer>()
+            .Single(prop => Vector2.Distance(InPanel(prop.transform.position), slot.worldBound.center) < 1);
+
+        [UnityTest]
+        public IEnumerator RecessedFootlightsFollowEnergyAndHideWithTheHud()
         {
             InstallParty(staggered: false);
             yield return WaitForOpenStage();
@@ -196,75 +282,130 @@ namespace RaidPartyManager.Tests
                 for (int i = 0; i < row.childCount; i++)
                 {
                     var fixture = row.Find($"Footlight-{i + 1}");
-                    Assert.That(fixture.GetComponentsInChildren<MeshRenderer>(true).Length, Is.EqualTo(7));
-                    foreach (string part in new[] { "Turned brass base", "Scalloped brass hood", "Glass chimney", "Flame core" })
-                    {
-                        var renderer = fixture.Find(part).GetComponent<MeshRenderer>();
-                        AssertSolidMesh(renderer);
-                        Assert.That(renderer.enabled && renderer.sharedMaterial.shader.isSupported, Is.True);
-                    }
+                    var lens = fixture.GetComponent<MeshRenderer>();
+                    AssertSolidMesh(lens);
+                    Assert.That(lens.enabled && lens.sharedMaterial.shader.isSupported, Is.True);
+                    Assert.That(Read(lens, "_LampLight"), Is.GreaterThan(.95f));
                     var point = InPanel(fixture.position);
                     Assert.That(point.x, Is.EqualTo(cells[i].worldBound.center.x).Within(1));
-                    Assert.That(point.y, Is.EqualTo(cells[i].worldBound.center.y).Within(1));
-                    Assert.That(cells[i].worldBound.width, Is.EqualTo(22).Within(1));
-                    Assert.That(cells[i].worldBound.height, Is.EqualTo(20).Within(1));
+                    Assert.That(point.y, Is.InRange(cells[i].worldBound.yMin, cells[i].worldBound.yMax));
+                    var floor = theatre.Find("Stage floor").GetComponent<MeshRenderer>();
+                    Assert.That(lens.bounds.min.y, Is.EqualTo(floor.bounds.max.y).Within(.01f));
+                    Assert.That(ProjectedSize(lens).x, Is.GreaterThan(24));
+                    Assert.That(fixture.Find("Deck reflection").forward.y, Is.EqualTo(-1).Within(.001f));
                 }
             }
 
-            var basePlate = lights.Find("FootlightRow-1/Footlight-1/Turned brass base").GetComponent<MeshRenderer>();
-            var flame = lights.Find("FootlightRow-1/Footlight-1/Flame core").GetComponent<MeshRenderer>();
+            var first = lights.Find("FootlightRow-1/Footlight-1");
+            var socket = first.GetComponent<MeshRenderer>();
+            var halo = first.Find("Warm air").GetComponent<MeshRenderer>();
+            var props = theatre.Find("StageEquipment").GetComponentsInChildren<MeshRenderer>();
+            Assert.That(props.Length, Is.EqualTo(12));
+            Assert.That(props.All(prop => prop.enabled && prop.sharedMaterial.shader.isSupported), Is.True);
             var clouds = theatre.Find("PropClouds");
             var cloudLayers = clouds.GetComponentsInChildren<MeshRenderer>();
             var main = clouds.Find("PropCloud-1/MainBank").GetComponent<MeshRenderer>();
             var empty = clouds.Find("PropCloud-2/MainBank").GetComponent<MeshRenderer>();
 #if UNITY_EDITOR
-            foreach (var renderer in new[] { basePlate, main })
+            foreach (var renderer in new[] { socket, main, props[0] })
                 Assert.That(UnityEditor.ShaderUtil.GetShaderMessages(renderer.sharedMaterial.shader)
                     .Where(message => message.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error)
                     .Select(message => message.message), Is.Empty);
 #endif
             Assert.That(Read(main, "_LampLight"), Is.GreaterThan(.8f));
+            var held = PropAt(root.Q("equipment-position-1").Q("equipment-slot-1"));
+            Assert.That(Read(held, "_LampLight"), Is.GreaterThan(.8f));
             var energy = root.Q("equipment-position-1").Q("equipment-energy");
             var paintEnergy = energy.GetType().GetMethod("Paint", new[] { typeof(BattleEnergy) });
             paintEnergy.Invoke(energy, new object[] { new BattleEnergy(2, 0) });
             Assert.That(energy.Children().All(cell => cell.ClassListContains("footlight-out")), Is.True);
             yield return new WaitForSecondsRealtime(.2f);
             Assert.That(Read(main, "_LampLight"), Is.Zero);
+            Assert.That(Read(held, "_LampLight"), Is.Zero);
             Assert.That(Read(empty, "_LampLight"), Is.GreaterThan(.8f));
-            Assert.That(Read(basePlate, "_LampLight"), Is.Zero);
-            Assert.That(Read(flame, "_LampLight"), Is.Zero);
-            Assert.That(flame.enabled, Is.False);
-            Assert.That(basePlate.enabled && basePlate.gameObject.activeInHierarchy, Is.True);
+            Assert.That(Read(socket, "_LampLight"), Is.Zero);
+            Assert.That(Read(halo, "_LampLight"), Is.Zero);
+            Assert.That(halo.enabled, Is.False);
+            Assert.That(socket.enabled && socket.gameObject.activeInHierarchy, Is.True);
 
             var apron = root.Q("battle-apron");
             apron.style.scale = new Scale(Vector2.zero);
             yield return null;
             yield return null;
             foreach (var layer in cloudLayers) AssertHidden(layer);
-            Assert.That(basePlate.gameObject.activeInHierarchy, Is.False);
+            Assert.That(socket.gameObject.activeInHierarchy, Is.False);
+            Assert.That(props.All(prop => !prop.enabled), Is.True);
             apron.style.scale = new Scale(Vector2.one);
             yield return null;
             yield return null;
             Assert.That(cloudLayers.Select(layer => layer.enabled), Is.All.True);
             Assert.That(cloudLayers.Select(layer => Read(layer, "_Visibility")), Is.All.GreaterThan(.95f));
-            Assert.That(Read(basePlate, "_Visibility"), Is.GreaterThan(.95f));
+            Assert.That(Read(socket, "_Visibility"), Is.GreaterThan(.95f));
 
             paintEnergy.Invoke(energy, new object[] { new BattleEnergy(5, 5) });
             yield return null;
             yield return null;
             Assert.That(energy.childCount, Is.EqualTo(5));
             Assert.That(lights.Find("FootlightRow-1").childCount, Is.EqualTo(5));
-            Assert.That(energy.Children().Select(cell => cell.worldBound.width), Is.All.EqualTo(19).Within(1));
-            Assert.That(energy.Children().Select(cell => cell.worldBound.height), Is.All.EqualTo(18).Within(1));
+            // UI Toolkit rounds the two edges separately, at the panel's device scale.
+            float pixel = 1f / energy.panel.scaledPixelsPerPoint;
+            Assert.That(energy.Children().Select(cell => cell.style.width.value.value), Is.All.EqualTo(88f / 5));
+            Assert.That(energy.Children().Select(cell => cell.worldBound.width), Is.All.EqualTo(88f / 5).Within(pixel));
+            Assert.That(energy.Children().Select(cell => cell.worldBound.height), Is.All.EqualTo(18).Within(pixel));
             Assert.That(energy.Children().All(cell => cell.worldBound.xMin >= energy.parent.worldBound.xMin - 1 &&
                 cell.worldBound.xMax <= energy.parent.worldBound.xMax + 1), Is.True);
+
+            paintEnergy.Invoke(energy, new object[] { new BattleEnergy(Rules.MaximumEnergy, 0) });
+            yield return null;
+            yield return null;
+            var maxRow = lights.Find("FootlightRow-1");
+            Assert.That(maxRow.childCount, Is.EqualTo(Rules.MaximumEnergy));
+            float edge = energy.worldBound.xMin;
+            foreach (Transform fixture in maxRow)
+            {
+                var seat = Outline(fixture.GetComponent<MeshRenderer>()).ToArray();
+                Assert.That(seat.Min(p => p.x), Is.GreaterThan(edge));
+                edge = seat.Max(p => p.x);
+            }
+            Assert.That(edge, Is.LessThan(energy.worldBound.xMax));
 
             var entrance = typeof(BattlePrototype).GetField("entrance", PrivateInstance).GetValue(scene);
             entrance.GetType().GetProperty("HudOpacity").GetSetMethod(true).Invoke(entrance, new object[] { 0f });
             yield return null;
             yield return null;
             foreach (var layer in cloudLayers) AssertHidden(layer);
-            Assert.That(basePlate.gameObject.activeInHierarchy, Is.False);
+            Assert.That(socket.gameObject.activeInHierarchy, Is.False);
+            Assert.That(props.All(prop => !prop.enabled), Is.True);
+        }
+
+        private void AssertMistCoverage(MeshRenderer bank, VisualElement slots)
+        {
+            bank.GetPropertyBlock(ink);
+            var span = ink.GetVector("_GearSpan");
+            var gear = slots.Children().Where(tile => tile.Q("equipment-icon") != null)
+                .Select(tile => tile.worldBound).ToArray();
+            if (gear.Length == 0)
+            {
+                Assert.That(span, Is.EqualTo(Vector4.zero));
+                return;
+            }
+
+            // Reconstruct the steady part of the mist independently of the animated wisps.
+            var size = ProjectedSize(bank);
+            var center = InPanel(bank.transform.position);
+            float unit = size.y / 2;
+            Assert.That(center.x + (span.x - span.z) * unit, Is.EqualTo(gear.Min(r => r.xMin)).Within(1));
+            Assert.That(center.x + (span.x + span.z) * unit, Is.EqualTo(gear.Max(r => r.xMax)).Within(1));
+            Assert.That(center.y - (span.y + span.w) * unit, Is.EqualTo(gear.Min(r => r.yMin)).Within(1));
+            Assert.That(center.y - (span.y - span.w) * unit, Is.EqualTo(gear.Max(r => r.yMax)).Within(1));
+            Assert.That(size.x * .5f - (Mathf.Abs(span.x) + span.z) * unit, Is.GreaterThan(8));
+            Assert.That(size.y, Is.GreaterThan(slots.worldBound.height));
+            if (slots.childCount > 3)
+            {
+                // Keep even the lowest bob above the final 24% feather of the lower half.
+                float solidBottom = center.y + unit * .76f;
+                Assert.That(solidBottom - gear.Max(r => r.yMax), Is.GreaterThan(5));
+            }
         }
 
         private Vector2 InPanel(Vector3 position)
@@ -332,9 +473,11 @@ namespace RaidPartyManager.Tests
             var party = new PartyRun(members, Array.Empty<EquipmentDefinition>(), contractsEnabled: false);
             if (staggered)
             {
-                var checkpoint = new AdventureRun(party, content.CharacterCatalog, content.StartingEquipment, false).CheckpointForExit();
+                var checkpoint = new AdventureRun(party, content.CharacterCatalog, content.StartingEquipment, false, new System.Random(6)).CheckpointForExit();
                 foreach (var member in checkpoint.Party.Members)
                 {
+                    // Removing the randomly assigned Sturdy trait must also remove its two HP.
+                    member.Health = member.StartingHealth;
                     member.Trait = PlayerTrait.None;
                     member.Slots = new string[3];
                 }
