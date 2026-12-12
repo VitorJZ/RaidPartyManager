@@ -500,6 +500,24 @@ namespace RaidPartyManager.Tests
         }
 
         [UnityTest]
+        public IEnumerator ApronKeepsFourteenPointBottomMarginWithoutStage()
+        {
+            yield return SceneManager.LoadSceneAsync("BattlePrototype");
+            yield return WaitForScene("BattlePrototype");
+
+            var scene = Object.FindAnyObjectByType<BattlePrototype>();
+            typeof(BattlePrototype).GetField("stageArt", PrivateInstance).SetValue(scene, null);
+            typeof(BattlePrototype).GetMethod("ResetDemo", PrivateInstance).Invoke(scene, new object[] { false });
+            yield return null;
+            yield return null;
+
+            var root = scene.GetComponent<UIDocument>().rootVisualElement.Q("battle-screen");
+            Assert.That(root.Q("audience-clearance"), Is.Null);
+            Assert.That(root.worldBound.yMax - root.Q("battle-apron").worldBound.yMax,
+                Is.EqualTo(14f).Within(1f));
+        }
+
+        [UnityTest]
         public IEnumerator BuiltSceneSupportsPreparationPlaybackLootAndReset()
         {
             yield return SceneManager.LoadSceneAsync("BattlePrototype");
@@ -529,8 +547,10 @@ namespace RaidPartyManager.Tests
             var apronBounds = apron.worldBound;
             Assert.That(root.Q("battle-log"), Is.Null);
             var clearance = root.Q("audience-clearance").worldBound;
-            Assert.That(clearance.height / root.worldBound.height, Is.InRange(.061f, .067f));
-            Assert.That(clearance.yMin - apronBounds.yMax, Is.EqualTo(14f).Within(1f));
+            float panelHeight = root.worldBound.height;
+            float seatSpace = house == null ? panelHeight * .064f : Mathf.Max(panelHeight * .064f, panelHeight * .21f - 99);
+            Assert.That(clearance.height, Is.EqualTo(seatSpace).Within(1f / root.panel.scaledPixelsPerPoint));
+            Assert.That(clearance.yMin - apronBounds.yMax, Is.EqualTo(99f).Within(1f));
             Assert.That(root.Q<ScrollView>("prototype").verticalScroller.resolvedStyle.display, Is.EqualTo(DisplayStyle.None),
                 "Lamp glows must not make the battle page scroll.");
             var seats = house != null ? house.transform.Find("Stalls/Front row/Seat L1").GetComponent<MeshRenderer>() :
@@ -604,7 +624,7 @@ namespace RaidPartyManager.Tests
             Assert.That(root.Q("status-row-guard").layout.height, Is.EqualTo(60).Within(1));
             Assert.That(root.Query<Label>().ToList().Any(label => label.text == "讨伐队经理"), Is.False);
             Assert.That(magePortrait.worldBound.yMax, Is.LessThan(slots[0].worldBound.yMin));
-            Assert.That(slots[0].worldBound.yMax, Is.LessThanOrEqualTo(startingMageEquipment.Q("equipment-energy").worldBound.yMin));
+            Assert.That(startingMageEquipment.Q("equipment-energy").worldBound.yMax, Is.LessThanOrEqualTo(slots[0].worldBound.yMin));
             AssertBattleEquipmentIsReadOnly(root);
             var guard = root.Q("party-position-1");
             var caption = guard.Q("combatant-caption");

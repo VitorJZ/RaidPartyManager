@@ -62,6 +62,8 @@ namespace RaidPartyManager.Presentation
         private readonly MeshRenderer surf, derrickFooting, mooring, creel, leftDressing, rightDressing;
         private readonly BattleStageArt stageArt;
         private readonly Texture2D scenery;
+        private readonly StagePropCloud propClouds;
+        private readonly StageFootlightRig footlights;
 
         private MeshRenderer teller, tellerShadow;
 
@@ -122,6 +124,8 @@ namespace RaidPartyManager.Presentation
             if (castOnly)
             {
                 house = existingHouse;
+                propClouds = new StagePropCloud(stage.transform, house.Set);
+                footlights = new StageFootlightRig(stage.transform, house.Set);
                 house.Set.Lighting.Apply(paper);
                 paper.SetInt("_PortalTest",(int)CompareFunction.NotEqual);
                 RenderPipelineManager.beginCameraRendering += BeforeCamera;
@@ -209,6 +213,8 @@ namespace RaidPartyManager.Presentation
                 curtainLeft = Flat("Left drape", art.drapery, 32, Surface.Drape);
                 curtainRight = Flat("Right drape", art.drapery, 33, Surface.Drape);
             }
+            propClouds = new StagePropCloud(stage.transform, house?.Set);
+            footlights = new StageFootlightRig(stage.transform, house?.Set);
             panel.RegisterCallback<PointerMoveEvent>(OnPointer, TrickleDown.TrickleDown);
             RenderPipelineManager.beginCameraRendering += BeforeCamera;
             RenderPipelineManager.endCameraRendering += AfterCamera;
@@ -620,13 +626,79 @@ namespace RaidPartyManager.Presentation
             }
         }
 
-        private Vector3 Project(Vector2 p, Rect screen)
+        internal bool MountProp(VisualElement tile, VisualElement art, Image image, bool disabled) =>
+            propClouds.Mount(tile, art, image, disabled);
+
+        internal void DrawApron(int position, VisualElement slots, FootlightRow lamps, float visibility,
+            VisualElement hoveredTile)
         {
-            float x = (p.x - screen.xMin) / screen.width;
-            float y = 1 - (p.y - screen.yMin) / screen.height;
-            if (house != null)
-                return camera.ViewportToWorldPoint(new Vector3(x, y, castDistance));
-            return new Vector3((2 * x - 1) * halfWidth, cameraHeight + (2 * y - 1) * halfHeight, 0);
+            var screen = panel.worldBound;
+            if (screen.width <= 0 || screen.height <= 0) visibility = 0;
+            if (visibility > 0 && lamps?.panel != null && lamps.visible && lamps.worldBound.height > 0)
+            {
+                var row = lamps.worldBound;
+                // Intersect the contact mark with the actual printed deck. The brass rims stand
+                // upright in world space, so the lens and spill follow the stage perspective.
+                var boards = house != null ? house.DeckBounds : deck.bounds;
+                var mark = row.center + Vector2.up * (row.height * .27f);
+                float depth = ApronDepth(mark, screen, .004f);
+                var contact = Project(mark, screen, depth);
+                float width = (Project(mark + Vector2.right * row.width, screen, depth) - contact).magnitude;
+                contact.y = boards.max.y + .004f;
+                footlights.DrawRow(position, contact, width, visibility, lamps);
+            }
+            else
+                footlights.DrawRow(position, default, 0, 0, lamps);
+
+            if (visibility > 0 && slots?.panel != null && slots.visible)
+            {
+                var bounds = slots.worldBound;
+                if (bounds.width > 0 && bounds.height > 0 && slots.layout.width > 0)
+                {
+                    float scale = bounds.width / slots.layout.width;
+                    var column = slots.parent;
+                    float pitch = column.worldBound.width + (column.resolvedStyle.marginLeft + column.resolvedStyle.marginRight) * scale;
+                    // Reserve space for both rows at every station, even with empty slots.
+                    // Extend only towards the audience so the lamps always stay clear.
+                    float width = Mathf.Min(142 * scale, pitch + 14 * scale);
+                    float extension = 16 * scale;
+                    float height = bounds.height + 4 * scale + extension;
+                    var anchor = bounds.center + Vector2.up * (.5f * extension);
+                    float depth = ApronDepth(new Vector2(anchor.x, bounds.yMax + 12 * scale), screen);
+                    var center = Project(anchor, screen, depth);
+                    var across = Project(anchor + Vector2.right * width, screen, depth) - center;
+                    var up = Project(anchor - Vector2.up * height, screen, depth) - center;
+                    float light = lamps == null ? 0 : lamps.Brightness * Mathf.Lerp(.90f, 1, lamps.Flicker);
+                    propClouds.Draw(position, center, camera, across.magnitude, up.magnitude, light, visibility);
+                    propClouds.DrawProps(slots, camera, screen, depth - .18f, visibility, light, position, hoveredTile);
+                    return;
+                }
+            }
+            propClouds.Draw(position, default, camera, 0, 0, 0, 0);
+            if (slots != null) propClouds.DrawProps(slots, camera, screen, 0, 0, 0, position, null);
+        }
+
+        private float ApronDepth(Vector2 contact, Rect screen, float elevation = .06f)
+        {
+            var boards = house != null ? house.DeckBounds : deck.bounds;
+            var ray = camera.ViewportPointToRay(ViewportPoint(contact, screen));
+            var floor = new Plane(Vector3.up, Vector3.up * (boards.max.y + elevation));
+            float depth = house != null ? castDistance : CameraDistance;
+            if (floor.Raycast(ray, out float distance))
+                depth = Vector3.Dot(ray.GetPoint(distance) - camera.transform.position, camera.transform.forward);
+            float cameraZ = camera.transform.position.z;
+            return Mathf.Clamp(depth, boards.min.z - cameraZ + .3f, boards.max.z - cameraZ - .3f);
+        }
+
+        private static Vector2 ViewportPoint(Vector2 p, Rect screen) =>
+            new((p.x - screen.xMin) / screen.width, 1 - (p.y - screen.yMin) / screen.height);
+
+        private Vector3 Project(Vector2 p, Rect screen, float? depth = null)
+        {
+            var viewport = ViewportPoint(p, screen);
+            if (depth.HasValue || house != null)
+                return camera.ViewportToWorldPoint(new Vector3(viewport.x, viewport.y, depth ?? castDistance));
+            return new Vector3((2 * viewport.x - 1) * halfWidth, cameraHeight + (2 * viewport.y - 1) * halfHeight, 0);
         }
 
         internal static Mesh MakeSheet(int cols, int rows)
@@ -656,6 +728,7 @@ namespace RaidPartyManager.Presentation
 
         public void Dispose()
         {
+            if (disposed) return;
             disposed = true;
             RestoreShot(camera);
             RenderPipelineManager.beginCameraRendering -= BeforeCamera;
@@ -663,6 +736,8 @@ namespace RaidPartyManager.Presentation
             Camera.onPostRender -= RestoreShot;
             Camera.onPreCull -= BeforeCull;
             panel.UnregisterCallback<PointerMoveEvent>(OnPointer, TrickleDown.TrickleDown);
+            footlights.Dispose();
+            propClouds.Dispose();
             if (!castOnly && camera != null)
             {
                 camera.ResetProjectionMatrix();

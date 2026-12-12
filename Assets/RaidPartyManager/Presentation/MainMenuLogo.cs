@@ -1,3 +1,4 @@
+using System.Linq;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -5,7 +6,10 @@ namespace RaidPartyManager.Presentation
 {
     internal sealed class MainMenuLogo : VisualElement
     {
-        private readonly VisualElement harbour;
+        private const float SubtitleWidth = .69f, SubtitleAspect = 180f / 1500f;
+        private const float ShineStart = 2.4f, ShinePeriod = 6.5f, ShineSweep = 1.15f;
+        private readonly VisualElement harbour, subtitleGroup, subtitle;
+        private readonly (VisualElement window, VisualElement shine, float width)[] subtitleGlints;
         private double previous;
         private float elapsed, width;
 
@@ -24,6 +28,14 @@ namespace RaidPartyManager.Presentation
             harbour.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(72));
             harbour.generateVisualContent += DrawLights;
             Add(harbour);
+
+            subtitleGroup = new VisualElement { pickingMode = PickingMode.Ignore };
+            subtitleGroup.style.position = Position.Absolute;
+            subtitle = Layer("LogoSubtitle");
+            subtitle.name = "logo-subtitle";
+            subtitleGroup.Add(subtitle);
+            subtitleGlints = CreateGlints(subtitleGroup, "LogoSubtitleShine");
+            Add(subtitleGroup);
             schedule.Execute(Tick).Every(1);
         }
 
@@ -51,6 +63,11 @@ namespace RaidPartyManager.Presentation
             style.height = height;
             harbour.style.left = harbour.style.top = 0;
             harbour.style.height = width / 3;
+            float subtitleWidth = SubtitleWidth * width;
+            float subtitleHeight = subtitleWidth * SubtitleAspect;
+            Place(subtitleGroup, (width - subtitleWidth) / 2, width / 3, subtitleWidth, subtitleHeight);
+            Place(subtitle, 0, 0, subtitleWidth, subtitleHeight);
+            FitGlints(subtitleGlints, subtitleWidth, subtitleHeight);
             Tick();
             return height;
         }
@@ -67,6 +84,70 @@ namespace RaidPartyManager.Presentation
             harbour.style.scale = new Scale(Vector2.one * (1 - .19f * lift * Mathf.Cos(5 * t)));
             harbour.style.translate = new Translate(0, width * (.003f * Mathf.Sin(elapsed * 1.65f) - .055f * lift));
             harbour.MarkDirtyRepaint();
+
+            float caption = EaseOut(Phase(elapsed, .42f, .55f));
+            subtitleGroup.style.opacity = caption;
+            subtitleGroup.style.translate = new Translate(0, Mathf.Lerp(.008f * width, 0, caption));
+            float sweep = elapsed < ShineStart ? -1 : ((elapsed - ShineStart) % ShinePeriod) / ShineSweep;
+            SweepGlints(subtitleGlints, sweep, width * SubtitleWidth);
+        }
+
+        private static (VisualElement window, VisualElement shine, float width)[] CreateGlints(VisualElement parent, string texture)
+        {
+            return new[] { (width: .13f, opacity: .1f), (width: .075f, opacity: .16f), (width: .03f, opacity: .26f) }.Select(spec =>
+            {
+                var window = new VisualElement { pickingMode = PickingMode.Ignore };
+                window.style.position = Position.Absolute;
+                window.style.overflow = Overflow.Hidden;
+                window.style.opacity = spec.opacity;
+                var shine = Layer(texture);
+                window.Add(shine);
+                parent.Add(window);
+                return (window, shine, spec.width);
+            }).ToArray();
+        }
+
+        private void FitGlints((VisualElement window, VisualElement shine, float width)[] layers, float imageWidth, float imageHeight)
+        {
+            foreach (var glint in layers)
+            {
+                Place(glint.window, 0, 0, glint.width * width, imageHeight);
+                Place(glint.shine, 0, 0, imageWidth, imageHeight);
+            }
+        }
+
+        private void SweepGlints((VisualElement window, VisualElement shine, float width)[] layers, float sweep, float imageWidth)
+        {
+            bool visible = sweep >= 0 && sweep <= 1;
+            float centre = Mathf.Lerp(-.12f * width, imageWidth + .12f * width, EaseInOut(sweep));
+            foreach (var glint in layers)
+            {
+                glint.window.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+                if (!visible) continue;
+                float left = centre - glint.width * width / 2;
+                glint.window.style.left = left;
+                glint.shine.style.left = -left;
+            }
+        }
+
+        private static float Phase(float time, float start, float length) => Mathf.Clamp01((time - start) / length);
+        private static float EaseOut(float value) => 1 - Mathf.Pow(1 - value, 3);
+        private static float EaseInOut(float value) => value * value * (3 - 2 * value);
+
+        private static void Place(VisualElement element, float left, float top, float width, float height)
+        {
+            element.style.left = left;
+            element.style.top = top;
+            element.style.width = width;
+            element.style.height = height;
+        }
+
+        private static VisualElement Layer(string texture)
+        {
+            var layer = new VisualElement { pickingMode = PickingMode.Ignore };
+            layer.style.position = Position.Absolute;
+            layer.style.backgroundImage = Resources.Load<Texture2D>("MainMenu/Logo/" + texture);
+            return layer;
         }
     }
 }
