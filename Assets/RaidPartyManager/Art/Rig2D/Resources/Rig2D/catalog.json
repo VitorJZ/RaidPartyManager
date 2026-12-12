@@ -56,6 +56,19 @@
     "EnemyRedMoonKing",
     "EnemySilkMother",
     "EnemyThornBear",
-    "EnemyTwinHunter"
+    "EnemyTwinHunter",
+    "EnemyAnchorHermit",
+    "EnemyBellMagistrate",
+    "EnemyFogAngler",
+    "EnemyMooringWarden",
+    "EnemyGraveBell",
+    "EnemyGraveExecutioner",
+    "EnemyPallbearer",
+    "EnemySoulStitcher",
+    "EnemyWeepingGargoyle",
+    "EnemyArsonExaminer",
+    "EnemyFilingJustice",
+    "EnemyPressureBishop",
+    "EnemySwitchMarshal"
   ]
 }
