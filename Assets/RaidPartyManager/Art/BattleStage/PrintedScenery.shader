@@ -22,7 +22,7 @@ Shader "Raid Party Manager/Printed Scenery"
             #include "../Stagecraft/RidingFoam.cginc"
             #include "../Stagecraft/StageLighting.cginc"
             sampler2D _MainTex;
-            float4 _MainTex_ST, _Color, _Walk;
+            float4 _MainTex_ST, _Color, _Walk, _RigWaveCel;
             float _ContactShadow, _ScenicFlat;
             float _PaintedSurface;
             #define SURFACE_SKY 1
@@ -41,6 +41,7 @@ Shader "Raid Party Manager/Printed Scenery"
                 float2 uv : TEXCOORD0;
                 float3 world : TEXCOORD1;
                 float2 lightUV : TEXCOORD2;
+                float2 actorUV : TEXCOORD4;
                 #ifdef RPM_DOCK_MOON
                 float2 moonUV : TEXCOORD3;
                 #endif
@@ -71,11 +72,15 @@ Shader "Raid Party Manager/Printed Scenery"
                     o.position = UnityWorldToClipPos(float3(floorXZ.x, .007, floorXZ.y));
                 }
                 o.uv = TRANSFORM_TEX(v.uv, _MainTex);
+                o.actorUV = v.position.xy + float2(.5, 0);
                 return o;
             }
             half4 frag(Varyings i) : SV_Target
             {
-                half4 color = WithRidingFoam(tex2D(_MainTex,i.uv), i.uv, _MainTex_ST) * _Color;
+                // A packed rig has per-piece UVs. The wake still occupies its original cel.
+                float4 cel = _RigWaveCel.x > 0 ? _RigWaveCel : _MainTex_ST;
+                float2 waterUV = _RigWaveCel.x > 0 ? i.actorUV * cel.xy + cel.zw : i.uv;
+                half4 color = WithRidingFoam(tex2D(_MainTex,i.uv), waterUV, cel) * _Color;
                 if (_ScenicFlat > .5) color = SawnFlat(color, _MainTex, i.uv);
                 if (_PaintedSurface == SURFACE_SKY)
                     color.rgb = CycloramaWash(color.rgb, i.world);

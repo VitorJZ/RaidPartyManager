@@ -61,7 +61,7 @@ namespace RaidPartyManager.Presentation
         public Translate PoseTranslate => figure.style.translate.value;
 
         public BattleSpriteView(Texture2D sheet, Texture2D attackSheet, Profession profession, int position, bool facesLeft,
-            BattleStage stage, bool usesPortrait = false, SoundCue fallSound = SoundCue.None, string auraId = null)
+            BattleStage stage, bool usesPortrait = false, SoundCue fallSound = SoundCue.None, string auraId = null, string rigId = null)
         {
             name = "profession-portrait-art";
             Stage = stage;
@@ -99,6 +99,7 @@ namespace RaidPartyManager.Presentation
             figure.style.transformOrigin = FootOrigin;
             if (UsesPortrait)
                 figure.sourceRect = new Rect(0, 0, sheet.width, sheet.height);
+            if (!UsesPortrait) figure.BindRig(RigArt.Load(rigId));
             Add(figure);
 
             effects = new VisualElement { name = "battle-sprite-effects", pickingMode = PickingMode.Ignore };
@@ -235,6 +236,8 @@ namespace RaidPartyManager.Presentation
             float squash = 0f;
             var tint = Color.white;
             int frame;
+            RigSample rig = default;
+            float seconds = (float)(now % 390);
             switch (motion)
             {
                 case Motion.Rebirth:
@@ -250,11 +253,13 @@ namespace RaidPartyManager.Presentation
                         pendingFall = false;
                     }
                     frame = 3 * Columns + FrameAt(DeathEnds, elapsed);
+                    rig = new RigSample(RigAction.Death, elapsed / DeathEnds[^1], seconds);
                     // The body flattens a little where it meets the boards, then settles.
                     squash = 0.06f * Settle(elapsed - DeathEnds[4], 13f, 24f);
                     break;
                 case Motion.Hit:
                     frame = 2 * Columns + FrameAt(HitEnds, elapsed);
+                    rig = new RigSample(RigAction.Hit, elapsed / HitEnds[^1], seconds);
                     float recoil = elapsed < HitFlash ? elapsed / HitFlash : Mathf.Exp(-(elapsed - HitFlash) * 10f);
                     offset = -7f * recoil;
                     squash = -0.045f * recoil;
@@ -281,17 +286,25 @@ namespace RaidPartyManager.Presentation
                         };
                     if (!usesExternalEffect && shown >= contact)
                         light = (shown - contact) / (actionLength - contact);
+                    // Sample the game's held impact time; never extend the combat event.
+                    bool alternate = action != ActionKind.Attack || fullActionPose ||
+                                     (specialSheet != null && specialSheet != attackSheet);
+                    rig = new RigSample(alternate ? RigAction.Special : RigAction.Attack,
+                        shown / actionLength, seconds, contact / actionLength);
                     elapsed = shown;
                     break;
                 default:
                     float cycle = Mathf.Repeat(elapsed, IdleLength);
                     frame = Mathf.FloorToInt(cycle * Columns / IdleLength);
+                    rig = new RigSample(RigAction.Idle, cycle / IdleLength, seconds);
                     float breath = 0.5f - 0.5f * Mathf.Cos(cycle / IdleLength * 2f * Mathf.PI);
                     lift = -0.6f * breath;
                     squash = -0.007f * breath;
                     break;
             }
             ShowFrame(frame);
+            // Rebirth uses an authored transition sheet and keeps its exact silhouette.
+            figure.SampleRig(rig, motion != Motion.Rebirth);
             if (UsesPortrait)
                 PosePortrait(elapsed, actionLength, ref offset, ref lift);
             if (arrivalDuration > 0)
@@ -317,6 +330,7 @@ namespace RaidPartyManager.Presentation
         private void DrawRetreat(float elapsed)
         {
             float progress = Mathf.Clamp01(elapsed / DeathEnds[^1]);
+            figure.WalkRig(Mathf.Repeat(elapsed / (6f / 16f), 1f), elapsed);
             figure.RideHeight = RidingWave.Envelope(progress);
             if (retreatWalk != null)
             {

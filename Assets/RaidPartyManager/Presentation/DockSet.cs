@@ -24,10 +24,11 @@ namespace RaidPartyManager.Presentation
         {
             internal readonly bool Right, Seated;
             internal readonly Texture2D Walk, Idle;
+            internal readonly RigArt Rig;
             internal readonly float WalkHeight, WalkLift;
             internal Player(bool right, Texture2D walk = null, Texture2D idle = null, bool seated = false,
-                float walkHeight = 0, float walkLift = 0)
-            { Right = right; Walk = walk; Idle = idle; Seated = seated; WalkHeight = walkHeight; WalkLift = walkLift; }
+                float walkHeight = 0, float walkLift = 0, RigArt rig = null)
+            { Rig = rig; Right = right; Walk = walk; Idle = idle; Seated = seated; WalkHeight = walkHeight; WalkLift = walkLift; }
         }
     }
 }

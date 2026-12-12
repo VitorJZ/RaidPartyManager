@@ -39,6 +39,10 @@ namespace RaidPartyManager.Presentation
             internal Vector3 position, scale;
             internal DockSet.Player player;
             internal MaterialPropertyBlock rest;
+            internal RigView rig;
+            internal Mesh pattern;
+            internal Vector3[] vertices;
+            internal Mesh waterQuad;
         }
 
         internal DockSetSnapshot(DockSet set, Bounds deck, bool castOnly = false)
@@ -83,8 +87,17 @@ namespace RaidPartyManager.Presentation
                 {
                     var rest = new MaterialPropertyBlock();
                     source.GetPropertyBlock(rest);
-                    cast.Add(new Performer { ink = copy, player = player, position = copy.transform.position,
-                        scale = copy.transform.lossyScale, rest = rest });
+                    var actor = new Performer { ink = copy, player = player, position = copy.transform.position,
+                        scale = copy.transform.lossyScale, rest = rest };
+                    if (player.Rig != null && texture == player.Rig.Atlas && pattern.vertexCount == player.Rig.Grid.Rest.Length)
+                    {
+                        actor.rig = new RigView(player.Rig);
+                        actor.pattern = pattern;
+                        actor.vertices = new Vector3[pattern.vertexCount];
+                        if (player.Walk != null && player.Walk.name == "DeepSeaWhisper-Walk")
+                            resources.Add(actor.waterQuad = BattleStage.MakeSheet(1, 1));
+                    }
+                    cast.Add(actor);
                 }
                 else if (set.Flown.Contains(source))
                 {
@@ -142,7 +155,16 @@ namespace RaidPartyManager.Presentation
                 var scale = actor.scale;
                 if (!entering) scale.x *= -1;
                 bool walking = progress < .999f || !entering;
-                if (walking && actor.player.Walk != null)
+                if (actor.rig != null)
+                {
+                    // A travelling copy must keep its packed texture and matching UVs.
+                    var d = actor.rig.Art.Layout;
+                    float phase = Mathf.Repeat((seconds + i / 13f) / d.walkPeriod, 1);
+                    actor.rig.Set(new RigSample(walking ? RigAction.Walk : RigAction.Idle, phase, seconds));
+                    actor.rig.Project(actor.vertices, d.cellWidth, d.cellHeight);
+                    actor.pattern.vertices = actor.vertices;
+                }
+                else if (walking && actor.player.Walk != null)
                 {
                     int cel = AnimationCels.Loop(seconds + i / 13f, 6f / 13f);
                     view.GetPropertyBlock(block);
@@ -163,7 +185,8 @@ namespace RaidPartyManager.Presentation
                 else position.y += .038f * Mathf.Abs(Mathf.Sin(seconds * 13 + i));
                 view.transform.position = position;
                 view.transform.localScale = scale;
-                RidingWave.Place(ref actor.wave, view, actor.player.Walk, walking ? RidingWave.Envelope(entering ? progress : 1 - progress) : 0);
+                RidingWave.Place(ref actor.wave, view, actor.player.Walk, walking ? RidingWave.Envelope(entering ? progress : 1 - progress) : 0, actor.waterQuad,
+                    actor.waterQuad != null ? AnimationCels.UV(AnimationCels.Loop(seconds + i / 13f, 6f / 13f)) : default);
             }
         }
 

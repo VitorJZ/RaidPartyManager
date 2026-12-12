@@ -95,6 +95,8 @@ namespace RaidPartyManager.Presentation
         {
             public MeshRenderer body, shadow, castShadow;
             public RidingWave wave;
+            public RigStageMesh rig;
+            public MeshFilter bodyFilter, castFilter;
         }
 
         public BattleStage(Transform owner, Camera sceneCamera, VisualElement panel, BattleStageArt art,
@@ -485,12 +487,14 @@ namespace RaidPartyManager.Presentation
             actor.body.name = image.name;
             actor.body.sortingOrder = image.SceneryOrder ?? (image.InMotion ? 5 : 1);
             var mesh = image.Walk.z != 0 ? walkMesh : quad;
-            actor.body.GetComponent<MeshFilter>().sharedMesh = mesh;
+            actor.bodyFilter ??= actor.body.GetComponent<MeshFilter>();
+            actor.bodyFilter.sharedMesh = mesh;
             SuperAura.Set(actor.body, image.AuraId);
             if (house != null)
             {
                 actor.castShadow ??= MakeCastShadow(actor.body);
-                actor.castShadow.GetComponent<MeshFilter>().sharedMesh = mesh;
+                actor.castFilter ??= actor.castShadow.GetComponent<MeshFilter>();
+                actor.castFilter.sharedMesh = mesh;
             }
             Shape(actor.shadow, Texture2D.whiteTexture, new Vector4(1, 1, 0, 0), new Color(0.015f, 0.019f, 0.027f, .52f), shadow: true);
             if (house != null)
@@ -606,12 +610,32 @@ namespace RaidPartyManager.Presentation
                 tint.a *= image.resolvedStyle.opacity;
                 var frameUV = new Vector4((source.width - 1) / texture.width, (source.height - 1) / texture.height,
                     (source.x + .5f) / texture.width, 1 - (source.yMax - .5f) / texture.height);
-                Shape(actor.body, texture, frameUV, tint, image.Walk, surface: Surface.Paper);
-                RidingWave.Place(ref actor.wave, actor.body, texture, image.RideHeight);
+                var rig = image.ActiveRig;
+                var originalUV = frameUV;
+                var gait = image.Walk;
+                Mesh pattern = gait.z != 0 ? walkMesh : quad;
+                Texture ink = texture;
+                if (rig != null)
+                {
+                    if (actor.rig == null || !actor.rig.Matches(rig))
+                    {
+                        actor.rig?.Dispose();
+                        actor.rig = new RigStageMesh(rig.Art);
+                    }
+                    actor.rig.Update(rig, source.width, source.height);
+                    pattern = actor.rig.Mesh;
+                    ink = rig.Art.Atlas;
+                    frameUV = new Vector4(1, 1, 0, 0);
+                    gait = default;
+                }
+                if (actor.bodyFilter.sharedMesh != pattern) actor.bodyFilter.sharedMesh = pattern;
+                if (actor.castFilter != null && actor.castFilter.sharedMesh != pattern) actor.castFilter.sharedMesh = pattern;
+                Shape(actor.body, ink, frameUV, tint, gait, surface: Surface.Paper);
+                RidingWave.Place(ref actor.wave, actor.body, texture, image.RideHeight, rig != null ? quad : null, originalUV);
                 if (actor.castShadow != null)
                 {
                     actor.castShadow.bounds = house.DeckBounds;
-                    Shape(actor.castShadow, texture, frameUV, tint, image.Walk, surface: Surface.CastShadow);
+                    Shape(actor.castShadow, ink, frameUV, tint, gait, surface: Surface.CastShadow);
                 }
                 actor.shadow.transform.position = new Vector3(foot.x, house != null ? .004f : 0, foot.z - .43f);
                 actor.shadow.transform.localRotation = Quaternion.Euler(90, 0, 0);
@@ -687,6 +711,8 @@ namespace RaidPartyManager.Presentation
             Object.Destroy(walkMesh);
             if (hazeMesh != null) Object.Destroy(hazeMesh);
             Object.Destroy(paper);
+            foreach (var actor in actors.Values) actor.rig?.Dispose();
+            foreach (var actor in spare) actor.rig?.Dispose();
             actors.Clear();
             spare.Clear();
         }

@@ -185,6 +185,8 @@ namespace RaidPartyManager.Presentation
                 sprite.SetBodyVisible(true);
                 return;
             }
+            if (sprite.Figure.Rig != null)
+                standingPose.SampleRig(sprite.Figure.Rig.Sample, sprite.Figure.UseRig);
             SetImage(standingPose, (Texture2D)sprite.Figure.image, sprite.Figure.sourceRect);
             standingPose.SetInk(sprite.Figure.Ink);
             var size = sprite.PoseSize(source.size);
@@ -238,6 +240,7 @@ namespace RaidPartyManager.Presentation
             {
                 // Step through the cycle by distance covered, so the feet slow down with the body.
                 float stride = now < poseStart ? advance : withdraw;
+                movingImage.WalkRig(stride, now);
                 int index = AnimationCels.At(stride);
                 if (sprite.UsesPortrait && walkSheet == sprite.Sheet)
                 {
@@ -257,6 +260,8 @@ namespace RaidPartyManager.Presentation
             }
             else
             {
+                if (sprite.Figure.Rig != null)
+                    movingImage.SampleRig(sprite.Figure.Rig.Sample, sprite.Figure.UseRig);
                 SetImage(movingImage, (Texture2D)sprite.Figure.image, sprite.Figure.sourceRect);
                 movingImage.SetInk(sprite.Figure.Ink);
                 size = sprite.PoseSize(source.size);
@@ -278,6 +283,7 @@ namespace RaidPartyManager.Presentation
                 name = name, AuraId = sprite.Figure.AuraId, pickingMode = PickingMode.Ignore, scaleMode = ScaleMode.StretchToFill
             };
             view.style.position = Position.Absolute;
+            view.BindRig(sprite.Figure.Rig?.Art);
             view.style.transformOrigin = BattleSpriteView.FootOrigin;
             return view;
         }
