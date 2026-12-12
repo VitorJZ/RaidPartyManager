@@ -64,6 +64,95 @@ internal static class Rig2DCheck
         }
     }
 
+    // Check a repeated hold at two different clock readings, and seek backwards.
+    // This catches accidental dependence on frame rate or on a previous play.
+    private static void CheckPerformance(RigLayout rig, RigGrid grid, RigMotion motion)
+    {
+        var profile = rig.skeleton.acting;
+        if (profile == null || profile.version == 0) return;
+        var pose = motion.Complete;
+        var spec = rig.skeleton.bow;
+        var faces = rig.layers.Where(l => l.faces != 0).ToArray();
+        var state = new HashSet<FacePose>();
+        void At(RigAction action, float phase, float seconds = 0)
+        {
+            motion.Set(new RigSample(action, phase, seconds, .5f));
+            state.Add(pose.Expression);
+            foreach (var l in faces)
+            {
+                var a = motion.Skin(l.order, new Vector2(l.x, l.y));
+                var b = motion.Skin(l.order, new Vector2(l.x + l.w, l.y + l.h));
+                bool active = (l.faces & (int)pose.Expression) != 0;
+                Check((Vector2.DistanceSquared(a, b) > .001f) == active, "face visibility " + l.file);
+            }
+        }
+        Vector2[] Mesh()
+        {
+            var p = new Vector2[grid.Rest.Length];
+            for (int i = 0; i < p.Length; i++) p[i] = motion.Skin(grid.Layer[i], grid.Rest[i]);
+            return p;
+        }
+        At(RigAction.Idle, 0);
+        float rest = pose.JawOpen;
+        At(RigAction.Idle, .35f, 1.075f);
+        Check(pose.Expression == FacePose.Blink, "idle blink");
+        At(RigAction.Hit, .21f);
+        Check(pose.Expression == FacePose.Flinch, "pain");
+        At(RigAction.Death, 1, 3);
+        Check(pose.Expression == FacePose.Fallen, "death");
+        foreach (var act in new[] { RigAction.Attack, RigAction.Special })
+        {
+            At(act, .15f);
+            At(act, .45f);
+            if (!string.IsNullOrEmpty(profile.jaw))
+                Check(pose.JawOpen > rest + .5f, "jaw did not open");
+            At(act, .5f, .62f);
+            var fixedPose = Mesh();
+            At(act, .5f, .72f);
+            var held = Mesh();
+            for (int i = 0; i < held.Length; ++i)
+                Check(Vector2.DistanceSquared(fixedPose[i], held[i]) < .000001f, "motion during held key");
+            At(act, 1);
+            At(act, .5f, .62f);
+            Check(Mesh().SequenceEqual(fixedPose), "non-deterministic seek");
+        }
+        Check(state.Count == 6, "incomplete expression timeline");
+        if (spec == null || string.IsNullOrEmpty(spec.draw)) return;
+        var limb = rig.layers.Single(l => l.bowPart == 1);
+        var thread = rig.layers.Single(l => l.bowPart == 2);
+        var arrow = rig.layers.SingleOrDefault(l => l.bowPart == 3);
+        float Depth()
+        {
+            Vector2 axis = Vector2.Normalize(pose.Bottom - pose.Top);
+            return Math.Abs(Vector2.Dot(pose.Nock - pose.Top, new Vector2(axis.Y, -axis.X)));
+        }
+        int turns = 0, previous = 0;
+        float maxDraw = 0;
+        for (int i = 0; i <= 240; i++)
+        {
+            At(RigAction.Attack, i / 240f, i / 144f);
+            Vector2 Silk(float t) => motion.Skin(thread.order,
+                new Vector2(thread.x + thread.w * .5f, thread.y + thread.h * t));
+            Check(Vector2.Distance(Silk(0), motion.Skin(limb.order, spec.Upper)) < .01f &&
+                  Vector2.Distance(Silk(1), motion.Skin(limb.order, spec.Lower)) < .01f &&
+                  Vector2.Distance(Silk(.5f), pose.Nock) < .01f, "cord endpoints");
+            if (i == 0 || i == 240 || i == 120) Check(Depth() < .01f, "cord at rest");
+            if (i >= 102 && i <= 112)
+            {
+                Check(Vector2.Distance(pose.Nock, pose.Joint(spec.drawIndex, spec.Pinch)) < .01f, "nock hand");
+                if (arrow != null)
+                    Check(Vector2.Distance(pose.Nock, motion.Skin(arrow.order, spec.Tail)) < .02f, "arrow registration");
+                maxDraw = Math.Max(maxDraw, Depth());
+            }
+            if (i <= 120 || Math.Abs(pose.Ring) < .001f) continue;
+            int sign = Math.Sign(pose.Ring);
+            if (previous != 0 && sign != previous) turns++;
+            previous = sign;
+        }
+        Check(turns >= 4 && turns <= 6 && maxDraw > rig.span * (spec.mechanical ? .012f : .055f),
+            "insufficient draw or rebound");
+    }
+
     private static object Verify(Entry entry)
     {
         string raw = File.ReadAllText(entry.layout);
@@ -86,6 +175,7 @@ internal static class Rig2DCheck
         Check(grid.UV.All(v => v.X >= 0 && v.X <= 1 && v.Y >= 0 && v.Y <= 1), "invalid UV");
         var motion = new RigMotion(rig);
         var pose = motion.Complete;
+        CheckPerformance(rig, grid, motion);
         var data = rig.skeleton;
         var joints = data.joints;
         Vector2 Pivot(int j) => new(joints[j].x, joints[j].y);

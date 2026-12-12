@@ -10,6 +10,8 @@ namespace RaidPartyManager.Presentation
     internal sealed class RegisteredSkeleton
     {
         public JointSpec[] joints = null;
+        public MotionProfile acting = null;
+        public BowSpec bow = null;
         public ContactSpec[] feet = null;
         public float dropAngle = 0, dropX = 0, positionX = 0, positionY = 0;
         public float stride = 0;
@@ -60,7 +62,7 @@ namespace RaidPartyManager.Presentation
 
     // Independent of the Unity player. Every action is seekable on the caller's
     // timeline, including its impact hold. Standing never runs a step oscillator.
-    internal sealed class RegisteredPose
+    internal sealed partial class RegisteredPose
     {
         private const float Tau = 6.28318530718f;
         private static float S(float a) => (float)Math.Sin(a);
@@ -184,7 +186,7 @@ namespace RaidPartyManager.Presentation
                     !(Math.Abs(b.flow) <= 2.0f && Math.Abs(b.tipX) <= data.width * 2 && Math.Abs(b.tipY) <= data.height * 2))
                     return false;
             }
-            return true;
+            return BindPerformance(data, names);
         }
 
         internal RegisteredPose(RigLayout data)
@@ -308,12 +310,27 @@ namespace RaidPartyManager.Presentation
             if (hit) Blink = Math.Max(Blink, Ease(0, .067f, t) * (1 - Ease(.31f, .64f, t)));
             if (down) Blink = Math.Max(Blink, Ease(.09f, .27f, t));
 
+            if (Directed)
+                Direct(s, a, cast, special, hit, down, ref snap, ref recovery, ref pain);
+            else
+            {
+                ambient = 1;
+                Expression = Blink >= .5f ? FacePose.Blink : FacePose.Rest;
+            }
             V pelvisDelta = new V(-d * .036f * height, .081f * height) * crouch;
             if (steps.Length == 0 && skeleton.hovering != 0)
-                pelvisDelta.Y += height * skeleton.hovering * S(wave - .41f) * rest;
+                pelvisDelta.Y += height * skeleton.hovering * S((Directed && cast ? t * Tau : wave) - .41f) * rest;
             if (walking) pelvisDelta += new V(d * S(wave) * .004f, -.0065f * (.5f - .5f * C(2 * wave))) * height;
+            float flexion = crouch;
+            if (Directed)
+            {
+                pelvisDelta += Weight(down, cast, hit);
+                flexion += U(compress + Math.Abs(impulse) * .76f + Math.Abs(impact) * .67f);
+                wind = (walking ? 1 : 0) + .45f * crouch + physics * Acting.flutter *
+                    (secondaryWind * .97f - .31f * concentration + .48f * impulse);
+            }
             float stride = s.Stride > 0 ? Math.Min(s.Stride, RigWalkClock.MaxStrideFraction * height) : skeleton.stride * height;
-            for (int i = 0; i < steps.Length; i++) Foot(i, t, stride, pelvisDelta, crouch);
+            for (int i = 0; i < steps.Length; i++) Foot(i, t, stride, pelvisDelta, flexion);
             for (int i = 0; i < frames.Length; i++)
             {
                 if (legNumber[i] != 0) continue;
@@ -326,13 +343,15 @@ namespace RaidPartyManager.Presentation
                 }
                 V at = j.parentIndex < 0 ? joint + pelvisDelta : frames[j.parentIndex].Apply(joint);
                 float parentAngle = j.parentIndex < 0 ? 0 : frames[j.parentIndex].Angle * j.inherit;
-                float idle = j.idle * S(seconds * Tau / 3.1f - j.lead) * rest;
+                float idle = ambient * j.idle * S(seconds * Tau / 3.1f - j.lead) * rest;
                 float motion = idle + (walking ? j.walk * C(wave - j.lead) : 0);
                 motion += j.prepare * concentration + j.cast * thrust + j.flick * snap + j.recover * recovery;
                 if (special) motion += j.specialPrepare * concentration + j.specialCast * thrust;
                 motion += j.stagger * L(pain, lag, j.secondary) + j.sink * crouch + j.fall * drop;
+                if (Directed) motion += ActJoint(j, i);
                 frames[i] = Frame.Around(joint, at, parentAngle + d * motion);
             }
+            if (Armed) Aim(s);
             bool settleTogether = down && skeleton.coordinatedFall;
             if (skeleton.pairedIndex >= 0) PoseTwoHands(settleTogether);
             V origin = new V(skeleton.positionX, skeleton.positionY);
@@ -345,7 +364,7 @@ namespace RaidPartyManager.Presentation
                 float deepest = float.MinValue;
                 foreach (var b in layout.layers)
                 {
-                    if (b.contactHull == null || (b.flow != 0 && !(settleTogether && (b.role == RigRole.Tail || b.role == RigRole.Wing))) || b.role == RigRole.Lids || b.visibility == 4 || skeleton.joints[b.jointIndex].planted ||
+                    if (b.contactHull == null || b.bowPart == 2 || b.drawnOnly || (b.faces != 0 && (b.faces & (int)Expression) == 0) || (b.flow != 0 && !(settleTogether && (b.role == RigRole.Tail || b.role == RigRole.Wing))) || b.role == RigRole.Lids || b.visibility == 4 || skeleton.joints[b.jointIndex].planted ||
                         (!settleTogether && skeleton.pairedIndex < 0 && (b.jointIndex == skeleton.propIndex || skeleton.joints[b.jointIndex].keepAboveFloor))) continue;
                     var h = b.contactHull;
                     for (int n = 0; n + 1 < h.Length; n += 2)
@@ -366,6 +385,7 @@ namespace RaidPartyManager.Presentation
             }
             for (int i = 0; i < frames.Length; i++)
                 if (!settleTogether && skeleton.joints[i].keepAboveFloor && skeleton.pairedIndex < 0) SettleProp(i);
+            if (Armed) StringPose();
         }
 
         private void PoseTwoHands(bool settleTogether)
@@ -458,7 +478,8 @@ namespace RaidPartyManager.Presentation
                     float c = C(angle + change), s = S(angle + change), result = 0;
                     foreach (var layer in layout.layers)
                     {
-                        if (layer.jointIndex != index || layer.contactHull == null) continue;
+                        if (layer.jointIndex != index || layer.contactHull == null || layer.bowPart == 2 || layer.drawnOnly ||
+                            (released && layer.releaseOnContact) || (layer.faces != 0 && (layer.faces & (int)Expression) == 0)) continue;
                         var hull = layer.contactHull;
                         for (int j = 0; j < hull.Length; j += 2)
                             result = Math.Max(result, centre.Y + (hull[j] - pivot.X) * s +
@@ -548,10 +569,19 @@ namespace RaidPartyManager.Presentation
         internal V Skin(int i, V p)
         {
             var b = layout.layers[i];
-            if ((released && b.releaseOnContact) ||
+            if ((released && b.releaseOnContact) || (b.faces != 0 && (b.faces & (int)Expression) == 0) ||
+                (b.drawnOnly && (released || mount < .76f)) ||
                 (b.visibility == 1 && Blink >= .5f) || (b.visibility == 2 && Blink < .5f) ||
                 (b.visibility == 3 && walking) || (b.visibility == 4 && !walking))
                 return new V(layout.rootX, layout.ground);
+            if (Armed)
+            {
+                if (b.bowPart == 1) p = Bend(p);
+                if (b.bowPart == 2) return collapse.Apply(Silk(b, p));
+                if (b.bowPart == 3 && mount > 0) return collapse.Apply(Arrow(b, p));
+            }
+            if (Directed && b.ears) p = Ear(p);
+            if (Directed && b.palate) p.Y = b.py + (p.Y - b.py) * (.20f + .80f * U(jaw));
             if (skeleton.joints[b.jointIndex].planted) return p;
             if (walking && b.turns != 0)
             {
@@ -596,8 +626,15 @@ namespace RaidPartyManager.Presentation
                     if (u <= start) continue;
                     float phase = wave - b.delay - j * .64f;
                     float amplitude = walking ? .62f : .34f;
-                    float angle = d * gain * (.018f * amplitude * S(phase) + .006f * S(seconds * 2.43f - j * .8f) +
-                        .033f * wind * (1 + j * .16f)) * Ease(start, start + .31f, u);
+                    float response = wind;
+                    if (Directed && strikeTime > 0)
+                    {
+                        float delayed = strikeTime - (.046f + .062f * j) * (.72f + .22f * b.delay);
+                        response += Acting.flutter * (.82f * Window(Acting.snap, 1.056f, 1.07f, 1.35f, delayed) -
+                            .38f * Window(1.24f, 1.44f, 1.48f, 1.73f, delayed));
+                    }
+                    float angle = d * gain * (ambient * (.018f * amplitude * S(phase) + .006f * S(seconds * 2.43f - j * .8f)) +
+                        .033f * response * (1 + j * .16f)) * Ease(start, start + .31f, u);
                     V anchor = Point(b.jointIndex, origin + axis * start);
                     V v = q - anchor;
                     q = anchor + new V(v.X * C(angle) - v.Y * S(angle), v.X * S(angle) + v.Y * C(angle));

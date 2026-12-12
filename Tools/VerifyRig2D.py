@@ -141,7 +141,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="rig2d-check-", dir=output.parent if output else None) as temp:
         tmp = Path(temp)
         app = tmp / "Rig2DCheck.dll"
-        sources = [SOLVER / f"{name}.cs" for name in ("RigLayout", "RegisteredPose", "RigMotion")]
+        sources = [SOLVER / f"{name}.cs" for name in ("RigLayout", "RegisteredPose", "RigMotion", "RigPerformance")]
         sources.append(ROOT / "Tools/Rig2DCheck.cs")
         config = {"runtimeOptions": {"framework": {"name": "Microsoft.NETCore.App", "version": runtime}}}
         app.with_suffix(".runtimeconfig.json").write_text(json.dumps(config), encoding="utf-8")

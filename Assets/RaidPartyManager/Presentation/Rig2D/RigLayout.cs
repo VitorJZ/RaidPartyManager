@@ -93,6 +93,8 @@ namespace RaidPartyManager.Presentation
         public string file = "", parent = "", bone = "", joint = "";
         public float flow = 0, tipX = 0, tipY = 0, wristTab = 0;
         public int visibility = 0;
+        public int faces = 0, bowPart = 0;
+        public bool ears = false, drawnOnly = false, palate = false;
         public bool releaseOnContact = false;
         public float turns = 0, planeRatio = 1;
         // Both overlapping sleeve cels can use the same soft elbow band.
