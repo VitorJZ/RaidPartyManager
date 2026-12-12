@@ -70,6 +70,8 @@ namespace RaidPartyManager.Presentation
             bool hasProjectile = projectile != null || signatureProjectile != null;
             if (signatureProjectile != null)
                 emitter = FlightEmitter.Bind(sprite?.Figure.ActiveRig, signatureProjectile, isArrow);
+            else if (isArrow && projectile != null && fragments == null)
+                emitter = FlightEmitter.BindAuthored(sprite?.Figure.ActiveRig);
             else if (!hasProjectile && !hasImpactEffect && kind == ActionKind.Heal && action.ActionKind == ActionKind.Heal &&
                 action.Amount > 0 && action.SkillBookId == null && action.VisualCue == BattleVisualCue.None)
                 emitter = FlightEmitter.BindRecovery(sprite?.Figure.ActiveRig);
@@ -151,7 +153,6 @@ namespace RaidPartyManager.Presentation
                 var poseBounds = poseLayer == layer ? source : poseLayer.WorldToLocal(actor.BodyBounds);
                 DrawStandingPose(now, poseLayer, poseBounds);
             }
-            piercingArrow?.Draw(now, layer, source, cards);
             if (emitter != null && now < ImpactAt)
             {
                 // Registered feet are stable even when the old attack rectangle squashes.
@@ -159,6 +160,7 @@ namespace RaidPartyManager.Presentation
                     ? layer.WorldToLocal(actor.RestingBodyBounds) : source;
                 emitter.Prepare(layer, body, Fraction(now, poseStart, releaseAt));
             }
+            piercingArrow?.Draw(now, layer, source, cards, emitter?.Launch);
             if (flights.Length > 0 && now >= releaseAt && now < ImpactAt)
             {
                 float progress = Fraction(now, releaseAt, ImpactAt);
@@ -220,15 +222,12 @@ namespace RaidPartyManager.Presentation
             start += direction * source.width * releaseOffset;
             var signature = view as AttackSignatureImage;
             float width = signature != null ? isArrow ? 76f : 66f : broadside ? 56f : isArrow ? 50f : 32f;
-            float height = signature != null ? width : width * projectile.height / projectile.width;
             if (isArrow && emitter == null)
                 end -= direction * width * 0.43f;
             var center = Vector2.Lerp(start, end, progress);
             if (emitter != null)
-            {
                 emitter.Aim(ref center, ref direction, ref width, end, progress);
-                height = width;
-            }
+            float height = signature != null ? width : width * projectile.height / projectile.width;
             if (signature != null)
                 signature.ShowFrame(progress);
             else

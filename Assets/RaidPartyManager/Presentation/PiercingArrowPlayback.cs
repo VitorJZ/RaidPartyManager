@@ -53,7 +53,8 @@ namespace RaidPartyManager.Presentation
 
         public static float FlightDuration(int hits) => 0.55f + 0.15f * hits;
 
-        public void Draw(double now, VisualElement layer, Rect source, IReadOnlyDictionary<string, BattleUnitCard> cards)
+        public void Draw(double now, VisualElement layer, Rect source, IReadOnlyDictionary<string, BattleUnitCard> cards,
+            Vector2? registeredOrigin = null)
         {
             if (now >= flightEnd)
             {
@@ -73,6 +74,15 @@ namespace RaidPartyManager.Presentation
 
             float progress = Mathf.Clamp01((float)((now - releaseAt) / (flightEnd - releaseAt)));
             var center = launchTip.Value + new Vector2(direction * (travel * progress - ArrowWidth * 0.5f), 0);
+            // Align the first visible cel with the animated prop. Fade the
+            // offset out by the first target without touching the hit schedule.
+            if (registeredOrigin.HasValue && progress < impactProgress[0])
+            {
+                float remaining = 1f - progress / impactProgress[0];
+                var delta = registeredOrigin.Value - launchTip.Value;
+                center.x += direction * Mathf.Min(direction * delta.x, travel * impactProgress[0]) * remaining;
+                center.y += delta.y * remaining * remaining;
+            }
             view.style.opacity = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(impactProgress[^1], 1, progress));
             int frame = AnimationCels.At(progress);
             arrow.sourceRect = AnimationCels.RectFor(arrow.image, frame);

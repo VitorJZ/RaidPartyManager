@@ -17,6 +17,7 @@ namespace RaidPartyManager.Presentation
         private readonly bool straight;
         private Vector2? launch;
         private float releaseSide;
+        internal Vector2? Launch => launch;
 
         private static (int, Point) Find(RigLayout layout)
         {
@@ -56,6 +57,12 @@ namespace RaidPartyManager.Presentation
             var bloom = Resources.Load<Texture2D>("ReactionEffects/heal");
             // The central leaf in this cel is aligned with the emission point.
             return bloom != null ? new FlightEmitter(rig, layer, point, bloom, 7) : null;
+        }
+
+        internal static FlightEmitter BindAuthored(RigView rig)
+        {
+            if (rig == null || rig.Art.Layout.template != "bow" || rig.Art.Layout.skeleton == null) return null;
+            return Bind(rig, Resources.Load<Texture2D>("AttackEffects/" + rig.Art.Layout.id), true);
         }
 
         private FlightEmitter(RigView rig, int index, Point marker, Texture2D signature, int cel = 0, bool straight = false)
