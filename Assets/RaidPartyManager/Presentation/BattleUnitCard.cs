@@ -43,7 +43,7 @@ namespace RaidPartyManager.Presentation
         public BattleUnitCard(Side side, string unitId, CharacterDefinition character,
             Texture2D art, int maximumHealth, int health, int shield, double now, float portraitHeight,
             Func<StatusKind, Texture2D> statusIcon = null, BattleSpriteView battleSprite = null,
-            BattleStatusTooltip statusTooltip = null)
+            BattleStatusTooltip statusTooltip = null, bool badgesAboveName = false)
         {
             UnitId = unitId;
             Character = character;
@@ -136,6 +136,12 @@ namespace RaidPartyManager.Presentation
             badges.style.flexWrap = Wrap.Wrap;
             badges.style.justifyContent = Justify.Center;
             conditions.Add(badges);
+            if (badgesAboveName)
+            {
+                // Keep the same reserved height and foot line. The stage floor is occupied by gear.
+                conditions.style.justifyContent = Justify.FlexEnd;
+                conditions.RegisterCallback<GeometryChangedEvent>(_ => AlignBadges());
+            }
 
             conditions.RegisterCallback<GeometryChangedEvent>(_ => FitBadges());
             if (battleSprite != null)
@@ -149,10 +155,18 @@ namespace RaidPartyManager.Presentation
                     if (figure.layout.height <= 0 || float.IsNaN(figure.layout.height)) return;
                     // Small units share the boss's foot line; their names follow their own idle figure.
                     float inset = battleSprite.layout.y + figure.layout.y + figure.layout.height * crownInset;
-                    caption.style.translate = new Translate(0, Mathf.Max(0, inset - 1));
+                    float offset = Mathf.Max(0, inset - 1);
+                    caption.style.translate = new Translate(0, offset);
+                    if (badgesAboveName) AlignBadges();
                 }
             }
             Refresh(health, shield, now);
+
+            void AlignBadges()
+            {
+                if (conditions.layout.height > 0)
+                    conditions.style.translate = new Translate(0, caption.layout.y + caption.style.translate.value.y.value - conditions.layout.yMax);
+            }
         }
 
         // Hovering the actor on stage opens their details, so the hit area covers the figure's slot.

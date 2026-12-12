@@ -16,6 +16,7 @@ namespace RaidPartyManager.Presentation
         private const float CalligraphyWidth = .8f, CalligraphyAspect = 501f / 1500f;
         private const float SwashAspect = 386f / 1500f;
         private const float SealSize = .2f, SealLeft = .755f, SealTop = .13f, SealTilt = 8f;
+        private const float SubtitleWidth = .69f, SubtitleAspect = 180f / 1500f, SubtitleLeft = .055f, SubtitleTop = .252f;
         private static readonly float[] CharacterCentres = { .175f, .505f, .83f };
         private const float ShineStart = 2.4f, ShinePeriod = 6.5f, ShineSweep = 1.15f;
         private const float StampAt = 1.08f, StampLength = .15f;
@@ -23,8 +24,8 @@ namespace RaidPartyManager.Presentation
         private readonly VisualElement glow, swashWindow, swash, shadow, seal, burst, lockup;
         private readonly VisualElement harbour;
         private readonly VisualElement[] characters = new VisualElement[3];
-        private readonly (VisualElement window, VisualElement shine, float width)[] glints;
-        private readonly Label subtitle;
+        private readonly (VisualElement window, VisualElement shine, float width)[] glints, subtitleGlints;
+        private readonly VisualElement subtitleGroup, subtitle;
         private readonly List<Ember> embers = new();
         private double previous;
         private float elapsed;
@@ -60,6 +61,14 @@ namespace RaidPartyManager.Presentation
             swashWindow.Add(swash);
             lockup.Add(swashWindow);
 
+            subtitleGroup = new VisualElement { pickingMode = PickingMode.Ignore };
+            subtitleGroup.style.position = Position.Absolute;
+            subtitle = Layer("LogoSubtitle");
+            subtitle.name = "logo-subtitle";
+            subtitleGroup.Add(subtitle);
+            subtitleGlints = CreateGlints(subtitleGroup, "LogoSubtitleShine");
+            lockup.Add(subtitleGroup);
+
             shadow = Layer("LogoShadow");
             lockup.Add(shadow);
             for (int index = 0; index < characters.Length; index++)
@@ -71,17 +80,7 @@ namespace RaidPartyManager.Presentation
             }
 
             // A soft-edged glint built from nested windows onto a bright copy of the lettering.
-            glints = new[] { (.13f, .1f), (.075f, .16f), (.03f, .26f) }.Select(spec =>
-            {
-                var window = new VisualElement { pickingMode = PickingMode.Ignore };
-                window.style.position = Position.Absolute;
-                window.style.overflow = Overflow.Hidden;
-                window.style.opacity = spec.Item2;
-                var shine = Layer("LogoShine");
-                window.Add(shine);
-                lockup.Add(window);
-                return (window, shine, spec.Item1);
-            }).ToArray();
+            glints = CreateGlints(lockup, "LogoShine");
 
             burst = Layer("LogoEmber");
             burst.style.unityBackgroundImageTintColor = new Color(.85f, .25f, .16f, 1);
@@ -92,14 +91,6 @@ namespace RaidPartyManager.Presentation
             seal.name = "logo-seal";
             seal.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(50));
             lockup.Add(seal);
-
-            subtitle = new Label("RAID  ·  PARTY  ·  MANAGER") { name = "logo-subtitle", pickingMode = PickingMode.Ignore };
-            subtitle.style.position = Position.Absolute;
-            subtitle.style.color = new Color(.91f, .76f, .48f, .82f);
-            subtitle.style.unityTextAlign = TextAnchor.MiddleLeft;
-            subtitle.style.whiteSpace = WhiteSpace.NoWrap;
-            subtitle.style.textShadow = new TextShadow { color = new Color(0, 0, 0, .85f), offset = new Vector2(0, 1), blurRadius = 4 };
-            lockup.Add(subtitle);
 
             for (int index = 0; index < 11; index++)
             {
@@ -165,22 +156,15 @@ namespace RaidPartyManager.Presentation
             Place(shadow, .008f * width, .012f * width, width * CalligraphyWidth, letteringHeight);
             foreach (var character in characters)
                 Place(character, 0, 0, width * CalligraphyWidth, letteringHeight);
-            foreach (var glint in glints)
-            {
-                glint.window.style.top = 0;
-                glint.window.style.height = letteringHeight;
-                glint.window.style.width = glint.width * width;
-                glint.shine.style.position = Position.Absolute;
-                glint.shine.style.top = 0;
-                glint.shine.style.width = width * CalligraphyWidth;
-                glint.shine.style.height = letteringHeight;
-            }
+            FitGlints(glints, width * CalligraphyWidth, letteringHeight);
             float sealSize = SealSize * width;
             Place(seal, SealLeft * width, SealTop * width, sealSize, sealSize);
             Place(burst, SealLeft * width - sealSize * .4f, SealTop * width - sealSize * .4f, sealSize * 1.8f, sealSize * 1.8f);
-            subtitle.style.left = .07f * width;
-            subtitle.style.top = .335f * width;
-            subtitle.style.fontSize = Mathf.Max(10, Mathf.Round(.028f * width));
+            float subtitleWidth = SubtitleWidth * width;
+            float subtitleHeight = subtitleWidth * SubtitleAspect;
+            Place(subtitleGroup, SubtitleLeft * width, SubtitleTop * width, subtitleWidth, subtitleHeight);
+            Place(subtitle, 0, 0, subtitleWidth, subtitleHeight);
+            FitGlints(subtitleGlints, subtitleWidth, subtitleHeight);
             Tick();
             return height;
         }
@@ -230,26 +214,55 @@ namespace RaidPartyManager.Presentation
             burst.style.scale = new Scale(Vector2.one * Mathf.Lerp(.4f, 1.9f, EaseOut(impact)));
 
             float caption = EaseOut(Phase(time, 1.35f, .8f));
-            subtitle.style.opacity = caption;
-            subtitle.style.letterSpacing = Mathf.Lerp(.002f, .011f, caption) * width;
+            subtitleGroup.style.opacity = caption;
+            subtitleGroup.style.translate = new Translate(0, Mathf.Lerp(.008f * width, 0, caption));
 
             float breathe = 1 + Mathf.Sin(time * 1.6f) * .13f + Mathf.Sin(time * 6.9f) * .04f;
             glow.style.opacity = Mathf.Clamp01(Phase(time, .3f, 1.2f)) * .5f * breathe;
 
             float sweep = time < ShineStart ? -1 : ((time - ShineStart) % ShinePeriod) / ShineSweep;
-            float lettering = width * CalligraphyWidth;
-            foreach (var glint in glints)
+            SweepGlints(glints, sweep, width * CalligraphyWidth);
+            SweepGlints(subtitleGlints, caption > .01f ? sweep - .08f : -1, width * SubtitleWidth);
+
+            UpdateEmbers(time);
+        }
+
+        private static (VisualElement window, VisualElement shine, float width)[] CreateGlints(VisualElement parent, string texture)
+        {
+            return new[] { (width: .13f, opacity: .1f), (width: .075f, opacity: .16f), (width: .03f, opacity: .26f) }.Select(spec =>
             {
-                bool visible = sweep >= 0 && sweep <= 1;
+                var window = new VisualElement { pickingMode = PickingMode.Ignore };
+                window.style.position = Position.Absolute;
+                window.style.overflow = Overflow.Hidden;
+                window.style.opacity = spec.opacity;
+                var shine = Layer(texture);
+                window.Add(shine);
+                parent.Add(window);
+                return (window, shine, spec.width);
+            }).ToArray();
+        }
+
+        private void FitGlints((VisualElement window, VisualElement shine, float width)[] layers, float imageWidth, float imageHeight)
+        {
+            foreach (var glint in layers)
+            {
+                Place(glint.window, 0, 0, glint.width * width, imageHeight);
+                Place(glint.shine, 0, 0, imageWidth, imageHeight);
+            }
+        }
+
+        private void SweepGlints((VisualElement window, VisualElement shine, float width)[] layers, float sweep, float imageWidth)
+        {
+            bool visible = sweep >= 0 && sweep <= 1;
+            float centre = Mathf.Lerp(-.12f * width, imageWidth + .12f * width, EaseInOut(sweep));
+            foreach (var glint in layers)
+            {
                 glint.window.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
                 if (!visible) continue;
-                float centre = Mathf.Lerp(-.12f * width, lettering + .12f * width, EaseInOut(sweep));
                 float left = centre - glint.width * width / 2;
                 glint.window.style.left = left;
                 glint.shine.style.left = -left;
             }
-
-            UpdateEmbers(time);
         }
 
         private void UpdateEmbers(float time)

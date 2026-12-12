@@ -1,0 +1,49 @@
+{
+  "codex_model": "gpt-6.2-sol",
+  "reasoning_effort": "low",
+  "image_tool": "Codex built-in GPT ImageGen",
+  "transparent_background": true,
+  "requested_generation_size": "Automatic (built-in tool)",
+  "assets": {
+    "LogoSubtitle": {
+      "option": "B",
+      "prompt": "Create a finished videogame subtitle sprite with centered uppercase inscription exactly RAID · PARTY · MANAGER, using tiny gold diamond rivets for both middle dots. Use the references as material and style guidance for the existing medieval dark fantasy menu. One extremely slim straight dark hammered forged iron nameplate with fine antiqued gold beveled trim along the top and bottom and short spearpoint swallowtail tips with tiny rivets. Embossed warm burnished antique gold chiseled serif capitals with crisp legible counterforms and strong relief contrast. Reference the dark iron and bevels of the Chinese title and restrained engraved details of the red seal and war banner. Keep the plaque about 8:1 width to height, filling most of the landscape canvas width. Tight top and bottom padding around the letters within plaque. Transparent alpha outside the plaque, zero cast shadow, no extra letters, symbols or decoration.",
+      "references": [
+        "/Users/edwin/.orca/bots/rpm/handoffs/title_subtitle_ref.jpg",
+        "Assets/RaidPartyManager/Art/MainMenu/Resources/MainMenu/Logo/LogoChar0.png",
+        "Assets/RaidPartyManager/Art/MainMenu/Resources/MainMenu/Logo/LogoSeal.png",
+        "Assets/RaidPartyManager/Art/MainMenu/Resources/MainMenu/Logo/LogoSwash.png"
+      ],
+      "generated_size": [
+        2172,
+        724
+      ],
+      "source": "Docs/Previews/MainMenuSubtitle_OptionB.png",
+      "resource_path": "Assets/RaidPartyManager/Art/MainMenu/Resources/MainMenu/Logo/LogoSubtitle.png",
+      "resolution": [
+        1500,
+        180
+      ],
+      "mode": "RGBA"
+    },
+    "LogoSubtitleShine": {
+      "prompt": "Create a 1500 × 180 RGBA sweep highlight mask for the final subtitle. Sample the most common fully opaque warm gold RGB value from LogoShine.png. Fill every pixel with that RGB value and copy the alpha channel from LogoSubtitle.png pixel for pixel, including antialiased edges and fully transparent margins.",
+      "method": "Deterministic Pillow derivation from the GPT ImageGen subtitle and the existing shine palette. The English instruction above describes the transformation.",
+      "references": [
+        "Assets/RaidPartyManager/Art/MainMenu/Resources/MainMenu/Logo/LogoShine.png",
+        "Assets/RaidPartyManager/Art/MainMenu/Resources/MainMenu/Logo/LogoSubtitle.png"
+      ],
+      "sampled_rgb": [
+        255,
+        232,
+        170
+      ],
+      "resource_path": "Assets/RaidPartyManager/Art/MainMenu/Resources/MainMenu/Logo/LogoSubtitleShine.png",
+      "resolution": [
+        1500,
+        180
+      ],
+      "mode": "RGBA"
+    }
+  }
+}
