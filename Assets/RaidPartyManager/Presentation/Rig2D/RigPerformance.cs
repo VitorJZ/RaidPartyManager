@@ -25,8 +25,8 @@ namespace RaidPartyManager.Presentation
         public float upperX = 0, upperY = 0, lowerX = 0, lowerY = 0;
         public float pinchX = 0, pinchY = 0, anchor = 0, raiseY = 0, drawAngle = 0;
         public float tipX = 0, tipY = 0, nockX = 0, nockY = 0;
-        public float cant = 0, reach = 0, tension = 0, stringWidth = 0;
-        public bool mechanical = false;
+        public float cant = 0, reach = 0, tension = 0, stringWidth = 0, shoulderTurn = 0;
+        public bool mechanical = false, reverseElbow = false;
         [NonSerialized] internal int drawIndex = -1;
         internal V Upper => new V(upperX, upperY);
         internal V Lower => new V(lowerX, lowerY);
@@ -100,7 +100,7 @@ namespace RaidPartyManager.Presentation
             }
             return sk.pairedIndex < 0 && HasArm(sk.propIndex) && HasArm(bow.drawIndex) &&
                 bow.anchor > .08f && bow.anchor < .52f && bow.reach > .5f && bow.reach <= 1 &&
-                Math.Abs(bow.cant) < .9f && Math.Abs(bow.drawAngle) < Tau && Math.Abs(bow.raiseY) < .4f &&
+                Math.Abs(bow.shoulderTurn) <= .14f && Math.Abs(bow.cant) < .9f && Math.Abs(bow.drawAngle) < Tau && Math.Abs(bow.raiseY) < .4f &&
                 V.DistanceSquared(bow.Tip, bow.Tail) > 10;
         }
 
@@ -231,6 +231,12 @@ namespace RaidPartyManager.Presentation
             V axis = Unit(spec.Lower - spec.Upper);
             V normal = new V(axis.Y, -axis.X);
             if (spec.mechanical && V.Dot(normal, new V(skeleton.emitterX, skeleton.emitterY) - grip) < 0) normal = -normal;
+            if (spec.mechanical)
+            {
+                V arm = V.DistanceSquared(p, spec.Upper) < V.DistanceSquared(p, spec.Lower) ? spec.Upper : spec.Lower;
+                float weight = 1 - Ease(.02f, .09f, V.Distance(arm, p) / height);
+                return p - normal * (weight * spec.tension * height * (pull - .13f * tremor));
+            }
             float along = V.Dot(p - grip, axis);
             float extent = Math.Max(1, Math.Abs(V.Dot((along < 0 ? spec.Upper : spec.Lower) - grip, axis)));
             float factor = Ease(.21f, 1, Math.Abs(along) / extent);
@@ -261,7 +267,23 @@ namespace RaidPartyManager.Presentation
             V target = grip - forward * (extension + height * .025f * recoil) -
                 down * (height * (.021f - .005f * recoil));
             V fingertip = Rotate(spec.Pinch - Pivot(draw), handAngle);
-            Reach(draw, target - fingertip, handAngle, 1);
+            // On a reversed stance the chest turns away from the camera. Shift
+            // the farther shoulder within the torso as the two shoulders overlap.
+            if (spec.shoulderTurn != 0)
+            {
+                int upper = skeleton.joints[skeleton.joints[draw].parentIndex].parentIndex;
+                frames[upper].Offset.X += d * height * spec.shoulderTurn * mount;
+            }
+            Reach(draw, target - fingertip, handAngle, spec.reverseElbow ? -1 : 1);
+            // Loose silk follows the solved elbow's position, not the rigid
+            // swing angle of the forearm. Gravity keeps its hem pointing down.
+            for (int i = 0; i < frames.Length; ++i)
+            {
+                var socket = skeleton.joints[i];
+                if (!socket.followReach || socket.parentIndex < 0) continue;
+                V pin = Pivot(i);
+                frames[i] = Frame.Around(pin, frames[socket.parentIndex].Apply(pin), frames[i].Angle);
+            }
         }
 
         private void StringPose()
@@ -301,6 +323,14 @@ namespace RaidPartyManager.Presentation
         private V Arrow(RigLayer b, V p)
         {
             var spec = Bow;
+            if (spec.mechanical)
+            {
+                V tip = frames[skeleton.propIndex].Apply(spec.Tip);
+                V baseLine = spec.Tip - spec.Tail;
+                V q = p - spec.Tail;
+                float u = U(V.Dot(q, baseLine) / baseLine.LengthSquared());
+                return V.Lerp(midpoint, tip, u) + Rotate(q - baseLine * u, Turn(tip - midpoint) - Turn(baseLine));
+            }
             Frame hand = frames[spec.drawIndex];
             // Slide the grasp from the shaft to its nock before lifting the arrow
             // onto the string. The hand and string coincide until the release.

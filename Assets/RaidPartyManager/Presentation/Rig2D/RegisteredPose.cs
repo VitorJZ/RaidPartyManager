@@ -39,7 +39,7 @@ namespace RaidPartyManager.Presentation
         public float x = 0, y = 0, inherit = 1, lead = 0, idle = 0, walk = 0;
         public float prepare = 0, cast = 0, flick = 0, stagger = 0, sink = 0, fall = 0;
         public float specialPrepare = 0, specialCast = 0, recover = 0, secondary = 0;
-        public bool keepAboveFloor = false, planted = false, fixedMount = false;
+        public bool keepAboveFloor = false, planted = false, fixedMount = false, followReach = false;
         [NonSerialized] internal int parentIndex;
     }
 
