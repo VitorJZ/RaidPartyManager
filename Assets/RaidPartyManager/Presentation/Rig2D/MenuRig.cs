@@ -11,6 +11,7 @@ namespace RaidPartyManager.Presentation
         internal bool HasFootContacts => view.Registered;
         private float pixelsPerUnit;
         private float ground;
+        private RigWalkClock walk;
 
         internal static MenuRig Create(string id, bool isLead = false)
         {
@@ -49,9 +50,7 @@ namespace RaidPartyManager.Presentation
                 ground = size * (1 - data.footInset / data.cellHeight);
             }
             if (!(pixelsPerUnit > 0)) return;
-            float cycle = (float)(seconds % data.walkPeriod / data.walkPeriod);
-            float stride = roadPixelsPerSecond * data.walkPeriod / pixelsPerUnit;
-            view.Set(new RigSample(RigAction.Walk, cycle, (float)(seconds % 3794.7), stride: stride));
+            view.Set(walk.Sample(data, seconds, pixelsPerUnit, roadPixelsPerSecond));
             MarkDirtyRepaint();
         }
 

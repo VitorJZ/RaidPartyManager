@@ -3,6 +3,33 @@ using V = System.Numerics.Vector2;
 
 namespace RaidPartyManager.Presentation
 {
+    // The menu scrolls a road in panel pixels. Keep planted feet at that speed
+    // even when the layout scales down a long company on a narrow screen.
+    internal struct RigWalkClock
+    {
+        internal const float MaxStrideFraction = .32f;
+        private double last, cycle;
+        private bool started;
+
+        internal RigSample Sample(RigLayout data, double now, float pixelsPerUnit, float roadPixelsPerSecond)
+        {
+            float speed = pixelsPerUnit > 0 ? Math.Max(0, roadPixelsPerSecond) / pixelsPerUnit : 0;
+            float limit = MaxStrideFraction * data.span;
+            double period = data.walkPeriod;
+            if (data.skeleton?.feet?.Length > 0 && speed * period > limit) period = limit / speed;
+            // Integrate phase so a resize retains the current foot and support.
+            if (!started || now < last)
+                cycle = now / period;
+            else
+                cycle += (now - last) / period;
+            cycle -= Math.Floor(cycle);
+            last = now;
+            started = true;
+            return new RigSample(RigAction.Walk, (float)cycle, (float)(now % 3794.7),
+                stride: (float)(speed * period));
+        }
+    }
+
     // A pure, stateless-in-time evaluator. The offline inspector and both renderers
     // skin the same grid. All distance coefficients are relative to the actor's span.
     internal sealed class RigMotion

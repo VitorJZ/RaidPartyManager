@@ -17,6 +17,8 @@ namespace RaidPartyManager.Presentation
         public float gripX = 0, gripY = 0, emitterX = 0, emitterY = 0;
         public string pairedHand = "";
         public float hovering = 0;
+        public bool coordinatedFall = false;
+        public float settleTurn = 0, settleX = 0, settleY = 0;
         public GroundPatch[] groundPatches = null;
         [NonSerialized] internal int propIndex = -1, pairedIndex = -1;
     }
@@ -151,7 +153,8 @@ namespace RaidPartyManager.Presentation
                     if (elbow < 0 || r.joints[elbow].parentIndex < 0) return false;
                 }
             }
-            if (!(Math.Abs(r.hovering) <= .12f)) return false;
+            if (!(Math.Abs(r.hovering) <= .12f && Math.Abs(r.settleTurn) <= 1.6f &&
+                  Math.Abs(r.settleX) < data.span && Math.Abs(r.settleY) < data.span)) return false;
             if (r.groundPatches != null)
             {
                 if (r.groundPatches.Length > 16) return false;
@@ -309,7 +312,7 @@ namespace RaidPartyManager.Presentation
             if (steps.Length == 0 && skeleton.hovering != 0)
                 pelvisDelta.Y += height * skeleton.hovering * S(wave - .41f) * rest;
             if (walking) pelvisDelta += new V(d * S(wave) * .004f, -.0065f * (.5f - .5f * C(2 * wave))) * height;
-            float stride = s.Stride > 0 ? Math.Min(s.Stride, .32f * height) : skeleton.stride * height;
+            float stride = s.Stride > 0 ? Math.Min(s.Stride, RigWalkClock.MaxStrideFraction * height) : skeleton.stride * height;
             for (int i = 0; i < steps.Length; i++) Foot(i, t, stride, pelvisDelta, crouch);
             for (int i = 0; i < frames.Length; i++)
             {
@@ -330,19 +333,20 @@ namespace RaidPartyManager.Presentation
                 motion += j.stagger * L(pain, lag, j.secondary) + j.sink * crouch + j.fall * drop;
                 frames[i] = Frame.Around(joint, at, parentAngle + d * motion);
             }
-            if (skeleton.pairedIndex >= 0) PoseTwoHands();
+            bool settleTogether = down && skeleton.coordinatedFall;
+            if (skeleton.pairedIndex >= 0) PoseTwoHands(settleTogether);
             V origin = new V(skeleton.positionX, skeleton.positionY);
             collapse = Frame.Around(origin, origin + new V(skeleton.dropX,
                 layout.ground - skeleton.positionY - height * .137f) * folded, d * skeleton.dropAngle * folded);
-            if (folded > 0)
+            if (folded > 0 || settleTogether)
             {
                 // Rotate all solid pieces in the same frame before resolving contacts.
                 // No screen-space scaling, skew or squashing of the actor.
                 float deepest = float.MinValue;
                 foreach (var b in layout.layers)
                 {
-                    if (b.contactHull == null || b.flow != 0 || b.role == RigRole.Lids || b.visibility == 4 || skeleton.joints[b.jointIndex].planted ||
-                        (skeleton.pairedIndex < 0 && (b.jointIndex == skeleton.propIndex || skeleton.joints[b.jointIndex].keepAboveFloor))) continue;
+                    if (b.contactHull == null || (b.flow != 0 && !(settleTogether && (b.role == RigRole.Tail || b.role == RigRole.Wing))) || b.role == RigRole.Lids || b.visibility == 4 || skeleton.joints[b.jointIndex].planted ||
+                        (!settleTogether && skeleton.pairedIndex < 0 && (b.jointIndex == skeleton.propIndex || skeleton.joints[b.jointIndex].keepAboveFloor))) continue;
                     var h = b.contactHull;
                     for (int n = 0; n + 1 < h.Length; n += 2)
                     {
@@ -350,13 +354,21 @@ namespace RaidPartyManager.Presentation
                         deepest = Math.Max(deepest, collapse.Apply(world).Y);
                     }
                 }
-                if (deepest > float.MinValue) collapse.Offset.Y += layout.ground - deepest;
+                if (deepest > float.MinValue)
+                {
+                    float correction = layout.ground - deepest;
+                    // A suspended body descends continuously. A held object or long tail
+                    // can share the contact plane without snapping the torso up or down.
+                    if (settleTogether)
+                        correction *= correction > 0 ? Ease(0, .35f, folded) : Ease(0, .115f, t);
+                    collapse.Offset.Y += correction;
+                }
             }
             for (int i = 0; i < frames.Length; i++)
-                if (skeleton.joints[i].keepAboveFloor && skeleton.pairedIndex < 0) SettleProp(i);
+                if (!settleTogether && skeleton.joints[i].keepAboveFloor && skeleton.pairedIndex < 0) SettleProp(i);
         }
 
-        private void PoseTwoHands()
+        private void PoseTwoHands(bool settleTogether)
         {
             int anchor = skeleton.propIndex;
             int other = skeleton.pairedIndex;
@@ -365,6 +377,16 @@ namespace RaidPartyManager.Presentation
             int chest = skeleton.joints[Shoulder(anchor)].parentIndex;
             if (chest < 0) return;
             Frame restFrame = frames[chest], target = frames[anchor];
+            if (settleTogether)
+            {
+                // Authored in the torso frame. The two grasp points remain fixed
+                // relative to each other throughout the descent.
+                V pivot = .5f * (Pivot(anchor) + Pivot(other));
+                float u = 1 - rest;
+                V shift = new V(skeleton.settleX, skeleton.settleY) * u;
+                target = Frame.Around(pivot, restFrame.Apply(pivot + shift), restFrame.Angle + skeleton.settleTurn * u);
+                frames[anchor] = target;
+            }
             V middle = .5f * (Pivot(anchor) + Pivot(other));
             V goal = target.Apply(middle), home = restFrame.Apply(middle);
             float delta = target.Angle - restFrame.Angle;
