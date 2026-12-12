@@ -306,7 +306,7 @@ namespace RaidPartyManager.Presentation
             stage?.Dispose();
             stage = null;
             battleSprites.Clear();
-            var scenery = bossRoom != null ? bossRoom.Dress() : stageArt?.For(battleBackground);
+            var scenery = bossRoom != null ? bossRoom.Dress() : stageArt?.For(battleBackground, gameObject.scene.name == "BloodMoonHunt");
             if (eventStage != null)
                 stage = eventStage.BattleCast(root, stageArt, PlaybackNow);
             else if (scenery != null && stageArt != null && Camera.main is { } sceneCamera)
@@ -1149,7 +1149,7 @@ namespace RaidPartyManager.Presentation
                 PrototypeStyle.Fill(backdrop);
                 if (battleBackground != null)
                 {
-                    SceneryFlipbook.Animate(backdrop, battleBackground);
+                    backdrop.style.backgroundImage = new StyleBackground(battleBackground);
                     backdrop.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
                     backdrop.style.unityBackgroundImageTintColor = new Color(0.78f, 0.78f, 0.78f, 1f);
                 }
@@ -1958,7 +1958,7 @@ namespace RaidPartyManager.Presentation
             }
             if (regular is { PicksRemaining: > 0 })
             {
-                var label = SettlementArt.Note($"常规装备 · 3 选 2 · 还可选 {regular.PicksRemaining} 件", SettlementArt.Ochre, 13);
+                var label = SettlementArt.Note($"常规装备 · {regular.Options.Count} 选 1", SettlementArt.Ochre, 13);
                 label.name = "regular-loot-choice-count";
                 label.style.color = StyleKeyword.Null;
                 label.AddToClassList("toy-gold");
@@ -1982,8 +1982,12 @@ namespace RaidPartyManager.Presentation
                 hint.style.marginTop = 2;
                 rewards.Add(hint);
             }
-            if (adventure?.Current?.Battle?.Kind == NodeKind.Boss)
-                rewards.Add(SettlementArt.Note(adventure.InBloodMoon ? "血月猎场休整，全队已回满生命。" : "首领已击败，全队恢复 50% 最大生命值。", SettlementArt.AllyInk, 13));
+            if (adventure?.Current?.Battle?.Kind == NodeKind.Boss && !adventure.InBloodMoon)
+            {
+                var recovery = SettlementArt.Note("首领已击败，全队恢复 50% 最大生命值。", SettlementArt.AllyInk, 13);
+                recovery.name = "settlement-recovery";
+                rewards.Add(recovery);
+            }
             if (adventure?.Current?.Battle?.BloomWaitingForRoom == true)
                 rewards.Add(SettlementArt.Note("种子已经成熟。腾出一个队伍空位，再装备它赢一场即可招募花匠。", SettlementArt.Ink, 13));
 
@@ -2003,6 +2007,7 @@ namespace RaidPartyManager.Presentation
                 var texture = content.IconFor(item.Id);
                 string kicker = item is SkillBookDefinition ? "技能书" : item.BossExclusive ? "首领专属" : null;
                 var button = RewardButton(item.Name, kicker, id, new EquipmentIcon(item, texture), source => Claim(source, grant));
+                ImmersiveDesk.DescribeInRetro(button, EquipmentTooltip.RetroDescription(item));
                 RegisterEquipmentTooltip(button, item, texture);
                 parent.Add(button);
             }
@@ -2039,7 +2044,11 @@ namespace RaidPartyManager.Presentation
             if (result.AccessoriesEarned > 0)
                 summary.Add(SettlementArt.Note($"获得 {result.AccessoriesEarned} 件装备，已放入共享背包", SettlementArt.Ochre, 13));
             if (adventure?.Current is { } visit)
-                summary.Add(SettlementArt.Note(visit.Message, SettlementArt.EnemyInk, 14));
+            {
+                var recap = SettlementArt.Note(visit.Message, SettlementArt.EnemyInk, 14);
+                recap.name = "settlement-defeat-recap";
+                summary.Add(recap);
+            }
             if (TeamWiped)
                 panel.Add(SettlementArt.Ribbon("返回主菜单", "leave-battle-ratings", () => PrototypeSceneMenu.OpenStandalone("MainMenu")));
             else if (adventure == null)

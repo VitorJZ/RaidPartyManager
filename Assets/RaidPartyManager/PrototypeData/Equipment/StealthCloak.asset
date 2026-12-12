@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "隐匿披风"
   effect: 32
   icon: {fileID: 2800000, guid: 6a98351b26c34f878a3e11ab26feb709, type: 3}
-  description: "其他队友在场时，装备者无法被选为目标，当所有角色装备隐匿披风时，披风失效"
+  description: "只要还有未装备隐匿披风的队友可被选中，敌人就无法选中装备者。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

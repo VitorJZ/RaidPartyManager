@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "元素石英"
   effect: 40
   icon: {fileID: 2800000, guid: bf6de5e123414c76870b7633aee3b9a7, type: 3}
-  description: "造成的火焰伤害变为雷电伤害，雷电伤害变为火焰伤害"
+  description: "将造成的火焰伤害转为雷电伤害，雷电伤害转为火焰伤害。装备偶数个时效果抵消。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

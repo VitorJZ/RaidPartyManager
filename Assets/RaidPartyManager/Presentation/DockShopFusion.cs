@@ -52,15 +52,22 @@ namespace RaidPartyManager.Presentation
             root.Add(fusionPanel);
             RefreshRecipes();
 
-            void RefreshRecipes(EquipmentDefinition crafted = null, string placed = null)
+            void ClearSelection()
             {
                 HideTooltip();
                 selected = null;
                 selectedIds = null;
                 destination = null;
-                recipes.Clear();
                 confirm.style.display = DisplayStyle.None;
                 confirm.SetEnabled(false);
+                notice.text = "";
+                Preview(null, "");
+            }
+
+            void RefreshRecipes(EquipmentDefinition crafted = null, string placed = null)
+            {
+                ClearSelection();
+                recipes.Clear();
                 bool shortOfGold = false;
                 var names = party.Members.ToDictionary(member => member.Id, member => member.Character.Name);
                 foreach (var recipe in party.FusionRecipes())
@@ -70,27 +77,37 @@ namespace RaidPartyManager.Presentation
                     int fee = recipe.Fee;
                     if (Gold < fee) { shortOfGold = true; continue; }
                     var product = item.WithQuality(recipe.Quality);
-                    var row = PrototypeStyle.Button("", "fuse-item-" + item.Id, () =>
+                    var row = PrototypeStyle.Button("", "fuse-item-" + item.Id, null);
+                    row.clicked += () =>
                     {
+                        // Two recipes for the same product can use different catalysts.
+                        bool cancel = RetroMode.Enabled && !ImmersiveRoom.Active && row.ClassListContains("retro-fusion-selected");
+                        foreach (var other in recipes.Query<Button>().ToList())
+                        {
+                            other.EnableInClassList("retro-fusion-selected", !cancel && other == row);
+                            bool chosen = !cancel && other.name == row.name;
+                            PrototypeStyle.Outline(other, chosen ? PrototypeStyle.Accent : PrototypeStyle.Edge, 4);
+                            other.EnableInClassList("toy-button", chosen);
+                            other.EnableInClassList("toy-inset", !chosen);
+                        }
+                        if (cancel)
+                        {
+                            ClearSelection();
+                            return;
+                        }
                         selected = item.Id;
                         selectedIds = pair.Select(material => material.Item.Id).ToArray();
                         var worn = pair.FirstOrDefault(material => material.WearerId != null);
                         destination = worn.WearerId == null || item is SkillBookDefinition ? "共享背包" : Place(worn.WearerId, worn.Slot);
                         var sources = pair.Select(material => Place(material.WearerId, material.Slot));
                         HideTooltip();
-                        foreach (var other in recipes.Query<Button>().ToList())
-                        {
-                            bool chosen = other.name == "fuse-item-" + item.Id;
-                            PrototypeStyle.Outline(other, chosen ? PrototypeStyle.Accent : PrototypeStyle.Edge, 4);
-                            other.EnableInClassList("toy-button", chosen);
-                            other.EnableInClassList("toy-inset", !chosen);
-                        }
                         Preview(product, "合成后放入" + destination);
                         notice.text = $"消耗{item.Name}＋{pair[1].Item.Definition.Name}（{string.Join("、", sources)}）";
                         confirm.text = $"确认合成 · {fee} 金币";
                         confirm.style.display = DisplayStyle.Flex;
                         confirm.SetEnabled(true);
-                    });
+                    };
+                    DescribeRetroBook(row, product);
                     row.AddToClassList("toy-inset");
                     row.AddToClassList("company-offer");
                     row.style.flexDirection = FlexDirection.Row;
@@ -118,7 +135,7 @@ namespace RaidPartyManager.Presentation
                 }
                 notice.text = recipes.contentContainer.childCount > 0 ? "" : shortOfGold
                     ? "已凑齐材料，金币不足。" : "暂无可合成的物品。";
-                Preview(crafted, crafted == null ? "" : "已放入" + placed);
+                if (crafted != null) Preview(crafted, "已放入" + placed);
 
                 string Place(string wearer, int slot) => wearer == null ? "背包" : $"{names[wearer]}的第{slot + 1}装备栏";
             }

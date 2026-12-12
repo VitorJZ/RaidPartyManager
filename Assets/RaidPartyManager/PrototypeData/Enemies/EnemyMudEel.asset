@@ -26,7 +26,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 38
   traitPower: 0
-  traitText: "直接攻击（70%） / 对玩家最前方角色施加1层寒冷（30%）"
+  traitText: "行动时有30%概率对最前方的对手施加1层寒冷，否则普攻。"
   personality: 1
   attack: 3
   defense: 0

@@ -1,9 +1,6 @@
 #ifndef RPM_MINIATURE_PAINT
 #define RPM_MINIATURE_PAINT
 
-// Set globally, never as a material property. The same set may stay alive during a scene roll.
-float _RPMChildrenMode;
-
 // Paint swatches below use perceptual RGB. Convert only at the edges of the paint pass.
 half3 MiniatureRGB(half3 paint)
 {

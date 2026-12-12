@@ -26,7 +26,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 35
   traitPower: 0
-  traitText: "30% 概率向最前方对手泼水，施加 1 层潮湿。潮湿与寒冷相遇会使目标冰冻。"
+  traitText: "行动时有30%概率对最前方的对手施加1层潮湿，否则普攻。潮湿与寒冷同时存在时，目标立即冰冻。"
   personality: 1
   attack: 4
   defense: 1

@@ -140,7 +140,7 @@ namespace RaidPartyManager.Presentation
             displayedFrame = -1;
             actionScale = scale;
             this.usesExternalEffect = usesExternalEffect;
-            miniatureEffect = !usesExternalEffect && ChildrenMode.Enabled;
+            miniatureEffect = !usesExternalEffect;
             fullActionPose = fullPose;
             SetMotion(Motion.Action, now);
             return (SimpleGuard ? 0.16f : impactTime) * scale;

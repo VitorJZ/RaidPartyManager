@@ -31,10 +31,7 @@ namespace RaidPartyManager.Presentation
             heading.style.flexGrow = 1;
             heading.style.flexBasis = 0;
             AddText(heading, "name", character.Name, 18, PrototypeStyle.Accent);
-            bool melee = character.Reach == AttackReach.Melee ||
-                character.Reach == AttackReach.Unspecified && character.Profession == Profession.Warrior;
-            string reach = melee ? "近战" : "远程";
-            AddText(heading, "type", $"{AdventureFlow.ProfessionName(character.Profession)} · {reach} · {character.Stage} 阶", 12);
+            AddText(heading, "type", $"{AdventureFlow.ProfessionName(character.Profession)} · {ReachText(character)} · {character.Stage} 阶", 12);
             var stats = member?.EffectiveStats ?? character.BaseStats;
             string hp = member == null ? stats.Health.ToString() : HealthText(member.Health, stats.Health);
             AddText(heading, "health", $"生命 {hp}", 13);
@@ -54,6 +51,21 @@ namespace RaidPartyManager.Presentation
             if (member != null && member.Trait != PlayerTrait.None)
                 AddText(this, "character-talent", member.TraitDescription, 12, PrototypeStyle.Trait);
             IgnorePicking(this);
+        }
+
+        private static string ReachText(CharacterDefinition character)
+        {
+            bool melee = character.Reach == AttackReach.Melee ||
+                character.Reach == AttackReach.Unspecified && character.Profession == Profession.Warrior;
+            return melee ? "近战" : "远程";
+        }
+
+        internal static string RetroEvolution(CharacterDefinition form)
+        {
+            var stats = form.BaseStats;
+            string trait = string.IsNullOrWhiteSpace(form.TraitText) ? "无" : form.TraitText;
+            return $"{form.Stage}阶  {ReachText(form)}  生命{stats.Health}\n" +
+                   $"攻击{stats.Attack}  防御{stats.Defense}  特防{stats.SpecialDefense}\n被动：{trait}";
         }
 
         public static void Attach(VisualElement anchor, CharacterDefinition character, Texture2D art, MemberView member = null)

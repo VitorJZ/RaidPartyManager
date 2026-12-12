@@ -270,6 +270,12 @@ namespace RaidPartyManager.Presentation
             root.Add(sellEntry);
         }
 
+        private static void DescribeRetroBook(VisualElement view, EquipmentDefinition item)
+        {
+            if (item is SkillBookDefinition book)
+                ImmersiveDesk.DescribeInRetro(view, EquipmentTooltip.RetroDescription(book));
+        }
+
         private VisualElement BuildOffer(Offer offer)
         {
             var view = new VisualElement { name = $"shop-offer-{offer.Index}", pickingMode = PickingMode.Ignore };
@@ -295,6 +301,7 @@ namespace RaidPartyManager.Presentation
             view.RegisterCallback<PointerEnterEvent>(_ => { if (CanInspect(offer) && heldOffer == null) Hover(offer); });
             view.RegisterCallback<PointerLeaveEvent>(_ => { if (heldOffer == null && hovered == offer) Hover(null); });
             ImmersiveDesk.Illustrate(view, offer.Icon, offer.Item.Description);
+            DescribeRetroBook(view, offer.Item);
             ImmersiveDesk.Action(view, () => $"购买{offer.Item.Name} · {offer.Price} 金币", () => Purchase(offer),
                 () => !offer.Sold && stage.CounterFocused && IsCounterOffer(offer) && saleWindow == null, "hold",
                 enabled: () => CanInspect(offer));

@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 0
   traitPower: 0
-  traitText: "开战自带 4 点护盾。30% 概率为己方攻击最高者增加 4 点护盾。"
+  traitText: "战斗开始时，获得4点护盾。行动时有30%概率为攻击力最高的友方提供4点护盾，否则普攻。"
   personality: 1
   attack: 5
   defense: 4

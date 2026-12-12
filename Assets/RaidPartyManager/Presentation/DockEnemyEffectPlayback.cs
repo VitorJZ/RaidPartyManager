@@ -14,7 +14,6 @@ namespace RaidPartyManager.Presentation
         private static readonly Color Lure = new Color32(165, 251, 176, 255);
         private static readonly Color Smoke = new Color32(99, 119, 135, 255);
         private readonly BattleVisualCue cue;
-        private readonly bool miniature = ChildrenMode.Enabled;
         private readonly VisualElement canvas;
         private readonly double startsAt;
         private readonly double endsAt;
@@ -77,11 +76,8 @@ namespace RaidPartyManager.Presentation
                 return;
 
             var pen = context.painter2D;
-            if (miniature)
-            {
-                pen.lineCap = LineCap.Round;
-                pen.lineJoin = LineJoin.Round;
-            }
+            pen.lineCap = LineCap.Round;
+            pen.lineJoin = LineJoin.Round;
             switch (cue)
             {
                 case BattleVisualCue.AnchorWard:
@@ -258,19 +254,7 @@ namespace RaidPartyManager.Presentation
 
         private void Diamond(Painter2D pen, Vector2 at, float radius, Color color)
         {
-            if (miniature)
-            {
-                MiniatureEffects.Star(pen, at, radius, Colored(color, glow));
-                return;
-            }
-            pen.BeginPath();
-            pen.MoveTo(at + Vector2.up * radius);
-            pen.LineTo(at + Vector2.right * radius * 0.52f);
-            pen.LineTo(at + Vector2.down * radius);
-            pen.LineTo(at + Vector2.left * radius * 0.52f);
-            pen.ClosePath();
-            pen.fillColor = Colored(color, glow);
-            pen.Fill();
+            MiniatureEffects.Star(pen, at, radius, Colored(color, glow));
         }
 
         private void Outline(Painter2D pen, Vector2 at, float radius, Color color, float alpha)

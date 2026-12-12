@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "沉灯霜链"
   effect: 51
   icon: {fileID: 2800000, guid: 30fec192109c596f9f5faeb69e6d097c, type: 3}
-  description: "开战时，对所有敌方单位施加2层寒冷。"
+  description: "战斗开始时，对全体敌人各施加2层寒冷。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

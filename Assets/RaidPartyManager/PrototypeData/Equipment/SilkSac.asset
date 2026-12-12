@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: 血丝囊
   effect: 62
   icon: {fileID: 2800000, guid: 8906b1c2ef845798818ff207799be453, type: 3}
-  description: 合成时，可代替一份同款材料。
+  description: "合成时，可代替1件同款材料。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

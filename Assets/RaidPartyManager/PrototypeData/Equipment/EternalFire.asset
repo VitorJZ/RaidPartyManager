@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "永恒之火"
   effect: 20
   icon: {fileID: 2800000, guid: 6bfc303df26141e29aef5e4fd697241c, type: 3}
-  description: "余烬效果在攻击后不再消失"
+  description: "攻击后不再消耗余烬。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

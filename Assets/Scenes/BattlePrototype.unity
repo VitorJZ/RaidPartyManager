@@ -246,19 +246,19 @@ MonoBehaviour:
   piercingArrowParticle: {fileID: 2800000, guid: 6a0a3a3ba12e4829a4524b68cc749620, type: 3}
   stageArt: {fileID: 11400000, guid: c4d4b7ce4d5b476c849a305eb7830cfa, type: 2}
   battleBackgrounds:
-  - {fileID: 2800000, guid: d1538346d12e4d88888e19ea36f54969, type: 3}
-  - {fileID: 2800000, guid: 959ef6380f0a43a49442d609a5ac103d, type: 3}
-  - {fileID: 2800000, guid: db8158419c0e4d9c944aa1151f3fffc6, type: 3}
-  - {fileID: 2800000, guid: c05348e0fd3740489c6d003ac711677b, type: 3}
-  - {fileID: 2800000, guid: 8e15373ee1a546ef8016103ff4108a60, type: 3}
-  - {fileID: 2800000, guid: f553d855539e49f7b139191c929ff801, type: 3}
-  - {fileID: 2800000, guid: 2685ca8f113f4b78937d1103236ff82f, type: 3}
-  - {fileID: 2800000, guid: 02b84dc5c28c4388960f6ca8aa426f23, type: 3}
-  - {fileID: 2800000, guid: dc7475de3abf4d64ae13a6d94eb48c28, type: 3}
-  - {fileID: 2800000, guid: 7b11c8f942914a1e85a1876c04515f3d, type: 3}
-  - {fileID: 2800000, guid: 6ad9638923b6473fb85d8bd4121f12bd, type: 3}
-  - {fileID: 2800000, guid: 7c1aafeac067405899669a99319276ab, type: 3}
-  - {fileID: 2800000, guid: 855c7c44eb2b469ab565c0083f80aa7c, type: 3}
+  - {fileID: 2800000, guid: e48d2e52cf6693ab0a7a6399658bed5a, type: 3}
+  - {fileID: 2800000, guid: 5b7b14c5ad3dcc783a2c3d127487b9fd, type: 3}
+  - {fileID: 2800000, guid: 9e48ec836bcb3ab90c998837ef7bc4c2, type: 3}
+  - {fileID: 2800000, guid: 66ea814e593a7f00c14957822e2b9cd6, type: 3}
+  - {fileID: 2800000, guid: 84cf3c67b9d93e6c41c10beff92afd93, type: 3}
+  - {fileID: 2800000, guid: b1445614bd2af6eaee4e00c083dd9f49, type: 3}
+  - {fileID: 2800000, guid: 2eb8f3b21a6fd09924311a624276db1d, type: 3}
+  - {fileID: 2800000, guid: 7192ea8fd16ee40d8c4e30bd6f7c868d, type: 3}
+  - {fileID: 2800000, guid: 06273e07895ae76aec1129799b0a9459, type: 3}
+  - {fileID: 2800000, guid: 840c589b03d659a26056239194484425, type: 3}
+  - {fileID: 2800000, guid: 8dda4b4e22b3a4a5eac98bf5f042cd37, type: 3}
+  - {fileID: 2800000, guid: bdfc6fba7f1b40584f0434f0e6476ae8, type: 3}
+  - {fileID: 2800000, guid: 741f46482975f956cdd93cb3777f156a, type: 3}
   randomizeLineups: 1
 --- !u!114 &1741968123
 MonoBehaviour:

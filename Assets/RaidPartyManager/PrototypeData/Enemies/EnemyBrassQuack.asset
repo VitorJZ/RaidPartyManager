@@ -28,7 +28,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 34
   traitPower: 4
-  traitText: "攻击造成真实伤害"
+  traitText: "行动时有50%概率为生命值比例最低的受伤友方恢复4点生命值。未治疗时，攻击最前方的可选目标，造成真实伤害。"
   personality: 3
   attack: 2
   defense: 1

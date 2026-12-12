@@ -28,7 +28,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 45
   traitPower: 0
-  traitText: "直接攻击（55%） / 给最近的后方友军施加2层坚毅（45%）。身后有存活友军时，受到伤害减少1点。身后无人时，行为2改为直接攻击。"
+  traitText: "身后有友方存活时，受到的伤害减少1点，行动时有45%概率使身后最近的友方获得2层坚毅。未施加坚毅时普攻。"
   personality: 1
   attack: 5
   defense: 3

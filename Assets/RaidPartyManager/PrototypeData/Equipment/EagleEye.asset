@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "鹰眼石"
   effect: 18
   icon: {fileID: 2800000, guid: 5d649eb0b50d428b92a0143eb03447cc, type: 3}
-  description: "和目标间每有1个单位，造成的伤害+2"
+  description: "攻击时，装备者与目标之间每有1个单位，本次攻击的攻击力+2。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

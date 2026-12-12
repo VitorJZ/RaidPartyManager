@@ -21,7 +21,7 @@ MonoBehaviour:
     cost: 1
     skillEffect: 1
     tier: 2
-    description: "下一次攻击造成的伤害翻倍"
+    description: "下一次攻击造成2倍伤害。"
   - number: 2
     displayName: "熊熊烈火"
     icon: {fileID: 2800000, guid: 909cb0486b08453d911183649594a74e, type: 3}
@@ -30,7 +30,7 @@ MonoBehaviour:
     cost: 2
     skillEffect: 2
     tier: 1
-    description: "对所有敌方单位造成1+攻击力的火焰伤害"
+    description: "对全体敌人各造成（攻击力+1）点火焰伤害。"
   - number: 3
     displayName: "极度冰点"
     icon: {fileID: 2800000, guid: e4fc14c9b63b4a019913213b1d0771f7, type: 3}
@@ -39,7 +39,7 @@ MonoBehaviour:
     cost: 2
     skillEffect: 3
     tier: 1
-    description: "对最多2名敌人施加1层冰冻。"
+    description: "对最多2名敌人各施加1层冰冻。"
   - number: 4
     displayName: "阳光普照"
     icon: {fileID: 2800000, guid: 5b3226e79c354d2490b2afb679ad1988, type: 3}
@@ -48,7 +48,7 @@ MonoBehaviour:
     cost: 1
     skillEffect: 4
     tier: 2
-    description: "所有友方角色恢复3点生命值"
+    description: "全体友方各恢复3点生命值。"
   - number: 5
     displayName: "坚如磐石"
     icon: {fileID: 2800000, guid: 8d31be5d590440b9ab910f5e6bc744b3, type: 3}
@@ -57,7 +57,7 @@ MonoBehaviour:
     cost: 1
     skillEffect: 5
     tier: 3
-    description: "免疫下一次受到的大于7的伤害"
+    description: "下一次受到超过7点的伤害时，免疫该次伤害。"
   - number: 6
     displayName: "妙手回春"
     icon: {fileID: 2800000, guid: f4e3a103cc034515bcd95bd8af3bb0c2, type: 3}
@@ -66,7 +66,7 @@ MonoBehaviour:
     cost: 1
     skillEffect: 6
     tier: 2
-    description: "恢复1名角色10点生命值"
+    description: "为1名友方恢复10点生命值。"
   - number: 7
     displayName: "万箭齐发"
     icon: {fileID: 2800000, guid: f26422bac9534a92be183541c4a328e7, type: 3}
@@ -76,7 +76,7 @@ MonoBehaviour:
     cost: 1
     skillEffect: 7
     tier: 2
-    description: "下一次攻击对所有敌方造成伤害"
+    description: "下一次攻击改为攻击全体敌人。"
   - number: 8
     displayName: "星陨术"
     icon: {fileID: 2800000, guid: 084cd3a6a53b40eda9704dcb625babd8, type: 3}
@@ -87,7 +87,7 @@ MonoBehaviour:
     cost: 1
     skillEffect: 7
     tier: 2
-    description: "下一次攻击对所有敌方造成伤害"
+    description: "下一次攻击改为攻击全体敌人。"
   - number: 9
     displayName: "横扫千军"
     icon: {fileID: 2800000, guid: f72c205566294d89a088858e42a73b6f, type: 3}
@@ -96,7 +96,7 @@ MonoBehaviour:
     cost: 1
     skillEffect: 7
     tier: 2
-    description: "下一次攻击对所有敌方造成伤害"
+    description: "下一次攻击改为攻击全体敌人。"
   - number: 10
     displayName: "闪电鞭"
     icon: {fileID: 2800000, guid: 748df8415c704fb1a5b6d3a64117f21a, type: 3}
@@ -105,7 +105,7 @@ MonoBehaviour:
     cost: 2
     skillEffect: 8
     tier: 1
-    description: "对1名敌方单位造成3点雷电伤害，场上每有1个敌方存活，重复1次"
+    description: "对1名敌人造成3点雷电伤害。每有1名存活的敌人，额外对同一目标造成1次该伤害。"
   - number: 11
     displayName: "毒瘴爆发"
     icon: {fileID: 2800000, guid: 37856a01d2ab458c875017d5ba4c4f97, type: 3}
@@ -114,7 +114,7 @@ MonoBehaviour:
     cost: 2
     skillEffect: 9
     tier: 2
-    description: "对1名敌人施加等同于自身攻击力层数的中毒。有合适的巫医玩偶佩戴者时，有30%概率改为对其施毒，可选中自身。"
+    description: "对1名敌人施加中毒，层数等于自身攻击力。若友方有能中毒且可被治疗的巫医玩偶装备者，有30%概率改为对其施加中毒，可选中自身。"
   - number: 12
     displayName: "血肉盛宴"
     icon: {fileID: 2800000, guid: c20660494a964527b692878af3aeb530, type: 3}
@@ -123,7 +123,7 @@ MonoBehaviour:
     cost: 2
     skillEffect: 10
     tier: 3
-    description: "吞食1名敌方阵亡单位的尸体，自身生命上限永久增加1点，并恢复3点生命。"
+    description: "吞食1具敌人的尸体，自身最大生命值永久+1，并恢复3点生命值。"
   - number: 13
     displayName: "闪身步"
     icon: {fileID: 2800000, guid: 846e8c1aa4c743048df70dd7a77ffbeb, type: 3}
@@ -132,7 +132,7 @@ MonoBehaviour:
     cost: 1
     skillEffect: 11
     tier: 3
-    description: "获得2层迅捷和2层盛气。"
+    description: "自身获得2层迅捷和2层盛气。"
   - number: 14
     displayName: "金钟罩"
     icon: {fileID: 2800000, guid: 19e3444facb24303a8f46ed1ed045336, type: 3}
@@ -141,7 +141,7 @@ MonoBehaviour:
     cost: 2
     skillEffect: 12
     tier: 1
-    description: "所有友方角色本回合不会受到来自攻击的伤害"
+    description: "本回合内，全体友方免疫来自敌人的伤害。"
   - number: 15
     displayName: "火眼金睛"
     icon: {fileID: 2800000, guid: 3cedf78a239248009a1b783c5136e245, type: 3}
@@ -150,7 +150,7 @@ MonoBehaviour:
     cost: 1
     skillEffect: 13
     tier: 2
-    description: "对所有敌方单位施加1层破绽"
+    description: "对全体敌人各施加1层破绽。"
   - number: 16
     displayName: "猩红收割"
     icon: {fileID: 2800000, guid: e113141cb0ec40608da82a52593a0e9b, type: 3}
@@ -159,7 +159,7 @@ MonoBehaviour:
     cost: 2
     skillEffect: 14
     tier: 1
-    description: "对1名敌方单位造成等同于攻击力的真实伤害，并恢复等量的生命值"
+    description: "对1名敌人造成等同于自身攻击力的真实伤害，并恢复等同于目标实际损失的生命值。"
   - number: 17
     displayName: "英雄赞歌"
     icon: {fileID: 2800000, guid: 3425bdd337bd44d1948c06a652235be2, type: 3}
@@ -168,7 +168,7 @@ MonoBehaviour:
     cost: 1
     skillEffect: 15
     tier: 3
-    description: "对所有友方单位施加1层纯净"
+    description: "全体友方各获得1层纯净，清除其他状态。"
   - number: 18
     displayName: "震慑八方"
     icon: {fileID: 2800000, guid: 077d684f60b5438697500672b81e501e, type: 3}
@@ -177,7 +177,7 @@ MonoBehaviour:
     cost: 2
     skillEffect: 16
     tier: 1
-    description: "对所有敌方单位施加1层眩晕"
+    description: "对全体敌人各施加1层眩晕。"
   - number: 19
     displayName: "裂地震击"
     icon: {fileID: 2800000, guid: af54efc1fb5542cdadc656bbda335f4b, type: 3}
@@ -186,7 +186,7 @@ MonoBehaviour:
     cost: 2
     skillEffect: 17
     tier: 2
-    description: "对1名敌人及其相邻的敌人各造成（攻击力+3）点物理伤害。"
+    description: "对1名敌人及其相邻敌人各造成（攻击力+3）点物理伤害。"
   - number: 20
     displayName: "穿云箭"
     icon: {fileID: 2800000, guid: b7d69feceeb4421086ec5e3f50006654, type: 3}
@@ -195,7 +195,7 @@ MonoBehaviour:
     cost: 2
     skillEffect: 18
     tier: 3
-    description: "对目标造成其当前生命值20%的真实伤害（向下取整，基础伤害至少为1）"
+    description: "对1名敌人造成真实伤害。目标当前生命值每满5点，造成1点伤害，至少造成1点。"
   - number: 21
     displayName: "钩月箭"
     icon: {fileID: 2800000, guid: 33cc44d732da4f20b8713a3914263d25, type: 3}
@@ -204,7 +204,7 @@ MonoBehaviour:
     cost: 3
     skillEffect: 19
     tier: 2
-    description: "对最后一名存活敌人造成（攻击力+3）点物理伤害。若目标仍存活，再施加1层破绽。"
+    description: "对最后方的敌人造成（攻击力+3）点物理伤害。若目标存活，再施加1层破绽。"
   - number: 22
     displayName: "双人掩护"
     icon: {fileID: 2800000, guid: 7f500a72610a4ecca645fd92dcd8dd61, type: 3}
@@ -213,7 +213,7 @@ MonoBehaviour:
     cost: 3
     skillEffect: 20
     tier: 2
-    description: "自身和身后的队友各获4点护盾。队友半血或以下时，其护盾改为7点。"
+    description: "自身和身后最近的队友各获得4点护盾。若该队友的生命值不超过一半，改为给该队友7点护盾。"
   - number: 23
     displayName: "拔毒急救"
     icon: {fileID: 2800000, guid: 1e349c2ef17c4645b2dbba439cb897eb, type: 3}
@@ -222,7 +222,7 @@ MonoBehaviour:
     cost: 3
     skillEffect: 21
     tier: 2
-    description: "为1名存活友方清除中毒和诅咒，再恢复8点生命值。每清除一种状态，额外恢复2点。"
+    description: "清除1名友方的中毒和诅咒，再为其恢复8点生命值。每清除1种状态，额外恢复2点生命值。"
   - number: 24
     displayName: "冻港回潮"
     icon: {fileID: 2800000, guid: 4a9a57b36fb84d9a8394b8123a1c3aab, type: 3}
@@ -231,7 +231,7 @@ MonoBehaviour:
     cost: 4
     skillEffect: 22
     tier: 1
-    description: "对全体敌人造成（攻击力+1）点魔法伤害，再施加2层寒冷。"
+    description: "对全体敌人各造成（攻击力+1）点魔法伤害，再对存活的目标各施加2层寒冷。"
   - number: 25
     displayName: "铜墙反震"
     icon: {fileID: 2800000, guid: 6cad286e16b94993928c5fce734fb9e8, type: 3}
@@ -240,7 +240,7 @@ MonoBehaviour:
     cost: 4
     skillEffect: 23
     tier: 1
-    description: "获得20点护盾，护盾减少时，对伤害来源方造成等量的伤害。"
+    description: "自身获得20点护盾。该护盾抵挡敌人造成的伤害时，对伤害来源造成等量伤害。"
   - number: 26
     displayName: "守夜灯火"
     icon: {fileID: 2800000, guid: 4572868d0f3b4cd98caea8bee1d1d338, type: 3}
@@ -249,7 +249,7 @@ MonoBehaviour:
     cost: 4
     skillEffect: 24
     tier: 1
-    description: "全体存活友方立即恢复3点生命值。接下来的2个回合开始时，全体存活友方各再恢复2点生命值。"
+    description: "全体友方各恢复3点生命值。接下来2个回合开始时，全体友方各再恢复2点生命值。"
   - number: 27
     displayName: "攻城矢"
     icon: {fileID: 2800000, guid: c9e2120c2e614a628c2486c90d49c133, type: 3}
@@ -258,7 +258,7 @@ MonoBehaviour:
     cost: 6
     skillEffect: 25
     tier: 1
-    description: "移除1名敌人的护盾，对其造成（2×攻击力+4）点物理伤害。与其原站位相邻的存活敌人各受到（攻击力+2）点物理伤害。"
+    description: "移除1名敌人的全部护盾，对其造成（2×攻击力+4）点物理伤害，对其相邻敌人各造成（攻击力+2）点物理伤害。"
   - number: 28
     displayName: "铁壁接管"
     icon: {fileID: 2800000, guid: 91b27089f37e4f988470f39705baf7ae, type: 3}
@@ -267,7 +267,7 @@ MonoBehaviour:
     cost: 6
     skillEffect: 26
     tier: 1
-    description: "替队友承受接下来的3次敌方单体攻击，自身仅受25%伤害，持续2个回合。"
+    description: "本回合和下回合，替队友承受最多3次敌方单体攻击。每次仅承受25%的伤害。"
   - number: 29
     displayName: "未结工钱"
     icon: {fileID: 2800000, guid: 05e53b0be7f946468369a8e473417de8, type: 3}
@@ -276,7 +276,7 @@ MonoBehaviour:
     cost: 7
     skillEffect: 27
     tier: 1
-    description: "使1名阵亡队友以40%最大生命值复活，并获得5点护盾。复活时能量为0，当回合不能行动。"
+    description: "使1名倒下的队友以40%最大生命值复活，并获得5点护盾。该队友能量清零，本回合无法行动。"
   - number: 30
     displayName: "雷暴裁决"
     icon: {fileID: 2800000, guid: e995758a911f44e2a5f880aaabd3f478, type: 3}
@@ -285,7 +285,7 @@ MonoBehaviour:
     cost: 8
     skillEffect: 28
     tier: 1
-    description: "蓄力至下一回合开始。若施法者仍存活且未被眩晕或冰冻，对全体敌人造成（2×攻击力+6）点雷电伤害。"
+    description: "蓄力至下回合开始。若自身仍能攻击且未被眩晕或冰冻，对全体敌人各造成（2×攻击力+6）点雷电伤害。"
   - number: 31
     displayName: "封港连炮"
     icon: {fileID: 2800000, guid: 297a76b3109353fcaaaa94d239d12906, type: 3}
@@ -295,7 +295,7 @@ MonoBehaviour:
     skillEffect: 29
     tier: 0
     rewardBossId: EnemyBlockadeAdmiral
-    description: "对最后两名敌人各造成（攻击力+3）点物理伤害，并对存活目标各施加1层破绽。"
+    description: "对最后方的2名敌人各造成（攻击力+3）点物理伤害，再对存活的目标各施加1层破绽。"
   - number: 32
     displayName: "深水翻涌"
     icon: {fileID: 2800000, guid: b8ac289e35fe56da8e1bef61f5d7c911, type: 3}
@@ -305,7 +305,7 @@ MonoBehaviour:
     skillEffect: 30
     tier: 0
     rewardBossId: EnemyDrownedLanternRay
-    description: "对1名敌人造成（攻击力+3）点魔法伤害。对仍存活的主目标施加3层寒冷，对其余存活敌人各施加1层寒冷。"
+    description: "对1名敌人造成（攻击力+3）点魔法伤害。若目标存活，再施加3层寒冷。无论目标是否倒下，其余敌人各获得1层寒冷。"
   - number: 33
     displayName: "终葬敕令"
     icon: {fileID: 2800000, guid: 3616063dcd5a52eea340036d6293d39b, type: 3}
@@ -315,7 +315,7 @@ MonoBehaviour:
     skillEffect: 31
     tier: 0
     rewardBossId: EnemyNamelessKing
-    description: "对最前方敌人造成（2×攻击力+2）点物理伤害，再对所有存活敌人施加2层诅咒。"
+    description: "对最前方的敌人造成（2×攻击力+2）点物理伤害，再对全体存活的敌人各施加2层诅咒。"
   - number: 34
     displayName: "长夜守祷"
     icon: {fileID: 2800000, guid: c76b664ae1dd518b8279f6a01c096eab, type: 3}
@@ -325,7 +325,7 @@ MonoBehaviour:
     skillEffect: 32
     tier: 0
     rewardBossId: EnemySepulchralMatron
-    description: "清除所有存活友方的负面状态，再各恢复5点生命并获得5点护盾。"
+    description: "清除全体友方的负面状态，再为每名友方恢复5点生命值并提供5点护盾。"
   - number: 35
     displayName: 清轨通令
     icon: {fileID: 2800000, guid: af6b1662df4e5893868631311efccac0, type: 3}
@@ -335,7 +335,7 @@ MonoBehaviour:
     skillEffect: 33
     tier: 0
     rewardBossId: EnemyRoyalEngine
-    description: 对最前两名敌人各造成（攻击力+4）点物理伤害，存活目标各获2层破绽。
+    description: "对最前方的2名敌人各造成（攻击力+4）点物理伤害，再对存活的目标各施加2层破绽。"
   - number: 36
     displayName: 子午过境
     icon: {fileID: 2800000, guid: 4c049954d2f45946af1d40c2801be14d, type: 3}
@@ -345,7 +345,7 @@ MonoBehaviour:
     skillEffect: 34
     tier: 0
     rewardBossId: EnemyAstralGovernor
-    description: 对所有敌人各造成（攻击力+2）点魔法伤害。
+    description: "对全体敌人各造成（攻击力+2）点魔法伤害。"
   - number: 37
     displayName: 全员退火
     icon: {fileID: 2800000, guid: 85863f69cc5a5aceb06066af77ea5e39, type: 3}
@@ -355,7 +355,7 @@ MonoBehaviour:
     skillEffect: 35
     tier: 0
     rewardBossId: EnemyCrucibleRegent
-    description: 为所有存活友方各恢复4点生命并给予6点护盾。
+    description: "全体友方各恢复4点生命值并获得6点护盾。"
   - number: 38
     displayName: "饮鸩强袭"
     icon: {fileID: 2800000, guid: 4f30767ff50158b9848a69712241b776, type: 3}
@@ -364,7 +364,7 @@ MonoBehaviour:
     cost: 1
     skillEffect: 36
     tier: 1
-    description: "消耗全部剩余能量。每消耗1点，对每名敌人施加3层中毒，对自身施加1层中毒。至少需要1点能量。"
+    description: "消耗全部剩余能量。每消耗1点能量，对全体敌人各施加3层中毒，自身获得1层中毒。"
   - number: 39
     displayName: 嗜血追猎
     icon: {fileID: 2800000, guid: fc1c48af8d075962b5f535efec86a5f3, type: 3}
@@ -374,7 +374,7 @@ MonoBehaviour:
     skillEffect: 37
     tier: 0
     rewardBossId: EnemyRedEyeWolf
-    description: 下次攻击造成伤害时，本场战斗增加等同于实际伤害的最大生命和当前生命。
+    description: "下一次攻击造成伤害时，自身最大生命值和当前生命值各增加目标实际损失的生命值，持续至战斗结束。"
   - number: 40
     displayName: 狂怒反扑
     icon: {fileID: 2800000, guid: 3faf984015c35ab48ddc13393f13f2e1, type: 3}
@@ -384,7 +384,7 @@ MonoBehaviour:
     skillEffect: 38
     tier: 0
     rewardBossId: EnemyThornBear
-    description: 进入反扑姿态，下次受到攻击时，对攻击者造成自身攻击力3倍的真实伤害。
+    description: "下一次受到攻击时，对攻击者造成自身攻击力3倍的真实伤害。"
   - number: 41
     displayName: 猩红蛛网
     icon: {fileID: 2800000, guid: 276e2fff7c9752cfbc1a519828b4632a, type: 3}
@@ -394,7 +394,7 @@ MonoBehaviour:
     skillEffect: 39
     tier: 0
     rewardBossId: EnemySilkMother
-    description: 消耗所有剩余能量。对一名敌人施加等同于消耗能量的眩晕层数。
+    description: "消耗全部剩余能量。每消耗1点能量，对同一名敌人施加1层眩晕。首次施加时，本回合结束不减少层数。"
   - number: 42
     displayName: 噬月之吻
     icon: {fileID: 2800000, guid: ce928dfc6b3853af80817bcd2f4eebb2, type: 3}
@@ -403,7 +403,7 @@ MonoBehaviour:
     skillEffect: 40
     tier: 0
     rewardBossId: EnemyMoonBat
-    description: 合成材料，无法学习。可将一本血月猎场首领技能书直接升至终极品质。
+    description: "无法学习。可在合成器中将1本血月猎场首领掉落的技能书直接升至终极品质。"
   - number: 43
     displayName: 亡者归途
     icon: {fileID: 2800000, guid: 6ffec660673a50818d701c83b08ff687, type: 3}
@@ -413,7 +413,7 @@ MonoBehaviour:
     skillEffect: 41
     tier: 0
     rewardBossId: EnemyHeadlessRider
-    description: 复活一名倒下的队友，恢复一半最大生命，本场攻击翻倍。
+    description: "使1名倒下的队友以50%最大生命值复活。该队友的攻击力变为原来的2倍，持续至战斗结束。"
   - number: 44
     displayName: 双生共猎
     icon: {fileID: 2800000, guid: a64e1751f1b25a37933a384997219699, type: 3}
@@ -423,7 +423,7 @@ MonoBehaviour:
     skillEffect: 42
     tier: 0
     rewardBossId: EnemyTwinHunter
-    description: 若己方阵列有空位，召唤自身的战斗分身。分身战后消失。
+    description: "在己方空位召唤1个自身的分身，持续至战斗结束。"
   - number: 45
     displayName: 终焉预言
     icon: {fileID: 2800000, guid: 3ac31f7a809b5a95b6ed159ffee82afc, type: 3}
@@ -433,4 +433,4 @@ MonoBehaviour:
     skillEffect: 43
     tier: 0
     rewardBossId: EnemyBloodProphet
-    description: 对一名敌人施加终焉诅咒。每回合开始时受到最大生命值10%的真实伤害。
+    description: "对1名敌人施加1层终焉诅咒。回合开始时，目标受到自身最大生命值10%的真实伤害。同一目标只保留较高层数。"

@@ -25,7 +25,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 11
   traitPower: 0
-  traitText: "每场战斗首次受到致命伤害时，恢复全部生命。此后本场战斗中，攻击力、防御力和特防翻倍。"
+  traitText: "每场战斗首次受到致命伤害时，恢复全部生命值。自身攻击力、防御力和特防变为原来的2倍，持续至战斗结束。"
   personality: 1
   attack: 8
   defense: 2

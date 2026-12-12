@@ -35,22 +35,22 @@
 
 ![商店预览](Previews/DockShop.png)
 
-柜台、货架和室内背景位于 `Art/Shop/`。柜台后的女说书人和人才市场共用 `StoryEvents/Cast/` 下的素材。站姿按 4 × 4 排列，半身表情按 8 × 8 排列，每种表情占连续两行，共 16 帧。
+柜台、货架和室内背景位于 `Art/MiniatureWorld/Resources/Miniatures/`。柜台后的女说书人和人才市场共用 `StoryEvents/Cast/` 下的素材。站姿按 4 × 4 排列，半身表情按 8 × 8 排列，每种表情占连续两行，共 16 帧。
 
 | 素材 | 用途 |
 | --- | --- |
-| [DockShop-Interior.png](../Assets/RaidPartyManager/Art/Shop/DockShop-Interior.png) | 码头商店室内背景 |
+| [Chandlery.png](../Assets/RaidPartyManager/Art/MiniatureWorld/Resources/Miniatures/Sky/Chandlery.png) | 码头商店室内背景 |
 | [BrokerIdle.png](../Assets/RaidPartyManager/Art/DockPlayhouse/Resources/StoryEvents/Cast/BrokerIdle.png) | 女说书人 16 帧待机 |
 | [BrokerPortraits.png](../Assets/RaidPartyManager/Art/DockPlayhouse/Resources/StoryEvents/Cast/BrokerPortraits.png) | 看货和成交时的说书人半身像 |
-| [DockShop-Shelf.png](../Assets/RaidPartyManager/Art/Shop/DockShop-Shelf.png) | 四格透明货架 |
-| [DockShop-Counter.png](../Assets/RaidPartyManager/Art/Shop/DockShop-Counter.png) | 透明收银台 |
+| [ChandlerShelf.png](../Assets/RaidPartyManager/Art/MiniatureWorld/Resources/Miniatures/Set/ChandlerShelf.png) | 货架布景 |
+| [CounterJoinery.png](../Assets/RaidPartyManager/Art/MiniatureWorld/Resources/Miniatures/Set/CounterJoinery.png) | 柜台木纹 |
 
 Play Mode 用例 `DockShopTests` 覆盖菜单入口、随机商品构成、浮动售价、三种表情、柜台镜头推进与退回、长按取消、购买扣款、共享背包、余额不足和重复购买保护。表情用例比较实际渲染到屏幕的面部像素，确认悬停后可见画面发生变化并能回到基础微笑。
 
 <details>
 <summary>ImageGen 生成提示词</summary>
 
-背景、三表情图集、货架和收银台由内置 ImageGen 分别生成，以 `Art/BattleBackgrounds/01-MistboundDocks.png` 为风格参考。大笑立绘以三表情图集的右侧一帧为参考，通过内置 ImageGen 编辑。
+背景、三表情图集、货架和收银台由内置 ImageGen 分别生成，以早期的弥雾码头场景为风格参考。大笑立绘以三表情图集的右侧一帧为参考，通过内置 ImageGen 编辑。
 
 ### DockShop-Interior
 

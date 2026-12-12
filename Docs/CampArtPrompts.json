@@ -1,5 +1,6 @@
 {
   "tool": "image_gen.imagegen",
+  "portrait_reference_revision": "f089108fefe63ee112d28d14afe1c5fc1367dfe3",
   "mode": "edit reference portraits for seated characters; generate campfire; generate background from layout and style references",
   "seatedDirection": "screen right, three-quarter front face; mirrored at runtime for seats 1 and 2",
   "jobs": [

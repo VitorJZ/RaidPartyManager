@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "感电棱镜"
   effect: 41
   icon: {fileID: 2800000, guid: 314b97ecd4ad46ebb25042a95f523bb2, type: 3}
-  description: "目标和装备者每有1层状态，攻击额外造成1次1点的雷电伤害"
+  description: "攻击时，装备者和目标身上的状态合计每有1层，额外造成1次雷电伤害，每次1点。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

@@ -25,7 +25,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 1
   traitPower: 7
-  traitText: "单次受到的伤害不超过7点"
+  traitText: "每次受到的伤害最多为7点。"
   evolutions:
   - {fileID: 11400000, guid: 0354e84d6544423e9577a8e0a4bf1582, type: 2}
   - {fileID: 11400000, guid: 255038b3b0884c28aef2bd783dd27513, type: 2}

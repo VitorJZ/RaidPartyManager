@@ -27,6 +27,33 @@ namespace RaidPartyManager.Tests
         }
 
         [Test]
+        public void SkillDescriptionsIncludeActualValuesAtEveryQuality()
+        {
+            var catalog = LoadSkills();
+            foreach (var quality in new[] { ItemQuality.Standard, ItemQuality.Gold, ItemQuality.Diamond })
+            {
+                var books = catalog.Skills.Select(s => s.ToBook())
+                    .Where(book => quality == ItemQuality.Standard || book.CanFuse)
+                    .Select(book => (SkillBookDefinition)book.WithQuality(quality)).ToArray();
+                foreach (var book in books)
+                {
+                    Assert.That(book.Description, Does.EndWith("。"), book.Name);
+                    Assert.That(book.Description, Does.Not.Contain("法术伤害"), book.Name);
+                    Assert.That(book.Description, Does.Not.Contain("生命上限"), book.Name);
+                }
+                int scale = quality switch { ItemQuality.Gold => 2, ItemQuality.Diamond => 4, _ => 1 };
+                string Text(SkillEffect effect) => books.First(book => book.SkillEffect == effect).Description;
+                Assert.That(Text(SkillEffect.WarCry), Does.Contain($"{2 * scale}倍伤害"));
+                Assert.That(Text(SkillEffect.VenomSurge), Does.Contain($"各施加{3 * scale}层中毒")
+                    .And.Contain($"自身获得{scale}层中毒"));
+                Assert.That(Text(SkillEffect.DeepwaterSurge), Does.Contain($"其余敌人各获得{scale}层寒冷"));
+                Assert.That(Text(SkillEffect.FleshFeast), Does.Contain($"最大生命值永久+{scale}"));
+                Assert.That(Text(SkillEffect.DoomProphecy), Does.Contain($"{scale}层终焉诅咒")
+                    .And.Contain($"{10 * scale}%"));
+            }
+        }
+
+        [Test]
         public void EveryLearnedSkillHasAUniqueImportedEffectStrip()
         {
             var effects = LoadSkills().Skills.Where(skill => skill.Requirement != SkillRequirement.Unlearnable).Select(skill => skill.BattleEffect).ToArray();

@@ -9,7 +9,7 @@ namespace RaidPartyManager.Presentation
     // draw, shuffle or purchase. The table stays between the prompt and actions.
     internal static class RetroEvents
     {
-        private const int Ink = 0x0f, White = 0x30, Gold = 0x28, Brass = 0x17, Cloth = 0x01;
+        private const int Ink = 0x0f, White = 0x30, Gold = 0x38, Brass = 0x17;
         private static readonly string[] HatKeys = { "hat-0", "hat-1", "hat-2" };
         private static readonly string[] Positions = { "左", "中", "右" };
 
@@ -53,12 +53,12 @@ namespace RaidPartyManager.Presentation
             int tick = (int)(time * 8);
             if (visit.Event == AdventureEventKind.HatTrick && root.Q<HatGameView>() is { Visit: { } hand } hats)
             {
-                Table(c);
+                Tags(c, 0x23);
                 Hats(c, hats, hand, tick);
             }
             else if (visit.Kind == NodeKind.TreasureChest && root.Q<TreasureChestView>() != null)
             {
-                Table(c);
+                Tags(c, 0x27);
                 bool shown = root.Q("chest-reward-0") != null;
                 Chest(c, 128, 116, Brass, visit.TreasureOpened);
                 if (shown)
@@ -76,7 +76,7 @@ namespace RaidPartyManager.Presentation
             }
             else if (visit.Event == AdventureEventKind.Auction && root.Q<AuctionTableView>() != null)
             {
-                Table(c);
+                Tags(c, 0x15);
                 for (int i = 0; i < 3; i++)
                 {
                     int x = Slot(i);
@@ -90,7 +90,7 @@ namespace RaidPartyManager.Presentation
             }
             else if (visit.Event == AdventureEventKind.Alchemist && root.Q("potion-table") != null)
             {
-                Table(c);
+                Tags(c, 0x2c);
                 for (int i = 0; i < visit.Potions.Count; i++)
                 {
                     var bottle = root.Q("event-potion-" + i);
@@ -103,7 +103,6 @@ namespace RaidPartyManager.Presentation
             }
             else if (visit.ShopRecruitment is { } wheel && root.Q<ShopPriceCounter>() is { } price)
             {
-                Table(c);
                 Wheel(c, root, wheel, price.Price, time);
             }
             else return false;
@@ -112,12 +111,13 @@ namespace RaidPartyManager.Presentation
 
         private static int Slot(int index) => 52 + 76 * index;
 
-        private static void Table(NesCanvas c)
+        // Leave the set visible behind the props. Only the labels need an opaque backing.
+        private static void Tags(NesCanvas c, int trim)
         {
-            c.Window(9, 78, 238, 68, Brass, Cloth);
-            c.Rect(12, 127, 232, 16, Ink);
-            for (int x = 13; x < 244; x += 8)
-                c.Rect(x, 126, 6, 1, Gold);
+            c.Rect(9, 125, 238, 20, Ink);
+            c.Rect(11, 125, 234, 1, trim);
+            c.Rect(11, 144, 234, 1, trim);
+            for (int x = 13; x < 244; x += 8) c.Rect(x, 126, 5, 1, Brass);
         }
 
         private static void Tag(NesCanvas c, int x, string words, bool lit)
@@ -201,19 +201,19 @@ namespace RaidPartyManager.Presentation
             // also mean insufficient funds; wait for the actual cast to arrive.
             var last = wheel.Candidates.Count == 0 ? null : wheel.Candidates[^1];
             bool spinning = last != null && root.Q("shop-recruit-actor-" + last.Id) == null;
-            c.Rect(16, 84, 224, 40, Ink);
+            c.Window(79, 85, 98, 24, 0x27);
+            c.Centre(91, $"转动 {price:00} 金币", Gold);
             for (int i = 0; i < wheel.Slots.Count; i++)
             {
                 var candidate = wheel.Slots[i];
                 if (candidate == null) continue;
-                int x = 30 + i * 28;
+                int x = 23 + i * 30;
                 bool available = wheel.IsAvailable(candidate) || spinning && candidate == last;
                 bool lit = spinning ? (int)(time * 16) % 8 == i : last == candidate;
-                c.Window(x - 14, 85, 28, 38, lit ? Gold : available ? 0x11 : 0x00);
-                if (available || lit) RetroCast.Draw(c, candidate.Id, candidate.Name, x, 118, 24, false, time);
-                else c.Text(x - 3, 97, "-", 0x10);
+                c.Window(x - 15, 112, 30, 35, lit ? Gold : available ? 0x21 : 0x00, lit ? 0x07 : Ink);
+                if (available || lit) RetroCast.Draw(c, candidate.Id, candidate.Name, x, 141, 24, false, time);
+                else c.Text(x - 3, 123, "-", 0x10);
             }
-            Tag(c, 128, $"转动 {price:00} 金币", true);
         }
     }
 }

@@ -71,6 +71,63 @@ namespace RaidPartyManager.Tests
             if (skipGuide && root.Q("skip-departure-guide") != null) Press(root, "skip-departure-guide");
         }
 
+        [UnityTest]
+        public IEnumerator RetroFinalBattleCountdownStaysBesideTheRouteName()
+        {
+            yield return SceneManager.LoadSceneAsync("MainMenu");
+            yield return null;
+            Press(Root<PrototypeSceneMenu>(), "open-route");
+            yield return WaitScene("EventSelect");
+            var hub = Root<AdventureEventHub>();
+            ConfirmFirstPair(hub);
+            yield return WaitForRoadstone(hub);
+            var assembly = typeof(AdventureEventHub).Assembly;
+            var mode = assembly.GetType("RaidPartyManager.Presentation.RetroMode").GetProperty("Enabled", PrivateStatic);
+            var previous = mode.GetValue(null);
+            bool hadPreference = PlayerPrefs.HasKey("Art.RetroMode");
+            try
+            {
+                mode.SetValue(null, true);
+                yield return new WaitForSecondsRealtime(.5f);
+                var deadline = hub.Q<Label>("run-payroll-deadline");
+                Assert.That(deadline.text, Is.EqualTo($"距离决战 {CurrentRoute().DaysUntilFinalPayroll} 天"));
+                var frame = (Texture2D)hub.panel.visualTree.Q("retro-screen").Q<Image>().image;
+                var palette = (Color32[])assembly.GetType("RaidPartyManager.Presentation.NesCanvas")
+                    .GetField("Palette", PrivateStatic).GetValue(null);
+                // 讨伐路线 takes 48 pixels, then a six-pixel gap before the countdown.
+                Assert.That(frame.GetPixels(59, 226, 12, 12).Any(pixel => ((Color32)pixel).Equals(palette[0x2c])), Is.True);
+                RetroModeTests.CheckRouteSigns();
+            }
+            finally
+            {
+                mode.SetValue(null, previous);
+                if (!hadPreference)
+                {
+                    PlayerPrefs.DeleteKey("Art.RetroMode");
+                    PlayerPrefs.Save();
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator RetroCampKeepsEquipmentInFormationOrderAndColors()
+        {
+            yield return OpenMenu();
+            var hub = Object.FindAnyObjectByType<AdventureEventHub>();
+            var data = ((AdventureContentAsset)typeof(AdventureEventHub).GetField("assets", Private).GetValue(hub)).Encounter;
+            var crew = data.CharacterCatalog.Where(c => c.RosterNumber > 0 && c.PositionSlots == 1).Take(3);
+            run.Party.ResetRoster(crew.Select((c, i) => new PartyMemberStart("crew-" + i, c, i + 1, c.BaseStats.Health)));
+            Assert.That(run.Party.TryPlace("crew-1", null), Is.True);
+            var item = data.StartingEquipment.First(e => !e.IsPotion && e.Effect != EquipmentEffect.TreeRoot);
+            int first = run.Party.Inventory.Count;
+            foreach (var member in run.Party.Members)
+                Assert.That(run.Party.TryEquip(member.Id, 0, run.Party.AddEquipment(item).Id), Is.True);
+            run.Party.AddEquipment(item);
+            Press(Root<AdventureEventHub>(), "inspect-node-Camp");
+            yield return WaitScene("Camp");
+            yield return RetroModeTests.CheckCampFormation(Root<CampPrototype>(), first);
+        }
+
         private IEnumerator OpenMenu()
         {
             yield return SceneManager.LoadSceneAsync("MainMenu"); yield return null;
@@ -174,6 +231,8 @@ namespace RaidPartyManager.Tests
                 Assert.That(codex.Q<TextField>("codex-search").value, Is.Empty);
                 Press(codex, "codex-entry-" + enemy.Id);
                 Assert.That(codex.Q<Label>("codex-name").text, Is.EqualTo(enemy.Name));
+                Assert.That(codex.Q<Label>("codex-trait").text, Is.EqualTo(enemy.TraitText));
+                Assert.That(codex.Query<Label>().ToList().Any(label => label.text == "战斗机制"), Is.True);
                 Assert.That(codex.Q<Label>("codex-biography").text, Is.Not.Empty);
                 Press(codex, "codex-contents");
                 Press(codex, "codex-chapter-equipment");
@@ -219,12 +278,14 @@ namespace RaidPartyManager.Tests
             var root = Root<PrototypeSceneMenu>();
             var codex = root.Q<Button>("open-codex");
             var settings = root.Q<Button>("open-settings");
+            var quit = root.Q<Button>("quit-game");
             var route = root.Q<Button>("open-route");
             Assert.That(route.Q<Image>("open-route-icon").image, Is.Not.Null);
             Assert.That(codex.Q<Image>("open-codex-icon").image, Is.Not.Null);
             Assert.That(settings.Q<Image>("open-settings-icon").image, Is.Not.Null);
+            Assert.That(quit.Q<Image>("quit-game-icon").image, Is.Not.Null);
 
-            bool staggered = false, routeFirst = false, settingsLast = false;
+            bool staggered = false, routeFirst = false, quitLast = false;
             float deadline = Time.realtimeSinceStartup + 5;
             while (Time.realtimeSinceStartup < deadline)
             {
@@ -233,23 +294,30 @@ namespace RaidPartyManager.Tests
                 if (difference > .15f) staggered = true;
                 var first = route.parent.style.opacity.value;
                 var book = codex.parent.style.opacity.value;
-                var last = settings.parent.style.opacity.value;
+                var last = quit.parent.style.opacity.value;
                 Assert.That(first, Is.GreaterThanOrEqualTo(book));
                 Assert.That(book, Is.GreaterThanOrEqualTo(last));
                 routeFirst |= first > 0 && book == 0;
-                settingsLast |= book > 0 && last == 0;
-                if (last >= 1 && settings.parent.style.scale.value.value.x == 1) break;
+                quitLast |= book > 0 && last == 0;
+                if (last >= 1 && quit.parent.style.scale.value.value.x == 1) break;
             }
             Assert.That(staggered, Is.True);
-            Assert.That(routeFirst && settingsLast, Is.True);
+            Assert.That(routeFirst && quitLast, Is.True);
             Assert.That(route.parent.style.opacity.value, Is.EqualTo(1));
             Assert.That(settings.parent.style.opacity.value, Is.EqualTo(1));
             Assert.That(settings.pickingMode, Is.EqualTo(PickingMode.Position));
             Assert.That(codex.worldBound.xMax, Is.LessThan(settings.worldBound.xMin));
-            Assert.That(settings.worldBound.xMax, Is.LessThanOrEqualTo(root.worldBound.xMax));
+            Assert.That(settings.worldBound.xMax, Is.LessThan(quit.worldBound.xMin));
+            Assert.That(quit.worldBound.xMax, Is.LessThanOrEqualTo(root.worldBound.xMax));
             if (root.layout.width >= root.layout.height)
                 Assert.That(route.worldBound.xMax, Is.LessThan(codex.worldBound.xMin));
 
+            Press(root, "quit-game");
+            Assert.That(root.Q<Button>("confirm-quit-game").text, Is.EqualTo("确定退出"));
+            Assert.That(root.Q("main-menu").enabledInHierarchy, Is.False);
+            Press(root, "cancel-quit-game");
+            Assert.That(root.Q("quit-game-confirmation"), Is.Null);
+            Assert.That(root.Q("main-menu").enabledInHierarchy, Is.True);
             codex.Focus();
             Assert.That(codex.style.scale.value.value.x, Is.EqualTo(1.06f).Within(.001f));
             Press(root, "open-codex");
@@ -261,6 +329,10 @@ namespace RaidPartyManager.Tests
             Assert.That(settings.style.scale.value.value.x, Is.EqualTo(1.06f).Within(.001f));
             Press(root, "open-settings");
             Assert.That(settings.style.scale.value.value.x, Is.EqualTo(1f).Within(.001f));
+            Press(root, "settings-quit-game");
+            Assert.That(root.Q("run-settings").enabledInHierarchy, Is.False);
+            Press(root, "cancel-quit-game");
+            Assert.That(root.Q("run-settings").enabledInHierarchy, Is.True);
             Press(root, "close-settings");
             Assert.That(settings.style.scale.value.value.x, Is.EqualTo(1f).Within(.001f));
         }
@@ -948,7 +1020,7 @@ namespace RaidPartyManager.Tests
             yield return null;
             Assert.That(Object.FindAnyObjectByType<BattlePrototype>(), Is.Not.Null);
             Assert.That(GameObject.Find("Cyclorama"), Is.Not.Null);
-            var floor = Resources.Load<Texture2D>("Clockwork/IronDeck");
+            var floor = Resources.Load<Texture2D>("Miniatures/Set/IronDeck");
             Assert.That(floor.wrapModeU, Is.EqualTo(TextureWrapMode.Repeat));
             Assert.That(floor.wrapModeV, Is.EqualTo(TextureWrapMode.Repeat));
             Press(Root<BattlePrototype>(), "start");
@@ -2147,7 +2219,9 @@ namespace RaidPartyManager.Tests
             var root = Root<AdventureEventHub>();
             Press(root, "inspect-event-AscensionTrial");
             Assert.That(run.EvolutionCandidates.Count, Is.GreaterThan(0));
-            Assert.That(root.Q<Button>("event-trial-gift").Q<Image>(), Is.Null, "The gift stays wrapped until chosen.");
+            var gift = root.Q<Button>("event-trial-gift");
+            Assert.That(gift.Query<Image>().ToList().All(image => image.parent.name == "sign-rope"), Is.True,
+                "Only the sign's hanging rings may be visible. The gift stays wrapped until chosen.");
             yield return WaitForShow();
             var scenery = GameObject.Find("Event backcloth");
             var deck = GameObject.Find("Service theatre/Stage floor");
@@ -2172,6 +2246,7 @@ namespace RaidPartyManager.Tests
             var candidates = run.EvolutionCandidates;
             Assert.That(root.Q("evolution-choices").Query<Button>().ToList().Select(button => button.name),
                 Is.EquivalentTo(candidates.Select(member => $"pick-evolution-member-{member.Id}")));
+            yield return RetroModeTests.CheckTrialPrompt();
             var member = candidates.First();
             var forms = run.EvolutionForms(member.Id);
             string old = member.Character.Id;
@@ -2447,6 +2522,13 @@ namespace RaidPartyManager.Tests
             var original = CurrentRoute();
             original.Party.AddGold(47);
             var members = original.Party.Members.Select(member => member.Character.Id).ToArray();
+            var hub = Root<AdventureEventHub>();
+            Press(hub, "open-settings");
+            Press(hub, "settings-quit-game");
+            Assert.That(hub.Q<Button>("confirm-quit-game").text, Is.EqualTo("保存并退出游戏"));
+            Press(hub, "cancel-quit-game");
+            Press(hub, "close-settings");
+            Assert.That(File.Exists(savePath), Is.False);
             if (saveToDisk)
                 SaveAndExit(Root<AdventureEventHub>());
             else
@@ -2462,6 +2544,10 @@ namespace RaidPartyManager.Tests
             menu = Root<PrototypeSceneMenu>();
             Assert.That(menu.Q<Button>("open-route").text, Is.EqualTo("继续讨伐"));
             Assert.That(menu.Q<Button>("new-route").text, Is.EqualTo("开始新讨伐"));
+            Press(menu, "quit-game");
+            Assert.That(menu.Q<Button>("confirm-quit-game").text, Is.EqualTo(saveToDisk ? "确定退出" : "保存并退出游戏"));
+            Press(menu, "cancel-quit-game");
+            Assert.That(File.Exists(savePath), Is.EqualTo(saveToDisk));
             Press(menu, "new-route");
             Assert.That(menu.Q("new-route-confirmation"), Is.Not.Null);
             Press(menu, "cancel-new-route");
@@ -2696,6 +2782,7 @@ namespace RaidPartyManager.Tests
 
             Assert.That(battle.Q("battle-scoreboard"), Is.Not.Null);
             Assert.That(battle.Q("floor-rating-chart") != null, Is.EqualTo(boss));
+            yield return RetroModeTests.CheckSettlement(battle, "leave-battle-ratings");
             if (boss)
             {
                 Assert.That(run.FloorBattles.Single().Kind, Is.EqualTo(NodeKind.Boss));
@@ -3017,9 +3104,9 @@ namespace RaidPartyManager.Tests
             Assert.That(root.Q("run-final-battle-hint"), Is.Null);
             Press(root, "open-party-editor");
             var editor = root.Q("party-editor");
-            Assert.That(editor.style.backgroundImage.value.texture.name, Is.EqualTo("PartyStatusBackdrop"));
+            Assert.That(editor.style.backgroundImage.value.texture.name, Is.EqualTo("ChartRoom"));
             Press(root, "roster-display");
-            Assert.That(editor.style.backgroundImage.value.texture.name, Is.EqualTo("PartyContractsBackdrop"));
+            Assert.That(editor.style.backgroundImage.value.texture.name, Does.StartWith("PartyContractsBackdrop"));
             yield return null;
             var employeeCard = root.Q<Button>("edit-member-" + employee.Id);
             Down(employeeCard);
@@ -3058,6 +3145,7 @@ namespace RaidPartyManager.Tests
             var type = typeof(BattlePrototype);
             var content = (EncounterData)type.GetField("content", Private).GetValue(scene);
             var mother = content.EnemyRoster.Single(character => character.Id == BloodMoonHunt.Spider);
+            var guard = mother.EnemyBehavior.Reinforcement;
             var model = content.Party.First().Character;
             var attack = new ActionDefinition("rear", "后排射击", ActionKind.Attack, TargetRule.RearEnemy, 0);
             var archer = new CharacterDefinition(model.Id, model.Name, Profession.Archer, model.Personality,
@@ -3065,18 +3153,16 @@ namespace RaidPartyManager.Tests
             type.GetField("run", Private).SetValue(scene, new PartyRun(
                 new[] { new PartyMemberStart("hunter", archer, 1, 200) }, System.Array.Empty<EquipmentDefinition>()));
             type.GetField("enemyRun", Private).SetValue(scene, new PartyRun(
-                new[] { new PartyMemberStart("mother", mother, 1, mother.BaseStats.Health) }, System.Array.Empty<EquipmentDefinition>()));
+                new[] { new PartyMemberStart("mother", mother, 1, mother.BaseStats.Health),
+                    new PartyMemberStart("first-guard", guard, 3, guard.BaseStats.Health),
+                    new PartyMemberStart("second-guard", guard, 4, guard.BaseStats.Health) }, System.Array.Empty<EquipmentDefinition>()));
             type.GetMethod("ResetDemo", Private).Invoke(scene, new object[] { false });
             FastBattle();
             var root = Root<BattlePrototype>();
             Press(root, "start");
 
             Image SpiderAt(int slot) => root.Q("enemy-position-" + slot)?.Q<Image>("battle-sprite");
-            Assert.That(SpiderAt(3), Is.Null);
-            Assert.That(SpiderAt(4), Is.Null);
             float deadline = Time.realtimeSinceStartup + 12;
-            while ((SpiderAt(3) == null || SpiderAt(4) == null) && Time.realtimeSinceStartup < deadline)
-                yield return null;
             var first = SpiderAt(4);
             Assert.That(first?.image?.name, Is.EqualTo("BloodSilkGuard-Combat-8f"));
             Assert.That(SpiderAt(3)?.image?.name, Is.EqualTo("BloodSilkGuard-Combat-8f"));
@@ -3089,7 +3175,7 @@ namespace RaidPartyManager.Tests
         }
 
         [UnityTest]
-        public IEnumerator RestoredHuntRewardsLetThePlayerPickTwoRegularItemsAndOneExclusive()
+        public IEnumerator RestoredHuntRewardsLetThePlayerPickOneRegularItemAndOneExclusive()
         {
             yield return SceneManager.LoadSceneAsync("MainMenu");
             yield return null;
@@ -3123,22 +3209,24 @@ namespace RaidPartyManager.Tests
             var regular = run.Current.Battle.RegularEquipment;
             int gearBefore = run.Party.Inventory.Count;
             Assert.That(root.Q("regular-loot-choices").childCount, Is.EqualTo(3));
-            Assert.That(root.Q<Label>("regular-loot-choice-count").text, Does.Contain("3 选 2"));
+            Assert.That(root.Q<Label>("regular-loot-choice-count").text, Does.Contain("3 选 1"));
+            Assert.That(root.Q("settlement-recovery"), Is.Null);
             Assert.That(regular.Options.Take(2).Select(item => item.Id), Is.EqualTo(saved.BattleReward.RegularChoices.Skip(1)));
             Assert.That(regular.Options.Select(item => item.Tier), Is.All.LessThanOrEqualTo(2));
             Assert.That(root.Q<Label>("loot-choice-count").text, Does.Contain("2 选 1"));
             Assert.That(root.Q("claim-route-loot-2"), Is.Null);
             int books = run.Party.SkillBooks.Count;
+            yield return RetroModeTests.CheckSettlement(root, "claim-gold",
+                ("claim-route-loot-0", run.Current.Rewards[0]), ("claim-route-loot-1", run.Current.Rewards[1]),
+                ("claim-regular-loot-0", regular.Options[0]));
             Press(root, "claim-route-loot-1");
             Assert.That(run.Party.SkillBooks.Count, Is.EqualTo(books + 1));
             Assert.That(root.Q("loot-choice-count"), Is.Null);
             Assert.That(root.Q("regular-loot-choices").childCount, Is.EqualTo(3));
             Press(root, "claim-regular-loot-2");
-            Assert.That(root.Q("regular-loot-choices").childCount, Is.EqualTo(2));
-            Assert.That(root.Q<Label>("regular-loot-choice-count").text, Does.Contain("还可选 1 件"));
-            Press(root, "claim-regular-loot-0");
             Assert.That(root.Q("regular-loot-choices"), Is.Null);
-            Assert.That(run.Party.Inventory.Count, Is.EqualTo(gearBefore + 2));
+            Assert.That(root.Q("regular-loot-choice-count"), Is.Null);
+            Assert.That(run.Party.Inventory.Count, Is.EqualTo(gearBefore + 1));
             Assert.That(root.Q("claim-gold"), Is.Not.Null);
         }
 
@@ -3322,8 +3410,7 @@ namespace RaidPartyManager.Tests
             Assert.That(Root<DockTown>().Q<Button>("town-service-Recruit").enabledInHierarchy, Is.True);
         }
 
-        [UnityTest]
-        public IEnumerator GraveyardTownServicesAndTreasureUseTheSameDistrict()
+        private IEnumerator OpenGraveyardTownBeforeChest()
         {
             yield return SceneManager.LoadSceneAsync("MainMenu");
             yield return null;
@@ -3348,18 +3435,27 @@ namespace RaidPartyManager.Tests
             yield return WaitForRoadstone(Root<AdventureEventHub>());
             Press(Root<AdventureEventHub>(), "route-choice-0");
             yield return WaitScene("Town");
+        }
+
+        [UnityTest]
+        public IEnumerator RetroTownRequiresConfirmationBeforeAdvancingTheDay()
+        {
+            yield return OpenGraveyardTownBeforeChest();
+            var town = Root<DockTown>();
+            Press(town, "dismiss-facility-guide");
+            var route = (AdventureRun)Flow.GetProperty("Active", PrivateStatic).GetValue(null);
+            yield return RetroModeTests.CheckTownExit(town, route);
+        }
+
+        [UnityTest]
+        public IEnumerator GraveyardTownServicesAndTreasureUseTheSameDistrict()
+        {
+            yield return OpenGraveyardTownBeforeChest();
             AssertTexture("Cemetery square", "MourningSquare");
-            var backdrop = GameObject.Find("Service theatre/Cemetery square").GetComponent<MeshRenderer>();
-            var animation = new System.Collections.Generic.HashSet<Texture>();
-            var paint = new MaterialPropertyBlock();
-            float until = Time.realtimeSinceStartup + 3f;
-            while (animation.Count < 6 && Time.realtimeSinceStartup < until)
-            {
-                backdrop.GetPropertyBlock(paint);
-                animation.Add(paint.GetTexture("_MainTex"));
-                yield return null;
-            }
-            Assert.That(animation.Count, Is.EqualTo(6));
+            var lamp = GameObject.Find("Service theatre/Miniature scenery/Pendulum").transform;
+            var angle = lamp.localRotation;
+            yield return new WaitForSecondsRealtime(.32f);
+            Assert.That(lamp.localRotation, Is.Not.EqualTo(angle));
             string[] facades = { "HiringOffice", "Chandlery", "KeepersRest", "GraveyardTavern" };
             for (int i = 0; i < facades.Length; i++) AssertTexture("Facility " + i, facades[i]);
 
@@ -3372,7 +3468,7 @@ namespace RaidPartyManager.Tests
             Press(Root<DockTown>(), "town-service-Shop");
             yield return WaitScene("DockShop");
             AssertTexture("Cemetery chandlery", "WakeShop");
-            AssertTexture("Shop route sign return-event-select/Route emblem", art.NodeIcon(NodeKind.Town).name);
+            AssertTexture("Shop route sign return-event-select/Route emblem", TownEmblem().name);
             ClickFacilityExit(Root<DockShop>());
             yield return WaitScene("Town");
 
@@ -3444,9 +3540,12 @@ namespace RaidPartyManager.Tests
                 ClickTownSign(root, buttons[0]);
             }
 
+            Texture2D TownEmblem() => (Texture2D)Flow.Assembly.GetType("RaidPartyManager.Presentation.MiniatureInk")
+                .GetMethod("Paint", PrivateStatic).Invoke(null, new object[] { art.NodeIcon(NodeKind.Town) });
+
             void ClickTownSign(VisualElement root, Button button)
             {
-                Assert.That(button.Q<Image>("route-node-icon").image, Is.SameAs(art.NodeIcon(NodeKind.Town)));
+                Assert.That(button.Q<Image>("route-node-icon").image, Is.SameAs(TownEmblem()));
                 Assert.That(button.tooltip, Is.EqualTo("点击返回城镇"));
                 Assert.That(button.worldBound.center.x, Is.EqualTo(root.worldBound.center.x).Within(2), button.name);
                 Assert.That(button.worldBound.center.y, Is.LessThan(root.worldBound.yMin + root.worldBound.height * .35f), button.name);

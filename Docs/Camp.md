@@ -17,8 +17,8 @@
 
 ## 美术资产
 
-- `Assets/RaidPartyManager/Art/Camp/Camp-Background.png`：完整营地背景、两根木头和石围火塘。
-- `Assets/RaidPartyManager/Art/Camp/Camp-Fire.png`：透明背景的独立篝火。
+- [营地背景](../Assets/RaidPartyManager/Art/MiniatureWorld/Resources/Miniatures/Sky/Camp.png)与坐姿角色、篝火分层显示。
+- [篝火动画](../Assets/RaidPartyManager/Art/ServiceStages/PaperHearth-Cels.png)与营地光源同步播放。
 - `Assets/RaidPartyManager/Art/Camp/Seated/`：35 名角色各一张 1:1 透明坐姿 PNG。角色保留原立绘的脸、发型、服饰、盔甲和代表物，膝盖自然弯曲，双手放在腿上或膝前，面部保持可见。
 - 每个 `CharacterAsset` 的 `campSeatedSprite` 对应其坐姿，`EncounterData.CampSpriteFor` 供场景读取。
 - [完整坐姿总览](Previews/CampRoster.jpg)、[营地实机预览](Previews/Camp.png)、[原始布局参考](References/Camp-Layout.png)。

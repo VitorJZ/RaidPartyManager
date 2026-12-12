@@ -54,8 +54,10 @@ namespace RaidPartyManager.Tests
                     Assert.That(enemies.Take(bossCount).Select(e => e.Character.Id), Is.All.EqualTo(expected));
                     var escorts = enemies.Skip(bossCount).ToArray();
                     int emptySlots = Rules.Positions - bossCount * enemies[0].Character.PositionSlots;
-                    Assert.That(escorts.Length, Is.EqualTo(expected == BloodMoonHunt.Spider ? 0 : emptySlots));
-                    Assert.That(escorts.Select(e => e.Character.Id), Is.All.EqualTo(BloodMoonHunt.Envoy));
+                    Assert.That(escorts.Length, Is.EqualTo(emptySlots));
+                    Assert.That(escorts.Select(e => e.Position), Is.EqualTo(Enumerable.Range(Rules.Positions - emptySlots + 1, emptySlots)));
+                    Assert.That(escorts.Select(e => e.Character.Id),
+                        Is.All.EqualTo(expected == BloodMoonHunt.Spider ? BloodMoonHunt.SilkGuard : BloodMoonHunt.Envoy));
                     Assert.That(escorts.Select(e => e.Character.Rank), Is.All.EqualTo(EnemyRank.Elite));
                 }
                 var request = run.Party.BeginBattle(enemies, 400, null);
@@ -63,9 +65,16 @@ namespace RaidPartyManager.Tests
                 var hp = request.Combatants.ToDictionary(u => u.Id, u => u.Side == Side.Party ? 1 : 0);
                 var result = new BattleResult(request.Id, BattleOutcome.Victory, hp, Array.Empty<BattleEvent>());
                 Assert.That(run.Party.TryFinishBattle(result, out _), Is.True);
+                var healthAfterBattle = run.Party.Members.Select(m => m.Health).ToArray();
                 int gearBefore = run.Party.Inventory.Count;
                 Assert.That(run.SettleBattle(result, out int coins), Is.True);
-                if (expected != null) Assert.That(coins, Is.InRange(40, 50));
+                if (expected != null)
+                {
+                    Assert.That(coins, Is.InRange(40, 50));
+                    Assert.That(run.Party.Members.Select(m => m.Health), Is.EqualTo(healthAfterBattle));
+                }
+                else
+                    Assert.That(run.Party.Members.Select(m => m.Health).Sum(), Is.GreaterThan(healthAfterBattle.Sum()));
                 if (expected == BloodMoonHunt.King)
                 {
                     Assert.That(run.Current.Rewards, Is.Empty);
@@ -84,25 +93,33 @@ namespace RaidPartyManager.Tests
                         Assert.That(regular.Options.All(item => item.AvailableInRegularPool && item.Tier <= 2), Is.True);
                         Assert.That(run.Party.Inventory.Count, Is.EqualTo(gearBefore));
                         run.RecordBattleRewards(coins, Array.Empty<EquipmentDefinition>());
-                        Assert.That(regular.Claim(run.Party, 1), Is.True);
-                        run = AdventureRun.RestoreCheckpoint(RoundTrip(run.CaptureProgressCheckpoint()), content.CharacterCatalog, catalog);
+                        var unclaimed = run.CaptureProgressCheckpoint();
+                        Assert.That(unclaimed.BattleReward.RegularPicksRemaining, Is.EqualTo(1));
+                        if (expected == BloodMoonHunt.Wolf) unclaimed.BattleReward.RegularPicksRemaining = 2; // Legacy save.
+                        run = AdventureRun.RestoreCheckpoint(RoundTrip(unclaimed), content.CharacterCatalog, catalog);
                         regular = run.Current.Battle.RegularEquipment;
-                        Assert.That(regular.Options.Select(item => item?.Id), Is.EqualTo(new[] { offers[0], null, offers[2] }));
+                        Assert.That(regular.Options.Select(item => item.Id), Is.EqualTo(offers));
                         Assert.That(regular.PicksRemaining, Is.EqualTo(1));
-                        Assert.That(run.Party.Inventory.Count, Is.EqualTo(gearBefore + 1));
-                        Assert.That(regular.Claim(run.Party, 1), Is.False);
                         Assert.That(run.Leave(), Is.False);
-                        Assert.That(regular.Claim(run.Party, 2), Is.True);
-                        Assert.That(regular.Claim(run.Party, 0), Is.False);
-                        Assert.That(run.Party.Inventory.Count, Is.EqualTo(gearBefore + 2));
+                        Assert.That(regular.Claim(run.Party, 1), Is.True);
+                        Assert.That(regular.PicksRemaining, Is.Zero);
+                        Assert.That(regular.Claim(run.Party, 2), Is.False);
+                        var collected = run.CaptureProgressCheckpoint();
+                        if (expected == BloodMoonHunt.Wolf)
+                        {
+                            // A player who already took one item in an old two-pick save cannot take another.
+                            collected.BattleReward.RegularChoices = new[] { offers[0], null, offers[2] };
+                            collected.BattleReward.RegularPicksRemaining = 1;
+                        }
+                        run = AdventureRun.RestoreCheckpoint(RoundTrip(collected), content.CharacterCatalog, catalog);
+                        Assert.That(run.Current.Battle.RegularEquipment, Is.Null);
+                        Assert.That(run.Party.Inventory.Count, Is.EqualTo(gearBefore + 1));
                     }
                     Assert.That(run.ClaimReward(0), Is.True);
                     Assert.That(run.ClaimReward(1), Is.False);
                     Assert.That(run.Current.Resolved, Is.True);
                     if (expected != null) run.Current.Battle.Reward.ClaimGold(run.Party);
                 }
-                if (expected != null)
-                    Assert.That(run.Party.Members.All(m => m.Health == m.EffectiveStats.Health), Is.True);
                 Assert.That(run.CloseVisit(), Is.True);
             }
 
@@ -327,7 +344,7 @@ namespace RaidPartyManager.Tests
             var eye = gear.Single(item => item.Effect == EquipmentEffect.ThunderEye);
             foreach (var (quality, hits, bonus) in new[] { (ItemQuality.Gold, 2, 4), (ItemQuality.Diamond, 4, 8) })
             {
-                Assert.That(prism.WithQuality(quality).Description, Does.Contain(hits + "n 次雷电伤害，每次 1 点"));
+                Assert.That(prism.WithQuality(quality).Description, Does.Contain($"每有1层，额外造成{hits}次雷电伤害，每次1点"));
                 Assert.That(eye.WithQuality(quality).Description, Is.EqualTo($"造成的雷电伤害+{bonus}。"));
             }
             foreach (var kind in new[] { EquipmentEffect.FireRing, EquipmentEffect.LightningRing, EquipmentEffect.ElementalQuartz,
@@ -2825,25 +2842,23 @@ namespace RaidPartyManager.Tests
         }
 
         [Test]
-        public void EveryPaintedBackdropHasSixteenSeparateAnimationCels()
+        public void MiniatureScenesHaveDistinctBossPaintingsAndMovingLayers()
         {
-            const string art = "Assets/RaidPartyManager/Art/";
-            var galleries = new[] { "BattleBackgrounds", "DockPlayhouse/Panoramas", "DockPlayhouse/Resources/StoryEvents/Backcloth" };
-            var originals = galleries.SelectMany(dir => System.IO.Directory.GetFiles(art + dir)
-                .Where(f => f.EndsWith(".jpg") || f.EndsWith(".png")))
-                .Concat(System.IO.Directory.GetFiles(art + "ServiceStages/Graveyard", "*.jpg"))
-                .Concat(new[] { "ServiceStages/MarketHall.jpg", "ServiceStages/Harbour.jpg", "ServiceStages/PineClearing.jpg",
-                    "Shop/DockShop-Interior.png", "Events/Town-Background.png", "Camp/Camp-Background.png",
-                    "BattleStage/DockSky.png", "BattleStage/GraveyardSky.png" }.Select(f => art + f));
-            foreach (var path in originals)
+            const string art = "Assets/RaidPartyManager/Art/MiniatureWorld/Resources/Miniatures/";
+            var bosses = new[] { "Roadside", "WhisperingGraveyard", "ClockworkCapital", "BloodMoon" }
+                .SelectMany(region => AssetDatabase.LoadAssetAtPath<EncounterAsset>(
+                    $"Assets/RaidPartyManager/PrototypeData/{region}Encounter.asset").ToData().EnemyFormations)
+                .Where(g => g.Rank == EnemyRank.Boss).Select(g => g.Members[0].Id).Distinct().ToArray();
+            Assert.That(bosses, Is.Not.Empty);
+            var paintings = new HashSet<UnityEngine.Hash128>();
+            foreach (string id in bosses)
             {
-                var original = AssetDatabase.LoadAssetAtPath<UnityEngine.Texture2D>(path);
-                string format = original.width > 2 * original.height ? "Panoramas" : "Backdrops";
-                var frames = Enumerable.Range(0, 16).Select(i => AssetDatabase.LoadAssetAtPath<UnityEngine.Texture2D>(
-                    $"{art}DockPlayhouse/Resources/SceneryCels/{format}/{i}/{original.name}.jpg")).ToArray();
-                Assert.That(frames.All(t => t != null), Is.True, path);
-                Assert.That(frames.Select(t => t.imageContentsHash).Distinct().Count(), Is.EqualTo(16), path);
+                var backdrop = AssetDatabase.LoadAssetAtPath<UnityEngine.Texture2D>($"{art}Sky/{id}.png");
+                Assert.That(backdrop, Is.Not.Null, id);
+                Assert.That(paintings.Add(backdrop.imageContentsHash), Is.True, id);
             }
+            foreach (string part in new[] { "Hull", "Sail", "Wake", "Lamp", "Gear", "Pinion", "Mist", "Leaf", "Maple", "SpiritLamp" })
+                Assert.That(AssetDatabase.LoadAssetAtPath<UnityEngine.Texture2D>($"{art}Motion/{part}.png"), Is.Not.Null, part);
         }
 
         [Test]

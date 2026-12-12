@@ -46,7 +46,6 @@ namespace RaidPartyManager.Presentation
             plot = new VisualElement { name = "employee-attribute-radar" };
             plot.style.height = 146;
             plot.generateVisualContent += DrawChart;
-            ChildrenInterface.RedrawOnChange(plot);
             plot.RegisterCallback<GeometryChangedEvent>(_ => PlaceCaptions());
             Add(plot);
 
@@ -97,20 +96,16 @@ namespace RaidPartyManager.Presentation
             float radius = Radius(rect);
             if (radius <= 0) return;
             var pen = context.painter2D;
-            bool miniature = ChildrenMode.Enabled;
-            Color grid = miniature ? new Color32(92, 159, 166, 180) : PrototypeStyle.Edge;
-            Color rim = miniature ? new Color32(255, 208, 112, 255) : PrototypeStyle.Muted;
-            if (miniature)
-            {
-                // Compass bezel behind the six axes. Leave the caption positions untouched.
-                pen.BeginPath();
-                pen.Arc(rect.center, radius + 2, 0, 360);
-                pen.fillColor = new Color32(13, 47, 66, 255);
-                pen.Fill();
-                pen.strokeColor = grid;
-                pen.lineWidth = 1.5f;
-                pen.Stroke();
-            }
+            Color grid = new Color32(92, 159, 166, 180);
+            Color rim = new Color32(255, 208, 112, 255);
+            // Compass bezel behind the six axes. Leave the caption positions untouched.
+            pen.BeginPath();
+            pen.Arc(rect.center, radius + 2, 0, 360);
+            pen.fillColor = new Color32(13, 47, 66, 255);
+            pen.Fill();
+            pen.strokeColor = grid;
+            pen.lineWidth = 1.5f;
+            pen.Stroke();
             pen.lineWidth = 1f;
             for (int ring = 1; ring <= Levels; ring++)
             {
@@ -129,23 +124,19 @@ namespace RaidPartyManager.Presentation
             pen.Stroke();
 
             Hexagon(0, true);
-            pen.fillColor = miniature ? (Color)new Color32(55, 213, 192, 110)
-                : new Color(PrototypeStyle.Accent.r, PrototypeStyle.Accent.g, PrototypeStyle.Accent.b, .28f);
+            pen.fillColor = (Color)new Color32(55, 213, 192, 110);
             pen.Fill();
-            pen.strokeColor = miniature ? rim : PrototypeStyle.Accent;
+            pen.strokeColor = rim;
             pen.lineWidth = 1.5f;
             pen.Stroke();
-            if (miniature)
+            for (int i = 0; i < axes.Length; i++)
             {
-                for (int i = 0; i < axes.Length; i++)
-                {
-                    var pin = rect.center + Directions[i] * (radius * axes[i].Value / Levels);
-                    pen.BeginPath();
-                    pen.Arc(pin, 2.7f, 0, 360);
-                    pen.fillColor = axes[i].Value == Levels ? new Color32(224, 82, 59, 255) : new Color32(24, 101, 124, 255);
-                    pen.Fill();
-                    pen.Stroke();
-                }
+                var pin = rect.center + Directions[i] * (radius * axes[i].Value / Levels);
+                pen.BeginPath();
+                pen.Arc(pin, 2.7f, 0, 360);
+                pen.fillColor = axes[i].Value == Levels ? new Color32(224, 82, 59, 255) : new Color32(24, 101, 124, 255);
+                pen.Fill();
+                pen.Stroke();
             }
 
             void Hexagon(float scale, bool useRatings = false)

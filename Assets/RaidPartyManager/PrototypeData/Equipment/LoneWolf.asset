@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "独狼石雕"
   effect: 29
   icon: {fileID: 2800000, guid: 44dba250b7874c3281cbcc15ba094da8, type: 3}
-  description: "友方队伍每有1个空位，装备者造成的伤害+50%"
+  description: "我方每有1个空位，装备者造成的伤害+50%。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

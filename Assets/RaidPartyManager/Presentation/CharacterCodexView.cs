@@ -59,7 +59,7 @@ namespace RaidPartyManager.Presentation
         private readonly VisualElement titleArt, titleShadow, titleFlourishLeft, titleFlourishRight;
         private readonly VisualElement scrollTrack, scrollThumb;
         private VisualElement turnShade;
-        private Color ribbonColor = new Color32(146, 26, 32, 255);
+        private Color ribbonColor = new Color32(184, 67, 60, 255);
         private readonly int[] totals = new int[4];
         private readonly int grandTotal;
         private readonly Texture2D paper;
@@ -644,12 +644,15 @@ namespace RaidPartyManager.Presentation
             if (tiles.childCount > 0) tiles[tiles.childCount - 1].style.marginRight = 0;
 
             Section("codex-biography", "背景介绍", entry.Biography);
-            Section("codex-trait", "固有特性", string.IsNullOrWhiteSpace(character.TraitText) ? "无固有特性" : character.TraitText);
+            Section("codex-trait", entry.IsEnemy ? "战斗机制" : "被动",
+                string.IsNullOrWhiteSpace(character.TraitText) ? "无" : character.TraitText);
             if (company.FirstOrDefault(member => member.Character.Id == character.Id) is { Trait: not PlayerTrait.None } live)
                 Section("codex-member-trait", "当前队员特性", live.TraitDescription);
             string actions = character.EnemyBehavior is { } behavior
                 ? string.Join("、", behavior.Actions.Select(action => action.Name))
                 : string.Join("、", new[] { character.BasicAttack.Name, character.Skill?.Name }.Where(text => !string.IsNullOrWhiteSpace(text)));
+            if (entry.IsEnemy && character.PositionSlots > 1)
+                actions += "\n" + BattleCharacterDetails.AttackPattern(character);
             Section("codex-actions", "战斗招式", actions);
 
             void Stat(string name, string id, int value)
@@ -688,7 +691,7 @@ namespace RaidPartyManager.Presentation
             Section("codex-item-effect", "效果", string.IsNullOrWhiteSpace(item.Description)
                 ? PrototypeText.BonusText(item.Bonus) : item.Description);
             if (item is SkillBookDefinition book)
-                Section("codex-skill-rules", "学习条件与费用", EquipmentTooltip.SkillRules(book));
+                Section("codex-skill-rules", book.Requirement == SkillRequirement.Unlearnable ? "用途" : "学习条件与能量消耗", EquipmentTooltip.SkillRules(book));
             if (item.BossExclusive)
                 Section("codex-item-source", "来源", "首领专属掉落");
             Section("codex-item-biography", "来历", entry.Biography);
@@ -1229,7 +1232,6 @@ namespace RaidPartyManager.Presentation
             }
             else
             {
-                ChildrenInterface.RedrawOnChange(silk);
                 silk.generateVisualContent += context => DrawRibbon(context, silk);
             }
             button.Add(silk);
@@ -1262,7 +1264,7 @@ namespace RaidPartyManager.Presentation
                 silk.style.unityBackgroundImageTintColor = lit
                     ? new Color(1f, .97f, .92f) : new Color(.92f, .9f, .88f);
                 label.style.color = lit ? Color.white : new Color(1f, .94f, .82f);
-                ribbonColor = lit ? new Color32(178, 38, 42, 255) : new Color32(146, 26, 32, 255);
+                ribbonColor = lit ? new Color32(178, 38, 42, 255) : new Color32(184, 67, 60, 255);
                 silk.MarkDirtyRepaint();
             }
         }
@@ -1296,7 +1298,7 @@ namespace RaidPartyManager.Presentation
             if (rect.width <= 0 || rect.height <= 0) return;
             float width = rect.width, height = rect.height, notch = Mathf.Max(6, height * .09f);
             var pen = context.painter2D;
-            pen.fillColor = ChildrenMode.Enabled ? (Color)new Color32(184, 67, 60, 255) : ribbonColor;
+            pen.fillColor = ribbonColor;
             pen.BeginPath();
             pen.MoveTo(new Vector2(0, 0));
             pen.LineTo(new Vector2(width, 0));

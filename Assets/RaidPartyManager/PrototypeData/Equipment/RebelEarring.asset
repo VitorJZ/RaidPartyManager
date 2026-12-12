@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "反叛者耳坠"
   effect: 19
   icon: {fileID: 2800000, guid: 3509880ff60d41669dce2378e03d97b0, type: 3}
-  description: "治疗效果改为造成伤害"
+  description: "装备者的治疗改为对1名敌人造成魔法伤害，基础伤害等于原治疗量。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

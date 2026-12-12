@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "醉仙葫芦"
   effect: 58
   icon: {fileID: 2800000, guid: 538d29daf84a5afcb6c1a4ac3b87395a, type: 3}
-  description: "任意友方（含自身）每触发一次药水效果，装备者本场战斗攻击力+2。同一角色装备多个葫芦时，仅最高品质生效。"
+  description: "任意友方（含自己）每触发1次药水效果，装备者本场战斗攻击力+2。多个葫芦可叠加，增幅无上限。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

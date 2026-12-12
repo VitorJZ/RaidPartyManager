@@ -28,6 +28,32 @@ namespace RaidPartyManager.Tests
         }
 
         [Test]
+        public void AllEquipmentQualitiesDescribeTheActualShieldHealingAndPotionEffects()
+        {
+            var items = AssetDatabase.LoadAssetAtPath<EncounterAsset>(
+                "Assets/RaidPartyManager/PrototypeData/RoadsideEncounter.asset").ToData().StartingEquipment
+                .GroupBy(item => item.Id).Select(stack => stack.First());
+            foreach (var item in items)
+            {
+                foreach (var quality in new[] { ItemQuality.Standard, ItemQuality.Gold, ItemQuality.Diamond })
+                {
+                    var gear = item.WithQuality(quality);
+                    var text = gear.Description;
+                    Assert.That(text, Is.Not.Null.And.Not.Empty, gear.Name);
+                    Assert.That(text, Does.EndWith("。").And.Not.Contain("开战时").And.Not.Contain("护甲"), gear.Name);
+                    if (gear.IsPotion)
+                        Assert.That(text, Does.Match("^获得[0-9]+层[^，。]+。$"), gear.Name);
+                    if (gear.Effect == StoneArmor)
+                        Assert.That(text, Is.EqualTo($"回合开始时，获得{2 * gear.Multiplier}点护盾。"));
+                    if (gear.Effect == HealingRing)
+                        Assert.That(text, Does.Contain($"受到的治疗量变为原来的{2 * gear.Multiplier}倍"));
+                    if (gear.Effect == ZuixianGourd)
+                        Assert.That(text, Does.Contain($"攻击力+{2 * gear.Multiplier}。").And.Contain("可叠加").And.Contain("无上限"));
+                }
+            }
+        }
+
+        [Test]
         public void DeployedChantAddsASlotToHerselfAndEveryEmployeeAndReleasesTheItemsWhenBenched()
         {
             var singer = Unit("singer", Side.Party, trait: CharacterTrait.ChorusArmory);
@@ -130,13 +156,15 @@ namespace RaidPartyManager.Tests
                 .Select(e => e.Amount), Is.EqualTo(new[] { firstDamage, secondDamage }));
         }
 
-        [TestCase(ItemQuality.Standard, 2)]
-        [TestCase(ItemQuality.Gold, 4)]
-        [TestCase(ItemQuality.Diamond, 8)]
-        public void EveryAlliedPotionTriggerAddsTheStrongestGourdBonusForThisBattle(ItemQuality quality, int gain)
+        [TestCase(ItemQuality.Standard, false, 2)]
+        [TestCase(ItemQuality.Standard, true, 4)]
+        [TestCase(ItemQuality.Gold, true, 6)]
+        [TestCase(ItemQuality.Diamond, true, 10)]
+        public void EveryAlliedPotionTriggerStacksAllGourdsWithoutABattleCap(ItemQuality quality, bool addStandard, int gain)
         {
             var gourd = Gear(ZuixianGourd).Single();
-            var wearer = Unit("wearer", Side.Party, gear: new[] { gourd, gourd.WithQuality(quality) });
+            var gourds = addStandard ? new[] { gourd, gourd.WithQuality(quality) } : new[] { gourd.WithQuality(quality) };
+            var wearer = Unit("wearer", Side.Party, gear: gourds);
             var drinker = Unit("drinker", Side.Party, 2, gear: Gear(MurkyWater, VigorPotion, PanaceaBottle));
             var foe = Unit("foe", Side.Enemy, stats: new Stats(1, 0, 0, 250), gear: Gear(GreedPotion));
             var result = new BattleSimulator(random: new FixedRoll(.1)).Simulate(

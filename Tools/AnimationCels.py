@@ -352,24 +352,6 @@ def projectiles(source):
     save(pack(cels, 8), ART/path)
 
 
-def scenery(path, source):
-    # Painted backcloth cels differ in atmosphere and light; preserve their full resolution.
-    fmt = path.parent.parent
-    frames = [Image.open(fmt/str(i)/path.name).convert("RGB") for i in range(6)]
-    for i in range(COUNT):
-        at = i*6/COUNT
-        folder = ART/fmt.relative_to(source)/str(i)
-        out = folder/path.name
-        if at.is_integer():
-            out.write_bytes((fmt/str(int(at))/path.name).read_bytes())
-        else:
-            a = int(at)
-            Image.blend(frames[a], frames[(a+1)%6], at-a).save(out, quality=91)
-        meta = Path(str(out)+".meta")
-        if not meta.exists():
-            new_meta(meta, Path(str(path)+".meta"))
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
@@ -399,19 +381,11 @@ def main():
     story = src/"DockPlayhouse/Resources/StoryEvents"
     files.update((story/"Cast").glob("*.png"))
     files.update(p for p in story.glob("*.png") if Image.open(p).size in [(1152,384),(896,448)] or p.stem == "FoundCoins")
-    files.update((src/"ServiceStages").glob("*-Motion.png"))
+    # Older keyframe exports include the retired shopkeeper.
+    files.update(p for p in (src/"ServiceStages").glob("*-Motion.png") if p.name != "Trader-Motion.png")
     files.add(src/"ServiceStages/PaperHearth-Cels.png")
-    # Create shared frame directories and Unity GUIDs before parallel image work.
-    backdrops = list((src/"DockPlayhouse/Resources/SceneryCels").glob("*/0/*.jpg"))
-    for fmt in {p.parent.parent for p in backdrops}:
-        for i in range(6,COUNT):
-            folder=ART/fmt.relative_to(src)/str(i)
-            folder.mkdir(exist_ok=True)
-            meta=Path(str(folder)+".meta")
-            if not meta.exists(): new_meta(meta, Path(str(fmt/"0")+".meta"))
     with ThreadPoolExecutor(max_workers=5) as pool:
         list(pool.map(lambda p: convert(p, src), sorted(files)))
-        list(pool.map(lambda p: scenery(p, src), backdrops))
     add_missing_walks(src)
     projectiles(src)
     event = ART/"DockPlayhouse/Resources/StoryEvents/ChestOpening.png"

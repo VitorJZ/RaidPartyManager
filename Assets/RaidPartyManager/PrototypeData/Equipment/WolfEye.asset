@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: 狼王的赤瞳
   effect: 60
   icon: {fileID: 2800000, guid: 3ee717d6a73d54d3a51a56ffafafcbd5, type: 3}
-  description: 每次攻击对同一目标额外攻击1次。
+  description: "每次攻击时，对同一目标追加1次攻击。追加攻击不会再次触发赤瞳。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

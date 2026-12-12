@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "短弓"
   effect: 37
   icon: {fileID: 2800000, guid: 45181e01ed0340d2b8a0d5beec23c69c, type: 3}
-  description: "远程单位装备时，攻击类型变为近战，攻击时无视目标的防御力和特防"
+  description: "远程单位装备后，普通攻击改为近战，并无视目标的防御力和特防。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

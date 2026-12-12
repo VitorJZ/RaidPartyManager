@@ -246,9 +246,9 @@ MonoBehaviour:
   piercingArrowParticle: {fileID: 2800000, guid: 6a0a3a3ba12e4829a4524b68cc749620, type: 3}
   stageArt: {fileID: 11400000, guid: c4d4b7ce4d5b476c849a305eb7830cfa, type: 2}
   battleBackgrounds:
-  - {fileID: 2800000, guid: 8c7c141be3b35f648acd48d5b67f6fa8, type: 3}
-  - {fileID: 2800000, guid: 78a860b136c85b7a8c64466e60dead65, type: 3}
-  - {fileID: 2800000, guid: d9a623a00cbd543d9e5a467c97879291, type: 3}
+  - {fileID: 2800000, guid: 5bdf88cdd9043a912efe86062146e4ae, type: 3}
+  - {fileID: 2800000, guid: 759fb8f80e2258f88e2ef119a0cb2f4b, type: 3}
+  - {fileID: 2800000, guid: a0a7b5eafc986d43d0834514c3f10237, type: 3}
   randomizeLineups: 1
 --- !u!114 &1741968123
 MonoBehaviour:

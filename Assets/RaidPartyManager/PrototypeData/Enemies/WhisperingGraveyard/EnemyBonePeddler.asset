@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 0
   traitPower: 0
-  traitText: "秤砣敲击（60%） / 赎骨契约（40%）"
+  traitText: "秤砣敲击（60%）对前排目标造成等同于攻击力的物理伤害。赎骨契约（40%）为生命值比例最低的友方提供6点护盾。"
   personality: 1
   attack: 5
   defense: 2

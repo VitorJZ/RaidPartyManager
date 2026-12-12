@@ -26,6 +26,10 @@ namespace RaidPartyManager.Presentation
         // under SIL OFL 1.1. Attribution and source in StreamingAssets/Licenses/RetroFont.txt.
         private readonly byte[] font = Resources.Load<TextAsset>("Harbour12").bytes;
 
+        internal void CopyTo(byte[] frame) => pixels.CopyTo(frame, 0);
+
+        internal void Apply(RetroTransition transition, float seconds) => transition.Composite(pixels, seconds);
+
         internal void Present(Texture2D output)
         {
             for (int y = 0; y < H; y++)

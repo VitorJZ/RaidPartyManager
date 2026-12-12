@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "祈风铃"
   effect: 49
   icon: {fileID: 2800000, guid: c128eb47a3814f1ea1e654b3e0b6e488, type: 3}
-  description: "造成的所有伤害+1"
+  description: "每次造成伤害时，伤害+1。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

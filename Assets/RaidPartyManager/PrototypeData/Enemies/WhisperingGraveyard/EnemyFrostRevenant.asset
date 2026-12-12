@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 2
   fixedTrait: 0
   traitPower: 0
-  traitText: "冻土碎片（65%） / 墓霜蔓延（35%）"
+  traitText: "冻土碎片（65%）对随机1名对手造成等同于攻击力的魔法伤害。墓霜蔓延（35%）对最前方的对手施加1层寒冷。"
   personality: 1
   attack: 6
   defense: 1

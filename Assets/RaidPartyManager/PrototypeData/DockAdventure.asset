@@ -15,8 +15,8 @@ MonoBehaviour:
   tideSinger: {fileID: 11400000, guid: 2ba72d0cffb8542098eb710933a7eccf, type: 2}
   encounter: {fileID: 11400000, guid: 116ee4b2085e45f468c778f20defc1a1, type: 2}
   graveSeedPlaybill: {fileID: 2800000, guid: 27802b106dc6503493ed560f703c2d5b, type: 3}
-  backdrop: {fileID: 2800000, guid: d1538346d12e4d88888e19ea36f54969, type: 3}
-  townBackdrop: {fileID: 2800000, guid: 455fc0d01d334dcb8fe18e03e27579a7, type: 3}
+  backdrop: {fileID: 2800000, guid: e48d2e52cf6693ab0a7a6399658bed5a, type: 3}
+  townBackdrop: {fileID: 2800000, guid: 1d4ddf8b0d8d8ee6ff90fb33b685d60f, type: 3}
   eventParchment: {fileID: 2800000, guid: 4e047520344d41258ad09562525ee5fb, type: 3}
   hat: {fileID: 2800000, guid: 319abf16933f4bd7a4a5204b5f81e445, type: 3}
   eventArtwork:
@@ -51,5 +51,4 @@ MonoBehaviour:
   - {fileID: 2800000, guid: 46522b5c4d034260b2e1904b4ac78b4c, type: 3}
   routeSignpost: {fileID: 2800000, guid: 881b3c0273844bed98dd2122e15c5206, type: 3}
   chestClosed: {fileID: 2800000, guid: 69e7f4f84c8d4a64a758d455b16b07f8, type: 3}
-  chestAjar: {fileID: 2800000, guid: 574fad475c5f4867b754add591d49409, type: 3}
   chestOpen: {fileID: 2800000, guid: 392468f64b5741ceb3350fb3a156c9ec, type: 3}

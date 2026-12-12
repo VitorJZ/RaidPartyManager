@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 2
   fixedTrait: 0
   traitPower: 0
-  traitText: "长刷击（66%） / 扬灰蔽目（34%）"
+  traitText: "长刷击（66%）对随机1名对手造成等同于攻击力的物理伤害。扬灰蔽目（34%）对最前方的2名对手施加2层萎靡。"
   personality: 1
   attack: 7
   defense: 2

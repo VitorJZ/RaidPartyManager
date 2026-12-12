@@ -25,7 +25,7 @@ namespace RaidPartyManager.Presentation
         {
             if (bloodMoon)
             {
-                HangBackdrop("猎场哨镇", Resources.Load<Texture2D>("Hunt/HuntingGround"));
+                HangBackdrop("猎场哨镇", SceneryFlipbook.Illustration("12-BloodMoonHuntingGrounds"));
                 GraveyardFloor();
             }
             else if (capital) DressCapital(0);

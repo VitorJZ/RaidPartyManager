@@ -20,8 +20,6 @@ namespace RaidPartyManager.Presentation
         private readonly List<Performer> cast = new();
         private readonly MaterialPropertyBlock block = new();
         internal MeshRenderer Sky { get; }
-        internal SceneryFlipbook Scenery { get; }
-        internal void AnimateBackdrop() => Scenery?.Apply(Sky, block);
         internal MeshRenderer Floor { get; }
         internal bool Moon { get; }
         internal StageLighting Lighting { get; }
@@ -48,7 +46,6 @@ namespace RaidPartyManager.Presentation
             Object.DontDestroyOnLoad(root);
             Moon = set.Moon;
             Lighting = set.Lighting;
-            Scenery = set.Scenery;
             var hinges = new Dictionary<Vector2, Piece>();
             foreach (var source in set.Root.GetComponentsInChildren<MeshRenderer>())
             {

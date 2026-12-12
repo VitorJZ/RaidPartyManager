@@ -66,12 +66,12 @@ Shader "Raid Party Manager/Service Scenery"
                     return half4(1,.26+.34*saturate(sparks),.055,saturate(.20*bloom*_FireLight.w+sparks));
                 }
                 half4 artwork = tex2D(_MainTex, i.uv);
-                if (_RPMChildrenMode > .5 && _Surface == 0)
+                if (_Surface == 0)
                     return half4(MiniatureSky(artwork.rgb, i.uv), artwork.a * _Color.a);
                 half4 ink = WithRidingFoam(artwork, i.uv, _MainTex_ST) * _Color;
                 half luminance = dot(ink.rgb, half3(.299,.587,.114));
                 ink.rgb = lerp(ink.rgb, half3(luminance,luminance,luminance), _Desaturation);
-                bool mini = _RPMChildrenMode > .5 && _Surface != 2 && _Surface != STOCK;
+                bool mini = _Surface != 2 && _Surface != STOCK;
                 if (mini)
                 {
                     if (_MiniaturePainted > .5)
@@ -92,7 +92,6 @@ Shader "Raid Party Manager/Service Scenery"
                 else if (_Surface == 8 || _Surface == STOCK) ink = SawnFlat(ink, _MainTex, i.uv);
                 else if (_Surface == 1) ink.rgb = ScenicPigment(ink.rgb, i.uv);
                 clip(ink.a-_CutoutThreshold);
-                if (_Surface == 0) return half4(StageAir(CycloramaWash(ink.rgb, i.world), i.world), ink.a);
                 if (_Surface == 4) return half4(StageAir(ink.rgb, i.world), ink.a);
                 float3 n=normalize(i.normal);
                 bool paper = _Surface == 2 || _Surface == PAPER_PROP || _Surface == 8 || _Surface == STOCK;

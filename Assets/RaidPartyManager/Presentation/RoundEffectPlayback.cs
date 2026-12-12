@@ -16,7 +16,6 @@ namespace RaidPartyManager.Presentation
         private static readonly Color Gold = new Color32(255, 220, 138, 255);
 
         private readonly BattleVisualCue cue;
-        private readonly bool miniature = ChildrenMode.Enabled;
         private readonly VisualElement view;
         private readonly Label caption;
         private readonly Image carriedItem;
@@ -151,11 +150,8 @@ namespace RaidPartyManager.Presentation
             if (opacity <= 0)
                 return;
             var pen = context.painter2D;
-            if (miniature)
-            {
-                pen.lineCap = LineCap.Round;
-                pen.lineJoin = LineJoin.Round;
-            }
+            pen.lineCap = LineCap.Round;
+            pen.lineJoin = LineJoin.Round;
             switch (cue)
             {
                 case BattleVisualCue.RoundEndEmber:
@@ -183,7 +179,7 @@ namespace RaidPartyManager.Presentation
                         Dot(pen, at, radius * (0.10f + 0.06f * (bubble % 3)), color, opacity * 0.26f);
                         float rim = radius * (0.07f + 0.03f * (bubble % 3));
                         Ring(pen, at, rim, color, opacity * 0.95f);
-                        if (miniature && rim >= 4)
+                        if (rim >= 4)
                             Dot(pen, at - Vector2.one * (rim * .27f), rim * .22f, Color.white, opacity);
                     }
                     break;
@@ -218,7 +214,7 @@ namespace RaidPartyManager.Presentation
                         pen.MoveTo(at - Vector2.down * width);
                         pen.LineTo(at + Vector2.down * width);
                         pen.strokeColor = WithAlpha(tint, opacity);
-                        pen.lineWidth = miniature ? 3f : 2f;
+                        pen.lineWidth = 3f;
                         pen.Stroke();
                     }
                     if (cue == BattleVisualCue.RoundEndFormShift)

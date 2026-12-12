@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "洞察图腾"
   effect: 26
   icon: {fileID: 2800000, guid: 7a2cabee123342a5981e79fca1ebd155, type: 3}
-  description: "回合开始时，对1名敌方目标施加1层破绽"
+  description: "回合开始时，对1名敌人施加1层破绽。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

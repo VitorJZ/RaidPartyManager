@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "打狗棒"
   effect: 28
   icon: {fileID: 2800000, guid: bb3a6ccce09e4483a527fdb2a6818ee1, type: 3}
-  description: "对本场战斗的第一个目标施加1层受伤"
+  description: "本场战斗首次攻击时，对目标施加1层受伤。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

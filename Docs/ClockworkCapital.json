@@ -1218,7 +1218,7 @@
       "gear": {
         "id": "PressureGovernor",
         "name": "末班调压阀",
-        "description": "开战时获得10点护盾和2层盛气。",
+        "description": "战斗开始时，获得10点护盾和2层盛气。",
         "number": 57
       },
       "book": {
@@ -1226,7 +1226,7 @@
         "name": "清轨通令",
         "requirement": 5,
         "cost": 2,
-        "description": "对最前两名敌人各造成（攻击力+4）点物理伤害，存活目标各获2层破绽。",
+        "description": "对最前方的2名敌人各造成（攻击力+4）点物理伤害，再对存活的目标各施加2层破绽。",
         "number": 35
       }
     },
@@ -1235,7 +1235,7 @@
       "gear": {
         "id": "CelestialGyro",
         "name": "摄政星仪",
-        "description": "每回合开始时获得1层盛气和3点护盾。",
+        "description": "回合开始时，获得1层盛气和3点护盾。",
         "number": 58
       },
       "book": {
@@ -1243,7 +1243,7 @@
         "name": "子午过境",
         "requirement": 1,
         "cost": 3,
-        "description": "对所有敌人各造成（攻击力+2）点魔法伤害。",
+        "description": "对全体敌人各造成（攻击力+2）点魔法伤害。",
         "number": 36
       }
     },
@@ -1252,7 +1252,7 @@
       "gear": {
         "id": "CrucibleHeart",
         "name": "余热炉心",
-        "description": "每回合结束时为装备者恢复4点生命。",
+        "description": "回合结束时，恢复4点生命值。",
         "number": 59
       },
       "book": {
@@ -1260,7 +1260,7 @@
         "name": "全员退火",
         "requirement": 2,
         "cost": 2,
-        "description": "为所有存活友方各恢复4点生命并给予6点护盾。",
+        "description": "全体友方各恢复4点生命值并获得6点护盾。",
         "number": 37
       }
     }

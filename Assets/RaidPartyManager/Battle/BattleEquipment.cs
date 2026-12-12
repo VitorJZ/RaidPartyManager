@@ -225,13 +225,13 @@ namespace RaidPartyManager.Battle
 
                 foreach (var wearer in Teammates(drinker))
                 {
-                    int power = wearer.StrongestEffect(ZuixianGourd);
+                    int power = wearer.EffectPower(ZuixianGourd);
                     if (power == 0) continue;
                     int gain = 2 * power;
                     wearer.GourdAttack += gain;
                     UpdateEquipment();
                     Report(BattleEventKind.Effect, wearer, wearer, "醉仙葫芦", ActionKind.Shield,
-                        detail: $"攻击 +{gain} · 本场累计 +{wearer.GourdAttack}", visual: BattleVisualCue.RoundStartBonus, equipment: ZuixianGourd);
+                        detail: $"攻击力+{gain} · 本场累计+{wearer.GourdAttack}", visual: BattleVisualCue.RoundStartBonus, equipment: ZuixianGourd);
                 }
             }
         }

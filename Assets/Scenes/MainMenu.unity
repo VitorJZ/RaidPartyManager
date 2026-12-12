@@ -242,7 +242,7 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier: RaidPartyManager.Presentation::RaidPartyManager.Presentation.PrototypeSceneMenu
   showDestinations: 1
-  menuBackdrop: {fileID: 2800000, guid: e4c8455a4538421096a9f8ad70ba723d, type: 3}
+  menuBackdrop: {fileID: 2800000, guid: 74a594be6931a4e7988d68f494491a5c, type: 3}
   menuEncounter: {fileID: 11400000, guid: 116ee4b2085e45f468c778f20defc1a1, type: 2}
 --- !u!114 &1741968123
 MonoBehaviour:

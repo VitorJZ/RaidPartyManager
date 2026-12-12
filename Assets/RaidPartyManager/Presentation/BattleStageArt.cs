@@ -15,6 +15,8 @@ namespace RaidPartyManager.Presentation
             public Texture2D upstage;
             public bool moored, clockwork;
             public bool turntable;
+            // The standalone hunt shares its panorama with the campaign battlefield.
+            public bool huntStage;
             public Texture2D leftWing;
             public Texture2D rightWing;
             public Texture2D leftDressing, rightDressing;
@@ -25,6 +27,7 @@ namespace RaidPartyManager.Presentation
         public Shader paperShader;
         public Texture2D drapery;
         public Set[] sets;
-        public Set For(Texture2D region) => Array.Find(sets, set => set.region == region);
+        public Set For(Texture2D region, bool huntStage = false) =>
+            Array.Find(sets, set => set.region == region && set.huntStage == huntStage);
     }
 }

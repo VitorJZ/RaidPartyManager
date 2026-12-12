@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "传话筒"
   effect: 35
   icon: {fileID: 2800000, guid: 66210ded81844821b21c5c421823a613, type: 3}
-  description: "回合结束时，随机传递到装备栏有空位的队友身上；本局对战每传递1次，回合开始时，装备者攻击力+1，且恢复1点生命值"
+  description: "回合结束时，随机传给有空装备栏的队友。回合开始时，本场每传递过1次，当前装备者就获得1点攻击力并恢复1点生命值。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

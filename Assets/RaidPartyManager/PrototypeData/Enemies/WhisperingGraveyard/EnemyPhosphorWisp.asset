@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 2
   fixedTrait: 0
   traitPower: 0
-  traitText: "磷火弹（70%） / 火种附身（30%）"
+  traitText: "磷火弹（70%）对随机1名对手造成等同于攻击力的火焰伤害。火种附身（30%）获得1层余烬。"
   personality: 1
   attack: 6
   defense: 0

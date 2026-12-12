@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 0
   traitPower: 0
-  traitText: "30% 概率向最前方对手施加 1 层诅咒，使其无法受疗。守夜弩骸会优先射击被诅咒者。"
+  traitText: "行动时有30%概率对最前方的对手施加1层诅咒，使其无法恢复生命值。守夜弩骸会优先攻击带有诅咒的目标。"
   personality: 1
   attack: 7
   defense: 0

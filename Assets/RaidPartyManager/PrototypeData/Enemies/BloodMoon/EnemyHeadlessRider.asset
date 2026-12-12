@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 0
   traitPower: 0
-  traitText: 攻击命中时，其余敌人也受到等同于主目标实际损失生命的伤害。
+  traitText: "攻击命中时，对其余每名对手造成等同于主目标本次实际损失生命值的伤害。"
   personality: 1
   attack: 17
   defense: 6

@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "冷魂圣匣"
   effect: 53
   icon: {fileID: 2800000, guid: d473feb56be9540f94737f41124578ab, type: 3}
-  description: "开战时自己获得5点护甲，前后紧邻的友方各获得3点护甲。护盾持续期间，受护者每次攻击命中施加2层寒冷。"
+  description: "战斗开始时，装备者获得5点护盾，相邻队友各获得3点护盾。护盾耗尽前，受护者攻击命中后对目标施加2层寒冷。多个圣匣的寒冷效果只取最高值。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

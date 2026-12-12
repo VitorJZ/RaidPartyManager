@@ -25,7 +25,7 @@ MonoBehaviour:
   reach: 2
   fixedTrait: 7
   traitPower: 2
-  traitText: "回合结束时，攻击力+2，并使此效果+2"
+  traitText: "回合结束时，攻击力+2。此后每次触发时，增加的攻击力比上次多2点。"
   personality: 4
   attack: 6
   defense: 2

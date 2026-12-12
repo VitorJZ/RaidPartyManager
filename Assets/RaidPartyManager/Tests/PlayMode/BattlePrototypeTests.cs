@@ -378,7 +378,7 @@ namespace RaidPartyManager.Tests
                 Send(equippedShield, enter);
             var itemTooltip = root.Q("equipment-tooltip");
             Assert.That(itemTooltip.Q<Label>("equipment-tooltip-name").text, Is.EqualTo("精钢壁垒"));
-            Assert.That(itemTooltip.Q<Label>("equipment-tooltip-description").text, Does.Contain("防御和特防"));
+            Assert.That(itemTooltip.Q<Label>("equipment-tooltip-description").text, Does.Contain("防御力+1，特防+1"));
             Assert.That(itemTooltip.Q("equipment-tooltip-art").Q<Image>().image, Is.SameAs(shieldImage.image));
             using (var leave = PointerLeaveEvent.GetPooled(Mouse(EventType.MouseMove, Vector2.zero)))
                 Send(equippedShield, leave);
@@ -675,6 +675,8 @@ namespace RaidPartyManager.Tests
             Assert.That(detail.style.display.value, Is.EqualTo(DisplayStyle.None));
             Assert.That(rewards.Q<Button>("claim-loot-0").Q<Label>().text, Is.EqualTo("狂战士之印"));
             Assert.That(rewards.Q<Button>("claim-gold").Q("reward-gold-icon"), Is.Not.Null);
+            var loot = (BattleRewards)typeof(BattlePrototype).GetField("victoryRewards", PrivateInstance).GetValue(scene);
+            yield return RetroModeTests.CheckSettlement(root, "claim-gold", ("claim-loot-0", loot.Items[0]));
             foreach (var reward in rewards.Query<Button>().ToList().Where(b => b.name?.StartsWith("claim-") == true))
             {
                 Assert.That(reward.style.backgroundColor.value, Is.EqualTo(Color.clear));
@@ -791,6 +793,7 @@ namespace RaidPartyManager.Tests
                 Assert.That(scoreboard.Q<Button>("battle-rating-" + row.UnitId), Is.Not.Null, row.Name);
             Assert.That(scoreboard.worldBound.width, Is.GreaterThan(0));
             Assert.That(root.Q("victory-panel") ?? root.Q("defeat-summary"), Is.Not.Null);
+            yield return RetroModeTests.CheckSettlement(root, timeout ? "leave-battle-ratings" : "continue-after-ratings");
             if (timeout)
             {
                 Press(root, "leave-battle-ratings");
@@ -1479,6 +1482,7 @@ namespace RaidPartyManager.Tests
             Press(root, "backpack-skill-tab");
             yield return null;
             yield return Drag(root, root.Q("book-cell-0"), root.Q("skill-slot-0"));
+            Assert.That(party.Members.Single().LearnedSkills[0]?.Id, Is.EqualTo(book.Id));
             Press(root, "close-character-details");
             Press(root, "back-party-editor");
             yield return null;
@@ -1512,8 +1516,8 @@ namespace RaidPartyManager.Tests
             Assert.That(bar.Children().Select(Lit), Is.EqualTo(new[] { true, false }), "War Cry snuffs one footlight.");
             Assert.That(root.Q<Label>("commentator-line"), Is.Not.Null);
             var details = HoverCharacter(root, root.Q("equipment-portrait-1"));
-            Assert.That(details.Q<Label>("battle-detail-skill-1").text, Is.EqualTo("战争咆哮 · 1 能量"));
-            Assert.That(details.Q<Label>("battle-detail-skill-effect-1").text, Does.Contain("翻倍"));
+            Assert.That(details.Q<Label>("battle-detail-skill-1").text, Is.EqualTo("战争咆哮 · 消耗1点能量"));
+            Assert.That(details.Q<Label>("battle-detail-skill-effect-1").text, Does.Contain("2倍伤害"));
             Assert.That(details.Q<Label>("battle-detail-personality").text, Does.Contain("冷幽默"));
 
             yield return ResolveBattle(root);
@@ -1565,7 +1569,9 @@ namespace RaidPartyManager.Tests
                 if (artwork != null)
                 {
                     Assert.That(artwork.scaleMode, Is.EqualTo(ScaleMode.ScaleToFit));
-                    Assert.That(artwork.worldBound.width, Is.EqualTo(artwork.worldBound.height * ratio).Within(2f));
+                    // Each dimension can round by one physical pixel on a scaled panel.
+                    float pixel = root.panel.visualTree.worldBound.width / Screen.width;
+                    Assert.That(artwork.worldBound.width, Is.EqualTo(artwork.worldBound.height * ratio).Within((1f + ratio) * pixel));
                 }
             }
             Assert.That(guardCard.Q<Label>("character-name").text, Is.EqualTo("篝火守夜人"));
@@ -1632,7 +1638,7 @@ namespace RaidPartyManager.Tests
             using (var enter = PointerEnterEvent.GetPooled(Mouse(EventType.MouseMove, bagCell.worldBound.center)))
                 Send(bagCell, enter);
             Assert.That(root.Q<Label>("equipment-tooltip-name").text, Is.EqualTo("精钢壁垒"));
-            Assert.That(root.Q<Label>("equipment-tooltip-description").text, Does.Contain("防御和特防"));
+            Assert.That(root.Q<Label>("equipment-tooltip-description").text, Does.Contain("防御力+1，特防+1"));
             using (var leave = PointerLeaveEvent.GetPooled(Mouse(EventType.MouseMove, Vector2.one)))
                 Send(bagCell, leave);
             Assert.That(root.Q("equipment-tooltip"), Is.Null);
@@ -1702,8 +1708,9 @@ namespace RaidPartyManager.Tests
 
             yield return Drag(root, root.Q(rewardCellName), root.Q("edit-slot-1"));
             Assert.That(root.Q<Label>("equipped-name-1").text, Is.EqualTo("狂战士之印"));
-            Assert.That(root.Q(rewardCellName).Q(rewardName), Is.Not.Null);
-            Assert.That(root.Q(rewardCellName).Q("equipped-item-border"), Is.Not.Null);
+            while (root.Q<Button>("bag-previous") is { enabledInHierarchy: true }) Press(root, "bag-previous");
+            Assert.That(root.Q(rewardName), Is.Not.Null, "Equipped rewards move to the front of the bag.");
+            Assert.That(root.Q(rewardName).parent.Q("equipped-item-border"), Is.Not.Null);
             yield return null;
             VisualElement emptyCell;
             while ((emptyCell = root.Q("backpack-grid").Children().SelectMany(row => row.Children())
@@ -2058,8 +2065,10 @@ namespace RaidPartyManager.Tests
             Press(root, "edit-member-guard");
             yield return null;
 
+            Assert.That(items.Select(item => BagCell(item).name), Is.EqualTo(new[] { "bag-cell-0", "bag-cell-1", "bag-cell-2" }));
             yield return Drag(root, root.Q("edit-slot-0"), root.Q("edit-slot-1"));
             Assert.That(Guard().EquipmentIds.Take(2), Is.EqualTo(new[] { items[1].Id, items[0].Id }));
+            Assert.That(BagCell(items[1]).name, Is.EqualTo("bag-cell-0"));
             yield return null;
 
             yield return Drag(root, root.Q("edit-slot-0"), BagCell(items[2]));
@@ -2070,10 +2079,24 @@ namespace RaidPartyManager.Tests
             yield return Drag(root, BagCell(items[0]), BagCell(items[1]));
             Assert.That(Guard().EquipmentIds[1], Is.EqualTo(items[1].Id));
             Assert.That(Mage().EquipmentIds[0], Is.EqualTo(items[0].Id));
+            Assert.That(items.Select(item => BagCell(item).name), Is.EqualTo(new[] { "bag-cell-2", "bag-cell-1", "bag-cell-0" }));
             Assert.That(BagCell(items[0]).Q("equipped-item-border").style.borderLeftColor.value,
                 Is.EqualTo(root.Q("loadout-member-2").style.backgroundColor.value));
             Assert.That(BagCell(items[1]).Q("equipped-item-border").style.borderLeftColor.value,
                 Is.EqualTo(root.Q("loadout-member-1").style.backgroundColor.value));
+        }
+
+        [UnityTest]
+        public IEnumerator RetroEquipmentAndBooksAcceptEitherClickOrder()
+        {
+            yield return SceneManager.LoadSceneAsync("BattlePrototype");
+            yield return WaitForScene("BattlePrototype");
+            var scene = Object.FindAnyObjectByType<BattlePrototype>();
+            var root = scene.GetComponent<UIDocument>().rootVisualElement;
+            var party = (PartyRun)typeof(BattlePrototype).GetField("run", PrivateInstance).GetValue(scene);
+            Press(root, "open-party-editor");
+            Press(root, "edit-member-guard");
+            yield return RetroModeTests.CheckLoadout(root, party);
         }
 
         [UnityTest]
@@ -3005,10 +3028,23 @@ namespace RaidPartyManager.Tests
         private static IEnumerator Drag(VisualElement root, VisualElement source, VisualElement target)
         {
             yield return null;
-            Vector2 destination = target.worldBound.center;
-            var popup = BeginItemDrag(root, source, destination);
-            yield return null;
-            Up(popup, destination);
+            var popup = BeginItemDrag(root, source, target.worldBound.center);
+            // Opening the loadout or hiding a tooltip can shift the slot during layout.
+            // Release over its current position, just as we do with the formation slots.
+            float deadline = Time.realtimeSinceStartup + 3f;
+            Vector2 center;
+            VisualElement picked;
+            do
+            {
+                yield return null;
+                center = target.worldBound.center;
+                picked = target.panel?.Pick(center);
+            } while ((picked == null || picked != target && !target.Contains(picked)) &&
+                Time.realtimeSinceStartup < deadline);
+            Assert.That(picked == target || picked != null && target.Contains(picked), Is.True,
+                $"Expected {target.name} at {center} before release, picked {picked?.name}.");
+            Assert.That(popup.HasPointerCapture(PointerId.mousePointerId), Is.True);
+            Up(popup, center);
             Assert.That(root.Q("equipment-drag-preview"), Is.Null);
         }
 

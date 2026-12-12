@@ -28,7 +28,7 @@ MonoBehaviour:
   reach: 2
   fixedTrait: 44
   traitPower: 0
-  traitText: "直接攻击（60%） / 对玩家当前生命最高者施加1层诅咒（40%）。直接攻击造成魔法伤害。"
+  traitText: "行动时有40%概率对当前生命值最高的对手施加1层诅咒，否则普攻。普攻造成魔法伤害。"
   personality: 1
   attack: 5
   defense: 1

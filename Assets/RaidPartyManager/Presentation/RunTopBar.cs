@@ -288,7 +288,6 @@ namespace RaidPartyManager.Presentation
             {
                 if (icon.resolvedStyle.backgroundImage.texture == null) draw(context, icon.contentRect);
             };
-            ChildrenInterface.RedrawOnChange(icon);
             button.Add(icon);
             if (caption != null)
             {
@@ -641,13 +640,12 @@ namespace RaidPartyManager.Presentation
             var center = rect.center;
             var pen = context.painter2D;
             bool due = party.NeedsRenewal;
-            bool miniature = ChildrenMode.Enabled;
             Color rear = due ? new Color(1f, .39f, .35f) :
-                miniature ? new Color32(133, 219, 209, 255) : PrototypeStyle.Muted;
+                new Color32(133, 219, 209, 255);
             Person(-8, 0.77f, rear);
             Person(8, 0.77f, rear);
             Person(0, 1f, due ? new Color(1f, .62f, .57f) :
-                miniature ? new Color32(255, 226, 157, 255) : PrototypeStyle.Ink);
+                new Color32(255, 226, 157, 255));
 
             void Person(float offset, float size, Color color)
             {

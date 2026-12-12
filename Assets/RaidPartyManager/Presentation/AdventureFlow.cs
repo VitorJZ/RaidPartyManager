@@ -42,7 +42,7 @@ namespace RaidPartyManager.Presentation
             InspectionMode = true;
         }
 
-        private static bool IsBattleScene(string scene) => scene is "BattlePrototype" or "WhisperingGraveyard" or "ClockworkCapital" or "BloodMoonHunt";
+        internal static bool IsBattleScene(string scene) => scene is "BattlePrototype" or "WhisperingGraveyard" or "ClockworkCapital" or "BloodMoonHunt";
 
         internal static void ClearSceneContext()
         {
@@ -186,12 +186,21 @@ namespace RaidPartyManager.Presentation
         internal static bool CanSave(PartyRun party) =>
             destination != null && Active is { IsInspection: false } && ReferenceEquals(Active.Party, party);
 
+        internal static AdventureRun ProgressForQuit(PartyRun party)
+        {
+            // Returning to the title can leave a new party in memory before its first checkpoint.
+            var pending = party == null && !HasSave ? route : CanSave(party) ? Active : null;
+            return pending is { Failed: false, CampaignWon: false } ? pending : null;
+        }
+
+        internal static string SaveForExit(AdventureRun run) => WriteCheckpoint(run.CheckpointForExit());
+
         internal static string SaveAndExit(PartyRun party)
         {
             if (!CanSave(party))
                 return "当前没有可保存的讨伐。";
 
-            string error = WriteCheckpoint(Active.CheckpointForExit());
+            string error = SaveForExit(Active);
             if (error == null) EndRouteAndOpenMenu();
             return error;
         }

@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "狮王金雕"
   effect: 43
   icon: {fileID: 2800000, guid: 9f8d9781f22d4d1998e7eaccf33c491a, type: 3}
-  description: "每有1个金币，相邻的队友造成的伤害+1%"
+  description: "队伍每拥有1枚金币，相邻队友造成的伤害+1%。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

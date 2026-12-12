@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 2
   fixedTrait: 0
   traitPower: 0
-  traitText: 开战时分为两名猎魔人。任何一人损失生命，另一人也承受等量伤害。
+  traitText: "战斗开始时，分为2名猎魔人。任意一人损失生命值时，另一人也受到等量伤害。"
   personality: 1
   attack: 17
   defense: 7

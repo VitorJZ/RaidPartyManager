@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 0
   traitPower: 0
-  traitText: 生命值低于50%时，攻击、防御和特防翻倍。
+  traitText: "生命值低于最大生命值的50%时，攻击力、防御力和特防翻倍。"
   personality: 1
   attack: 20
   defense: 10

@@ -4,7 +4,7 @@ namespace RaidPartyManager.Presentation
 {
     // The whole set is built on the 256 x 240 playfield. The last visible row of the
     // terrain is also the common baseline for the cast. All inks are 2C02 indices.
-    internal static class RetroScenery
+    internal static partial class RetroScenery
     {
         private const int Black = 0x0f, White = 0x30, Ground = 145;
 

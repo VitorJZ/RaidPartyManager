@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: 末班调压阀
   effect: 55
   icon: {fileID: 2800000, guid: 72fd855d741454d89ba5df1a5de99883, type: 3}
-  description: 开战时获得10点护盾和2层盛气。
+  description: "战斗开始时，获得10点护盾和2层盛气。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

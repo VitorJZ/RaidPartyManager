@@ -11,7 +11,7 @@ namespace RaidPartyManager.Presentation
     internal sealed class GameAudio : MonoBehaviour
     {
         private enum MusicRegion { Dock, Graveyard, Capital }
-        private enum MusicSetting { Exploration, Battle, Town, Shop, TalentMarket, Camp }
+        private enum MusicSetting { Exploration, Battle, Town, Shop, TalentMarket, Camp, Tavern, RecruitmentWheel }
 
         private static GameAudio instance;
         private static bool volumePrefsDirty;
@@ -159,7 +159,7 @@ namespace RaidPartyManager.Presentation
             instance.battleMusicOwner = battle;
             instance.bossTheme = bossId;
             instance.battleMusic = boss != null ? boss : LoadRegionalMusic(instance.region, MusicSetting.Battle);
-            if (boss != null || (instance.retro && !string.IsNullOrEmpty(bossId)))
+            if (boss != null || instance.retro)
                 instance.SwitchAtmosphere(instance.CurrentTrack());
         }
 
@@ -183,8 +183,8 @@ namespace RaidPartyManager.Presentation
                 "ClockworkCapital" => MusicRegion.Capital,
                 _ => capital ? MusicRegion.Capital : cemetery ? MusicRegion.Graveyard : MusicRegion.Dock
             };
-            if (scene == "DockShop" && run?.AtRecruitmentWheel == true) scene = "EventSelect";
-            var setting = SettingFor(scene);
+            bool wheel = scene == "DockShop" && run?.AtRecruitmentWheel == true;
+            var setting = wheel ? MusicSetting.RecruitmentWheel : SettingFor(scene);
             instance.bloodMoon = scene == "BloodMoonHunt" || run?.InBloodMoon == true;
             if (instance.region != region || instance.sceneSetting != setting)
             {
@@ -192,21 +192,31 @@ namespace RaidPartyManager.Presentation
                 instance.sceneSetting = setting;
                 instance.sceneMusic = setting.HasValue ? LoadRegionalMusic(region, setting.Value) : null;
             }
-            instance.environment = SceneCue(scene, region == MusicRegion.Capital, region == MusicRegion.Graveyard);
+            instance.environment = SceneCue(wheel ? "EventSelect" : scene, region == MusicRegion.Capital, region == MusicRegion.Graveyard);
         }
 
         private static MusicSetting? SettingFor(string scene) => scene switch
         {
             "EventSelect" or "BattlePrototype" or "WhisperingGraveyard" or "ClockworkCapital" or "BloodMoonHunt" => MusicSetting.Exploration,
-            "Town" or "Tavern" => MusicSetting.Town,
+            "Town" => MusicSetting.Town,
+            "Tavern" => MusicSetting.Tavern,
             "DockShop" => MusicSetting.Shop,
             "TalentMarket" => MusicSetting.TalentMarket,
             "Camp" => MusicSetting.Camp,
             _ => null
         };
 
-        private static AudioClip LoadRegionalMusic(MusicRegion region, MusicSetting setting) =>
-            Resources.Load<AudioClip>($"RegionalMusic/{region}-{setting}");
+        private static AudioClip LoadRegionalMusic(MusicRegion region, MusicSetting setting)
+        {
+            // The recorded soundtrack shares these two arrangements. The tracker has separate scores.
+            var recording = setting switch
+            {
+                MusicSetting.Tavern => MusicSetting.Town,
+                MusicSetting.RecruitmentWheel => MusicSetting.Exploration,
+                _ => setting
+            };
+            return Resources.Load<AudioClip>($"RegionalMusic/{region}-{recording}");
+        }
 
         private static SoundCue SceneCue(string scene, bool capital, bool cemetery) => scene switch
         {

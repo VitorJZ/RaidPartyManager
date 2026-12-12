@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 2
   fixedTrait: 0
   traitPower: 0
-  traitText: "雾喉尖啸（75%） / 噤生诅咒（25%）"
+  traitText: "雾喉尖啸（75%）对生命值比例最低的对手造成（攻击力-1）点魔法伤害。噤生诅咒（25%）对生命值比例最低的对手施加1层诅咒。"
   personality: 1
   attack: 7
   defense: 0

@@ -25,7 +25,7 @@ MonoBehaviour:
   reach: 2
   fixedTrait: 12
   traitPower: 0
-  traitText: "战斗结束时，若仍然存活，获得1瓶药水"
+  traitText: "战斗结束时，若自身出战且存活，获得1瓶随机药水。"
   evolutions:
   - {fileID: 11400000, guid: adc918ef39c64bce8771a4ebfbef0ddd, type: 2}
   personality: 8

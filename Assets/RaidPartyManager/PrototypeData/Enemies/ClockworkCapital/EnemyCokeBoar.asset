@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 0
   traitPower: 0
-  traitText: "37% 概率蓄力。下次行动用火焰冲锋优先撞击有破绽者；无人有破绽时按普通近战规则选敌。"
+  traitText: "行动时有37%概率蓄力，下次行动发动火焰冲锋。优先攻击带有破绽的对手，否则按近战规则选择目标。"
   personality: 1
   attack: 8
   defense: 4

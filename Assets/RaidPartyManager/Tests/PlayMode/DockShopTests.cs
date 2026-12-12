@@ -65,7 +65,7 @@ namespace RaidPartyManager.Tests
             Enter(armorRow);
             var tooltip = root.Q("equipment-tooltip");
             Assert.That(tooltip.Q<Label>("equipment-tooltip-name").text, Is.EqualTo("高级" + armor.Name));
-            Assert.That(tooltip.Q<Label>("equipment-tooltip-description").text, Does.Contain("4点护甲"));
+            Assert.That(tooltip.Q<Label>("equipment-tooltip-description").text, Does.Contain("4点护盾"));
             foreach (var item in new EquipmentDefinition[] { armor, book })
             {
                 Press(panel, "fuse-item-" + item.Id);

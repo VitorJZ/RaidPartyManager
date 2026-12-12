@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: 余热炉心
   effect: 57
   icon: {fileID: 2800000, guid: 735e0903a67e520db108013f773adfe7, type: 3}
-  description: 每回合结束时为装备者恢复4点生命。
+  description: "回合结束时，恢复4点生命值。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

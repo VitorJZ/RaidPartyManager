@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 0
   traitPower: 0
-  traitText: "落模拳（63%） / 双模冲压（37%）"
+  traitText: "落模拳（63%）对前排目标造成等同于攻击力的物理伤害。双模冲压（37%）蓄力，下次行动对最前方的2名对手造成（攻击力+4）点物理伤害。"
   personality: 1
   attack: 9
   defense: 4

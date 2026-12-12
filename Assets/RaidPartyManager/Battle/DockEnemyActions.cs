@@ -19,16 +19,15 @@ namespace RaidPartyManager.Battle
                 case EnemyTideFollower when random.NextDouble() >= 0.70 && TargetableOpponents(actor).FirstOrDefault() is { } tideTarget:
                     GrantStatus(actor, tideTarget, Wet, 1, "拍岸泼潮", BattleVisualCue.TideMark);
                     return true;
-                case EnemyWreckScavenger when FrontAttackTargets(actor).FirstOrDefault() is { } victim:
-                    Hit(actor, victim, actor.Input.Character.BasicAttack, BattleEventKind.Action, DecisionReason.Default, "普攻",
+                case EnemyWreckScavenger:
+                    EnemyHits(actor, () => FrontAttackTargets(actor).FirstOrDefault(), "普攻", BattleVisualCue.None,
                         onHit: defender =>
                         {
                             if (actor.Health > 0 && !actor.EnemyTriggered) Scavenge(actor, defender);
                         });
                     return true;
                 case EnemyDeckSailor:
-                    var softest = TargetableOpponents(actor).OrderBy(unit => unit.Defense).FirstOrDefault();
-                    EnemyHit(actor, softest, "普攻", BattleVisualCue.None);
+                    EnemyHits(actor, () => TargetableOpponents(actor).OrderBy(unit => unit.Defense).FirstOrDefault(), "普攻", BattleVisualCue.None);
                     return true;
                 case EnemyMudEel when random.NextDouble() >= 0.70 && TargetableOpponents(actor).FirstOrDefault() is { } frostTarget:
                     GrantStatus(actor, frostTarget, Chill, 1, "盐霜吐息", BattleVisualCue.EelFrost);
@@ -62,7 +61,7 @@ namespace RaidPartyManager.Battle
                     return AdmiralTurn(actor);
                 case EnemyDrownedLanternRay:
                     if (random.NextDouble() < 0.70)
-                        EnemyHit(actor, DirectOpponents(actor).FirstOrDefault(), "沉灯甩尾", BattleVisualCue.RayTail);
+                        EnemyHits(actor, () => DirectOpponents(actor).FirstOrDefault(), "沉灯甩尾", BattleVisualCue.RayTail);
                     else
                         CoverInFog(actor, actor.EnemyTriggered ? 2 : 1, "沉灯寒雾", BattleEventKind.Action, BattleVisualCue.RayMist);
                     return true;
@@ -76,14 +75,19 @@ namespace RaidPartyManager.Battle
             if (actor.EnemyTriggered)
             {
                 actor.EnemyTriggered = false;
-                bool first = true;
-                foreach (var target in DirectOpponents(actor).Reverse().Take(2).ToArray())
+                for (int i = 0; CanMakeAttack(actor, i); i++)
                 {
-                    Strike(actor, target, CurrentAttack(actor), DamageType.Physical, "封港炮击",
-                        first ? BattleEventKind.Action : BattleEventKind.Effect, visual: BattleVisualCue.AdmiralBroadside);
-                    if (first)
-                        ReportCountdown(actor, BattleCountdownKind.AdmiralBroadside, 0);
-                    first = false;
+                    var targets = DirectOpponents(actor).Reverse().Take(2).ToArray();
+                    if (targets.Length == 0) break;
+                    bool first = true;
+                    foreach (var target in targets)
+                    {
+                        Strike(actor, target, CurrentAttack(actor), DamageType.Physical, "封港炮击",
+                            first ? BattleEventKind.Action : BattleEventKind.Effect, visual: BattleVisualCue.AdmiralBroadside);
+                        if (first && i == 0)
+                            ReportCountdown(actor, BattleCountdownKind.AdmiralBroadside, 0);
+                        first = false;
+                    }
                 }
                 return true;
             }

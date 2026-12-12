@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 0
   traitPower: 0
-  traitText: "碑牙啃咬（75%） / 碎碑坠击（25%）"
+  traitText: "碑牙啃咬（75%）对前排目标造成等同于攻击力的物理伤害。碎碑坠击（25%）蓄力，下次行动对最前方的2名对手造成（攻击力+1）点物理伤害。"
   personality: 1
   attack: 6
   defense: 3

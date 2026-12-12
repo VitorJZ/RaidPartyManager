@@ -144,17 +144,31 @@ namespace RaidPartyManager.Battle
 
         private void ExecuteConfiguredEnemyAction(Unit actor, EnemyActionDefinition action, BattleVisualCue cue, Unit[] targets = null)
         {
-            targets ??= ConfiguredEnemyTargets(actor, action).ToArray();
-            if (actor.Input.Character.Id == BloodMoonHunt.Wolf && action.Kind == EnemyActionKind.Attack)
-                targets = targets.Concat(TargetableOpponents(actor).OrderBy(u => u.Input.Position)).Distinct().Take(2).ToArray();
-            if (targets.Length == 0)
+            if (action.Kind == EnemyActionKind.Attack)
             {
-                var target = IsRanged(actor) ? RandomTarget(TargetableOpponents(actor)) : TargetableOpponents(actor).FirstOrDefault();
-                if (target != null)
-                    EnemyHit(actor, target, "无合法目标·普攻", BattleVisualCue.None);
+                for (int i = 0; CanMakeAttack(actor, i); i++)
+                {
+                    // A marked target stays locked. Ordinary attacks look up their targets again
+                    // after the previous hit and its reactions, including any change in the front line.
+                    var victims = targets == null ? ConfiguredEnemyTargets(actor, action).ToArray()
+                        : targets.Where(u => u.Health > 0 && u.CanBeTargeted).ToArray();
+                    if (actor.Input.Character.Id == BloodMoonHunt.Wolf)
+                        victims = victims.Concat(TargetableOpponents(actor).OrderBy(u => u.Input.Position)).Distinct().Take(2).ToArray();
+                    if (victims.Length == 0) break;
+                    ResolveEnemyAction(actor, action, cue, victims);
+                }
                 return;
             }
+            targets ??= ConfiguredEnemyTargets(actor, action).ToArray();
+            if (targets.Length > 0)
+                ResolveEnemyAction(actor, action, cue, targets);
+            else
+                EnemyHits(actor, () => IsRanged(actor) ? RandomTarget(TargetableOpponents(actor)) :
+                    FrontAttackTargets(actor).FirstOrDefault(), "无合法目标·普攻", BattleVisualCue.None);
+        }
 
+        private void ResolveEnemyAction(Unit actor, EnemyActionDefinition action, BattleVisualCue cue, Unit[] targets)
+        {
             bool first = true;
             var reactions = new List<Action>();
             foreach (var target in targets)

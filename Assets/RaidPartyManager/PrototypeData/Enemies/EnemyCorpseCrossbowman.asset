@@ -27,7 +27,7 @@ MonoBehaviour:
   reach: 2
   fixedTrait: 33
   traitPower: 0
-  traitText: "攻击有20%概率造成2倍伤害"
+  traitText: "行动时有50%概率射击，否则待机。射击时有20%概率造成双倍伤害。"
   personality: 5
   attack: 4
   defense: 1

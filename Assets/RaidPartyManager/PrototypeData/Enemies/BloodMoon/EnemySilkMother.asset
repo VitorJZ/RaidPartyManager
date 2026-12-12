@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 2
   fixedTrait: 0
   traitPower: 0
-  traitText: 行动时，在所有空位召唤血丝卫蛛，卫蛛本回合不能行动。攻击命中时，对目标施加1层眩晕。
+  traitText: 开场有2只血丝卫蛛。行动前，在所有空位召唤卫蛛。新召唤的卫蛛本回合不能行动。攻击命中时，对目标施加1层眩晕。
   personality: 1
   attack: 15
   defense: 6

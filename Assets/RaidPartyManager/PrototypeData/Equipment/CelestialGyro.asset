@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: 摄政星仪
   effect: 56
   icon: {fileID: 2800000, guid: 5e9e192035375c6a9aac0a2508965bce, type: 3}
-  description: 每回合开始时获得1层盛气和3点护盾。
+  description: "回合开始时，获得1层盛气和3点护盾。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

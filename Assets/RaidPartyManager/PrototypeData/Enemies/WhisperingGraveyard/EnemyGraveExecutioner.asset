@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 0
   traitPower: 0
-  traitText: "巡墓横斩（70%） / 点名斩首（30%）"
+  traitText: "巡墓横斩（70%）对前排目标造成等同于攻击力的物理伤害。点名斩首（30%）蓄力，下次行动对生命值比例最低的对手造成（攻击力+3）点物理伤害。"
   personality: 1
   attack: 10
   defense: 2

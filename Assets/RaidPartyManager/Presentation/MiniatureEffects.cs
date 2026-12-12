@@ -8,7 +8,6 @@ namespace RaidPartyManager.Presentation
         // Follow the authored cel instead of running a second timer or copying large combat atlases.
         internal static void Accent(Image image, int lastCel = -1)
         {
-            if (!ChildrenMode.Enabled) return;
             image.generateVisualContent += context =>
             {
                 var sheet = image.image;

@@ -25,7 +25,7 @@ MonoBehaviour:
   reach: 2
   fixedTrait: 51
   traitPower: 0
-  traitText: "敌方单位发动攻击后，获得2层中毒。中毒的单位死亡时，将其剩余中毒转移给最近的存活敌人；距离相同则随机。"
+  traitText: "敌人攻击后，攻击者获得2层中毒。中毒的单位倒下时，将其剩余的中毒层数转移给离它最近的敌人。若距离相同，随机选择1名。"
   personality: 1
   attack: 7
   defense: 0

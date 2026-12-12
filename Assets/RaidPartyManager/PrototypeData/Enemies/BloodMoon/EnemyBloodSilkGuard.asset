@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 0
   traitPower: 0
-  traitText: 近战命中时施加2层中毒。受到蛛母召唤时，本回合不能行动。
+  traitText: 攻击命中时，对目标施加2层中毒。开场的卫蛛可立即行动，战斗中召唤的卫蛛从下回合开始行动。
   personality: 1
   attack: 8
   defense: 3

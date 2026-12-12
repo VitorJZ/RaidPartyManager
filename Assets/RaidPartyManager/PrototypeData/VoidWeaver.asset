@@ -25,7 +25,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 0
   traitPower: 0
-  traitText: "攻击时，造成2次伤害，1次为物理伤害，1次为法术伤害"
+  traitText: "普攻造成2段伤害，先造成1段物理伤害，再造成1段魔法伤害。"
   personality: 8
   attack: 6
   defense: 3

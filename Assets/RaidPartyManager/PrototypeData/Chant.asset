@@ -25,7 +25,7 @@ MonoBehaviour:
   reach: 2
   fixedTrait: 16
   traitPower: 0
-  traitText: "颂歌出战时，全队（包括颂歌自己）各获得1个额外装备栏。颂歌倒下时，其他每名存活的参战队友各有1件随机装备失效，持续至战斗结束。"
+  traitText: "出战时，全队每人额外获得1个装备栏，包括自身。倒下时，其他存活的出战队友各有1件随机装备失效，持续至战斗结束。"
   personality: 2
   attack: 1
   defense: 0

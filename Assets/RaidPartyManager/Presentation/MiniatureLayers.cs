@@ -52,10 +52,10 @@ namespace RaidPartyManager.Presentation
                 "Pavilion" or "TrialGate" or "01-MistboundDocks" or "EnemyBlockadeAdmiral";
             bool machinery = place is "Terminus" or "Furnace" or "Meridian" or "Foundry" or
                 "07-ClockworkRuinedCapital" or "EnemyAstralGovernor" or "EnemyCrucibleRegent" or "EnemyRoyalEngine";
-            bool red = place is "HuntingGround" or "12-BloodMoonHuntingGrounds" or "EnemyRedEyeWolf" or
+            bool red = place is "12-BloodMoonHuntingGrounds" or "EnemyRedEyeWolf" or
                 "EnemyThornBear" or "EnemySilkMother" or "EnemyMoonBat" or "EnemyHeadlessRider" or
                 "EnemyTwinHunter" or "EnemyBloodProphet" or "EnemyRedMoonKing";
-            bool cemetery = place is "GraveyardSky" or "04-WhisperingGraveyard" or "MourningSquare" or
+            bool cemetery = place is "04-WhisperingGraveyard" or "MourningSquare" or
                 "WatchCloister" or "YewPath" or "EnemyNamelessKing" or "EnemySepulchralMatron";
 
             if (harbour)
@@ -81,10 +81,10 @@ namespace RaidPartyManager.Presentation
                             Vector3.zero, size, size, 6, .90f));
                     }
             }
-            if ((!red || place == "HuntingGround") && !machinery)
+            if ((!red || place == "12-BloodMoonHuntingGrounds") && !machinery)
             {
                 string lamp = cemetery || place == "EnemyDrownedLanternRay" ? "SpiritLamp" : "Lamp";
-                bool town = place is "Town" or "HuntingGround" or "MourningSquare";
+                bool town = place is "Town" or "12-BloodMoonHuntingGrounds" or "MourningSquare";
                 Hang(lamp, town ? -3.36f : -5.35f, 2.28f);
                 Hang(lamp, town ? 3.36f : 5.55f, 2.71f);
             }

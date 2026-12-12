@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 0
   traitPower: 0
-  traitText: "棺板横拍（70%） / 裂棺重压（30%）"
+  traitText: "棺板横拍（70%）对前排目标造成等同于攻击力的物理伤害。裂棺重压（30%）蓄力，下次行动对前排目标造成（攻击力+4）点物理伤害。"
   personality: 1
   attack: 7
   defense: 2

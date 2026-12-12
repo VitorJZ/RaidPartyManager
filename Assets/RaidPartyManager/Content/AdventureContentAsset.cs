@@ -19,7 +19,6 @@ namespace RaidPartyManager.Content
         [SerializeField] private Texture2D[] nodeIcons;
         [SerializeField] private Texture2D routeSignpost;
         [SerializeField] private Texture2D chestClosed;
-        [SerializeField] private Texture2D chestAjar;
         [SerializeField] private Texture2D chestOpen;
 
         public EncounterAsset EncounterAsset => encounter;
@@ -30,7 +29,6 @@ namespace RaidPartyManager.Content
         public Texture2D EventParchment => eventParchment;
         public Texture2D Hat => hat;
         public Texture2D ChestClosed => chestClosed;
-        public Texture2D ChestAjar => chestAjar;
         public Texture2D ChestOpen => chestOpen;
         public Texture2D EventArt(AdventureEventKind kind) => kind switch
         {

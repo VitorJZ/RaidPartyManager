@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "猩红玫瑰"
   effect: 27
   icon: {fileID: 2800000, guid: 57feb39f1fb94f0a8b7331dec3cf0f4f, type: 3}
-  description: "把装备者的防御和特防转化为攻击力"
+  description: "将装备者的防御力和特防转为攻击力。每转化1点，攻击力+1。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

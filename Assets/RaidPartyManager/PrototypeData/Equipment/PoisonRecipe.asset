@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "祖传毒方"
   effect: 31
   icon: {fileID: 2800000, guid: 64e69715fda74d838778c5cdd6e67a68, type: 3}
-  description: "对目标施加中毒时，额外施加2层"
+  description: "施加中毒时，额外施加2层中毒。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

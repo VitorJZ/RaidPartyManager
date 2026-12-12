@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 0
   traitPower: 0
-  traitText: "守柩撕咬（75%） / 伏柩坚守（25%）"
+  traitText: "守柩撕咬（75%）对前排目标造成等同于攻击力的物理伤害。伏柩坚守（25%）获得1层坚毅。"
   personality: 1
   attack: 6
   defense: 2

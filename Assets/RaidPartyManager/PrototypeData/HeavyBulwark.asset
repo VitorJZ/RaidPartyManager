@@ -25,7 +25,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 23
   traitPower: 5
-  traitText: "生命值至少为5时，吸引敌方需要选定目标的攻击。"
+  traitText: "生命值不低于5点时，优先成为敌方单体攻击的目标。"
   personality: 7
   attack: 4
   defense: 5

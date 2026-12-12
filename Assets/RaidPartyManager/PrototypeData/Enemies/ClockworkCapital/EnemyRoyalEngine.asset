@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 0
   traitPower: 0
-  traitText: "冲锋前鸣笛预警，冲击前两人。预警期间削去至少6点护盾或生命即可使其熄火。"
+  traitText: "战斗开始时，获得12点护盾。鸣笛预警后，下次行动冲击最前方的2名对手。预警期间，若护盾和生命值合计减少至少6点，则冲锋被打断。"
   personality: 1
   attack: 13
   defense: 6

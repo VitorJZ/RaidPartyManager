@@ -25,7 +25,7 @@ MonoBehaviour:
   reach: 2
   fixedTrait: 0
   traitPower: 0
-  traitText: "直接攻击"
+  traitText: "普攻造成魔法伤害。"
   personality: 0
   attack: 4
   defense: 0

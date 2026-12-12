@@ -25,7 +25,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 10
   traitPower: 3
-  traitText: "每3回合结束时，若仍然存活，对所有敌方单位发动3次雷击，每次造成等同于当前攻击力的雷电伤害"
+  traitText: "每隔3回合，在回合结束时对全体敌人各造成3次雷电伤害，每次伤害等于自身攻击力。"
   personality: 9
   attack: 7
   defense: 2

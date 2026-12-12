@@ -32,8 +32,6 @@ namespace RaidPartyManager.Presentation
             name = "main-menu";
             pickingMode = PickingMode.Ignore;
             style.position = Position.Absolute;
-            RegisterCallback<AttachToPanelEvent>(_ => ChildrenMode.Changed += Repaint);
-            RegisterCallback<DetachFromPanelEvent>(_ => ChildrenMode.Changed -= Repaint);
             schedule.Execute(Animate).Every(1);
         }
 
@@ -61,7 +59,7 @@ namespace RaidPartyManager.Presentation
             css.transitionTimingFunction = new List<EasingFunction> { new(EasingMode.EaseOutCubic) };
 
             bool primary = id == "open-route";
-            var face = TextureFor(primary);
+            var face = ChildrenInterface.Art(primary ? "Gold" : "Button");
             var option = new Plaque
             {
                 Carrier = carrier, Button = button, Primary = primary,
@@ -130,28 +128,13 @@ namespace RaidPartyManager.Presentation
             return label;
         }
 
-        private static Texture2D TextureFor(bool primary) => ChildrenMode.Enabled
-            ? ChildrenInterface.Art(primary ? "Gold" : "Button") : ChildrenInterface.Art(primary ? "Paper" : "Panel");
-
-        private void Repaint()
-        {
-            foreach (var option in options)
-            {
-                option.Face.style.backgroundImage = option.Shadow.style.backgroundImage = TextureFor(option.Primary);
-                Highlight(option);
-            }
-        }
-
         private static void Highlight(Plaque p)
         {
             bool lit = (p.Hovered || p.Focused) && !p.Clicked;
-            bool toy = ChildrenMode.Enabled;
             p.Button.style.scale = new Scale(Vector2.one * (lit ? 1.06f : 1));
             p.Shadow.style.translate = new Translate(0, Length.Percent(lit ? 9 : 5));
             p.Shadow.style.unityBackgroundImageTintColor = (Color)new Color32(8, 17, 32, 171);
-            p.Face.style.unityBackgroundImageTintColor = lit ? Color.white :
-                toy ? (Color)new Color32(255, 244, 232, 255) : (Color)new Color32(221, 191, 155, 255);
-            p.Icon.tintColor = toy || lit ? Color.white : (Color)new Color32(236, 216, 189, 255);
+            p.Face.style.unityBackgroundImageTintColor = lit ? Color.white : (Color)new Color32(255, 244, 232, 255);
             p.Caption.style.color = p.Primary ? (Color)new Color32(80, 41, 17, 255) : (Color)new Color32(255, 251, 214, 255);
             p.Caption.style.textShadow = new TextShadow
             {
@@ -167,7 +150,7 @@ namespace RaidPartyManager.Presentation
             // On portrait screens put the options below the title in two reading
             // lines. The road and the walkers always remain clear.
             bool narrow = width < height;
-            int split = narrow ? options.Count - 2 : options.Count;
+            int split = narrow ? options.Count - 3 : options.Count;
             float top = RowWidth(0, split), bottom = RowWidth(split, options.Count);
             size = Mathf.Min(height * (narrow ? .083f : .113f), width * .91f / Mathf.Max(top, bottom));
             style.width = width;

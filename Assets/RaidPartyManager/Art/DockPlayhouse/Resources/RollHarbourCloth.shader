@@ -35,8 +35,7 @@ Shader "RaidPartyManager/Roll Harbour Cloth"
                 float2 fromUV = uv*_MainTex_ST.xy+_MainTex_ST.zw;
                 float2 toUV = float2(frac(u),uv.y)*_NextTex_ST.xy+_NextTex_ST.zw;
                 half3 ink = departing ? tex2D(_MainTex, fromUV).rgb : tex2D(_NextTex, toUV).rgb;
-                if (_RPMChildrenMode > .5) return half4(MiniatureSky(ink, departing ? fromUV : toUV), 1);
-                return half4(StageAir(CycloramaWash(ink, i.world), i.world), 1);
+                return half4(MiniatureSky(ink, departing ? fromUV : toUV), 1);
             }
             ENDCG
         }

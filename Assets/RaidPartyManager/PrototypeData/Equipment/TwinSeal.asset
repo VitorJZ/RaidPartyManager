@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: 双生契印
   effect: 65
   icon: {fileID: 2800000, guid: a93206a879fd580c81a342df62c580dc, type: 3}
-  description: 装备者可在终极训练装置单独升为超级形态，升阶时消耗契印。
+  description: "装备者可在终极训练装置中单独升为超级形态。升阶时消耗契印。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

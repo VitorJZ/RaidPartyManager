@@ -83,6 +83,8 @@ namespace RaidPartyManager.Presentation
             PrototypeStyle.Fill(panel);
             overlay.Add(panel);
             var header = PrototypeStyle.Row();
+            // The heading spans the return sign, but only the sign takes input.
+            header.pickingMode = PickingMode.Ignore;
             header.style.position = Position.Absolute; header.style.top = RunTopBar.Height + 8;
             header.style.left = header.style.right = Length.Percent(10);
             header.style.alignItems = Align.Center;

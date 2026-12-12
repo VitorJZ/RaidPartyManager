@@ -126,7 +126,6 @@ namespace RaidPartyManager.Presentation
         public void FrameCamera()
         {
             AnimateCompany();
-            Dressing.Scenery?.Apply(cyclorama, properties);
             if (framedAspect == camera.aspect) return;
             framedAspect = camera.aspect;
             house.Frame(camera);
@@ -150,7 +149,7 @@ namespace RaidPartyManager.Presentation
             var uv = house.DressPanorama(cyclorama.transform, paintedScene, panoramaRepeats);
             uv.w += panoramaVerticalOffset;
             cyclorama.GetPropertyBlock(properties);
-            properties.SetVector("_MainTex_ST", Dressing.Scenery.Fit(uv));
+            properties.SetVector("_MainTex_ST", SceneryFlipbook.Fit(paintedScene, uv));
             cyclorama.SetPropertyBlock(properties);
         }
 
@@ -179,7 +178,7 @@ namespace RaidPartyManager.Presentation
             properties.SetFloat("_Surface", (float)surface);
             properties.SetTexture("_MainTex", image != null ? image : Texture2D.whiteTexture);
             if (surface is Surface.Solid or Surface.ScenicFlat or Surface.ForestGround or Surface.Decking or Surface.PaperProp)
-                miniatures.Bind(renderer, properties, image);
+                miniatures.Bind(properties, image);
             properties.SetColor("_Color", tint);
             if (tiling == default) tiling = Vector2.one;
             properties.SetVector("_MainTex_ST", new Vector4(tiling.x, tiling.y, 0, 0));
@@ -203,7 +202,7 @@ namespace RaidPartyManager.Presentation
             Shadow(foot,width*.94f,height*.47f,.38f);
         }
 
-        protected static Texture2D CapitalArt(string id) => Resources.Load<Texture2D>("Clockwork/" + id);
+        protected static Texture2D CapitalArt(string id) => Resources.Load<Texture2D>("Miniatures/Set/" + id);
 
         protected void DressCapital(int district)
         {
@@ -213,7 +212,7 @@ namespace RaidPartyManager.Presentation
                 2 => ("Meridian", "LastMeridian", "ElectionPress"),
                 _ => ("Terminus", "Gate", "WrongSwitch")
             };
-            HangBackdrop(back, CapitalArt(back));
+            HangBackdrop(back, SceneryFlipbook.Illustration(back));
             Deck(CapitalArt("IronDeck"), new Vector2(3.1f, 2.4f), new Color(.76f,.77f,.75f));
             FloorProp(left, CapitalArt(left), -4.9f, .55f, 2.5f, -7);
             FloorProp(right, CapitalArt(right), 4.8f, -1.25f, 1.9f, 8);
@@ -226,9 +225,7 @@ namespace RaidPartyManager.Presentation
             panoramaVerticalOffset = verticalOffset;
             cyclorama = Flat(name, Vector3.zero, 1, 1, image, Surface.Backdrop);
             Dressing.Sky = cyclorama;
-            Dressing.Scenery = new SceneryFlipbook(image);
-            miniatures.Backdrop(cyclorama, Dressing.Scenery, Dressing);
-            Dressing.Scenery.Apply(cyclorama, properties);
+            MiniatureLayers.Create(cyclorama, image.name, Dressing);
             cyclorama.GetComponent<MeshFilter>().sharedMesh = house.PanoramaPattern;
             FitScenery();
         }
@@ -277,7 +274,7 @@ namespace RaidPartyManager.Presentation
         protected void SetFrame(MeshRenderer flat, Texture2D texture, int count, int frame)
         {
             flat.GetPropertyBlock(properties);
-            miniatures.UseFrames(flat, properties);
+            MiniatureDressing.UseFrames(properties);
             properties.SetTexture("_MainTex", texture);
             properties.SetVector("_MainTex_ST", count == AnimationCels.Count ? AnimationCels.UV(frame) : new Vector4(1f / count, 1, (float)frame / count, 0));
             flat.SetPropertyBlock(properties);
@@ -311,7 +308,6 @@ namespace RaidPartyManager.Presentation
 
         public virtual void Dispose()
         {
-            miniatures.Dispose();
             house.Unbind(stage);
             stage.gameObject.SetActive(false);
             UnityEngine.Object.Destroy(stage.gameObject);

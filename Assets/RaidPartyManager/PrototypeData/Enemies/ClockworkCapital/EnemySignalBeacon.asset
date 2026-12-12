@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 2
   fixedTrait: 0
   traitPower: 0
-  traitText: "绿灯电弧（66%） / 红灯禁行（34%）"
+  traitText: "绿灯电弧（66%）对随机1名对手造成等同于攻击力的魔法伤害。红灯禁行（34%）对最后方的对手施加1层眩晕。"
   personality: 1
   attack: 8
   defense: 2

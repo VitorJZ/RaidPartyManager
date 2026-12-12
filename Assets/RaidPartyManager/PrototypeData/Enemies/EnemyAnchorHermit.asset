@@ -28,7 +28,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 43
   traitPower: 0
-  traitText: "直接攻击（65%） / 对玩家最前方角色施加1层破绽（35%）。开战时获得6点护盾。护盾首次耗尽后，本场战斗防御力减少2点。"
+  traitText: "战斗开始时，获得6点护盾。护盾首次耗尽时，防御力-2，持续至战斗结束。行动时有35%概率对最前方的对手施加1层破绽，否则普攻。"
   personality: 1
   attack: 5
   defense: 4

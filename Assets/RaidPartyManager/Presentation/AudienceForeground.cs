@@ -66,7 +66,7 @@ namespace RaidPartyManager.Presentation
                 r.receiveShadows = false;
                 var block = new MaterialPropertyBlock();
                 block.SetTexture("_MainTex", texture);
-                miniatures.Bind(r, block, texture);
+                miniatures.Bind(block, texture);
                 block.SetColor("_Color", tint);
                 block.SetVector("_MainTex_ST", new Vector4(1, 1, 0, 0));
                 r.SetPropertyBlock(block);
@@ -157,7 +157,6 @@ namespace RaidPartyManager.Presentation
 
         public void Dispose()
         {
-            miniatures.Dispose();
             foreach (var layer in new[] { pit, fascia, lip, farSeats, nearSeats })
                 Object.Destroy(layer.sharedMesh);
             Object.Destroy(material);

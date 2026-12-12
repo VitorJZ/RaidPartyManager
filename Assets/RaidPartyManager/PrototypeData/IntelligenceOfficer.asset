@@ -25,7 +25,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 17
   traitPower: 0
-  traitText: "在队伍池里且存活时，可以在开战前查看敌方阵容。"
+  traitText: "自身存活时，战斗开始前可查看敌方阵容。作为替补也生效。"
   personality: 6
   attack: 5
   defense: 1

@@ -36,7 +36,7 @@ namespace RaidPartyManager.Presentation
             public VisualElement View;
             public EquipmentInstance Item;
             public SkillBookDefinition LearnedSkill;
-            public (string Label, Color Color) Wearer;
+            public (string Label, Color Color, int Seat) Wearer;
             public CellKind Kind;
             public int Index;
             public EquipmentDefinition Definition => Item?.Definition ?? LearnedSkill;
@@ -45,6 +45,7 @@ namespace RaidPartyManager.Presentation
         }
 
         private readonly PartyRun run;
+        private readonly Dictionary<string, int> seats = new();
         private string memberId;
         private readonly Func<string, Texture2D> portraitFor;
         private readonly List<string> bag;
@@ -96,25 +97,25 @@ namespace RaidPartyManager.Presentation
             RegisterCallback<DetachFromPanelEvent>(_ => CancelInteraction());
 
             name = "loadout-popup";
-            SyncBackpack();
             Render();
         }
 
-        // The positions are view state. PartyRun continues to own every item and its equipment assignment.
-        private void SyncBackpack()
+        private void SyncBackpack(IReadOnlyDictionary<string, EquipmentInstance> inventory)
         {
-            var inventory = run.Inventory;
-            var unplaced = inventory.Select(item => item.Id).ToHashSet();
-            for (int index = 0; index < bag.Count; index++)
-                if (bag[index] != null && !unplaced.Remove(bag[index]))
-                    bag[index] = null;
-            foreach (var item in inventory.Where(item => unplaced.Contains(item.Id)))
+            // Rebuild the worn prefix before paging. Preserve loose items and the gaps
+            // left when a player drags equipment into a particular empty cell.
+            var worn = run.EquippedItems().Select(entry => entry.Item.Id).ToArray();
+            var unplaced = inventory.Keys.ToHashSet();
+            unplaced.ExceptWith(worn);
+            bag.RemoveAll(id => id != null && !unplaced.Remove(id));
+            bag.InsertRange(0, worn);
+            foreach (var id in inventory.Keys.Where(unplaced.Contains))
             {
                 int empty = bag.IndexOf(null);
                 if (empty >= 0)
-                    bag[empty] = item.Id;
+                    bag[empty] = id;
                 else
-                    bag.Add(item.Id);
+                    bag.Add(id);
             }
         }
 
@@ -122,6 +123,11 @@ namespace RaidPartyManager.Presentation
         {
             Clear();
             var members = run.Members.OrderBy(member => member.Position ?? int.MaxValue).ToArray();
+            // Tabs omit empty positions. Keep actual formation numbers and number reserves in roster order.
+            seats.Clear();
+            int reserve = Rules.Positions;
+            foreach (var member in members)
+                seats[member.Id] = member.Position ?? ++reserve;
             var selected = members.Single(member => member.Id == memberId);
             bool displayDossier = showEmployeeDossier || selected.IsAway;
 
@@ -357,7 +363,8 @@ namespace RaidPartyManager.Presentation
                 });
                 bookmark.tooltip = member == null ? "空位" : member.Character.Name + (member.IsAway ? " · 外出中" : "");
                 ImmersiveDesk.Illustrate(bookmark, portraitFor(member?.Character.Id), tone: "#" +
-                    ColorUtility.ToHtmlStringRGB(MemberColors[i % MemberColors.Length]), caption: bookmark.tooltip);
+                    ColorUtility.ToHtmlStringRGB(MemberColors[i % MemberColors.Length]), caption: bookmark.tooltip,
+                    seat: member == null ? 0 : seats[member.Id]);
                 bookmark.EnableInClassList("loadout-member-selected", selected);
                 bookmark.SetEnabled(member != null);
                 bookmark.style.height = 32;
@@ -418,6 +425,7 @@ namespace RaidPartyManager.Presentation
         private VisualElement BuildBackpack(IReadOnlyDictionary<string, EquipmentInstance> inventory,
             IReadOnlyList<MemberView> members, bool canUnequip)
         {
+            if (!showSkillBooks) SyncBackpack(inventory);
             var backpack = PrototypeStyle.Panel();
             backpack.name = "character-backpack";
             backpack.AddToClassList("toy-inset");
@@ -435,8 +443,8 @@ namespace RaidPartyManager.Presentation
             var books = showSkillBooks ? run.SkillBooks : null;
             var wearers = showSkillBooks ? null : members
                 .SelectMany((member, index) => member.EquipmentIds.Select((id, slot) =>
-                    (Id: id, Label: $"{member.Character.Name} · 装备槽 {slot + 1}", Color: MemberColors[index % MemberColors.Length])))
-                .Where(entry => entry.Id != null).ToDictionary(entry => entry.Id, entry => (entry.Label, entry.Color));
+                    (Id: id, Label: $"{member.Character.Name} · 装备槽 {slot + 1}", Color: MemberColors[index % MemberColors.Length], Seat: seats[member.Id])))
+                .Where(entry => entry.Id != null).ToDictionary(entry => entry.Id, entry => (entry.Label, entry.Color, entry.Seat));
             int occupiedSpan = showSkillBooks ? books.Count : bag.FindLastIndex(id => id != null) + 1;
             int pageCount = Math.Max(1, (occupiedSpan + PageSize - 1) / PageSize);
             if (!showSkillBooks && canUnequip && occupiedSpan == pageCount * PageSize && !bag.Take(occupiedSpan).Contains(null))
@@ -495,7 +503,7 @@ namespace RaidPartyManager.Presentation
         };
 
         private VisualElement BuildCell(CellKind kind, int index, float size, EquipmentInstance item = null,
-            SkillBookDefinition learned = null, (string Label, Color Color) wearer = default)
+            SkillBookDefinition learned = null, (string Label, Color Color, int Seat) wearer = default)
         {
             bool selectable = item != null || kind is CellKind.EquipmentSlot or CellKind.SkillSlot;
             var view = new VisualElement { name = CellName(kind, index), focusable = selectable, tabIndex = selectable ? 0 : -1 };
@@ -510,7 +518,8 @@ namespace RaidPartyManager.Presentation
                     .Where(text => !string.IsNullOrWhiteSpace(text)));
                 string tone = wearer.Label != null ? "#" + ColorUtility.ToHtmlStringRGB(wearer.Color) :
                     definition.Quality == ItemQuality.Standard ? null : definition.Quality.ToString().ToLowerInvariant();
-                ImmersiveDesk.Illustrate(view, iconFor(definition.Id), detail, tone);
+                ImmersiveDesk.Illustrate(view, iconFor(definition.Id), detail, tone,
+                    seat: kind == CellKind.EquipmentSlot ? seats[memberId] : wearer.Seat);
             }
             if (cell.IsSlot)
                 ImmersiveDesk.Action(view, () => $"选择{place} · {cell.Definition?.Name ?? "空"}",
@@ -741,19 +750,30 @@ namespace RaidPartyManager.Presentation
             };
         }
 
-        private void ApplyDrop(Cell from, Cell target)
+        // Resolve the live cells again. Switching tabs, changing members and learning
+        // a skill can all rebuild the backpack between the two selections.
+        internal bool TryAssignInRetro(string bagCell, string slot)
+        {
+            return this.Q(bagCell)?.userData is Cell item && !item.IsSlot && item.Item != null &&
+                this.Q(slot)?.userData is Cell target && target.IsSlot &&
+                CanDrop(item, target) && ApplyDrop(item, target);
+        }
+
+        internal void DeselectSlotInRetro() => keyboardSlot = null;
+
+        private bool ApplyDrop(Cell from, Cell target)
         {
             Cell focus = target;
             if (IsEquipmentSwap(from, target))
             {
                 if (!run.TrySwapEquipment(from.Item.Id, target.Item.Id))
-                    return;
+                    return false;
                 GameAudio.Play(SoundCue.Equip);
             }
             else if (from.Kind == CellKind.BookBag)
             {
                 if (!run.TryLearnSkill(memberId, target.Index, from.Item.Id))
-                    return;
+                    return false;
                 var learner = run.Members.First(m => m.Id == memberId);
                 TheatreAudience.React(AudienceDecision.Prepare, $"让{learner.Character.Name}学会{from.Item.Definition.Name}");
                 FirstRunGuide.Practiced(run, GuideStep.Learned);
@@ -766,7 +786,7 @@ namespace RaidPartyManager.Presentation
                 focus = slot;
                 bool unequipping = from == slot && (bagCell.Item == null || bagCell.Item.Id == slot.Item.Id);
                 if (!run.TryEquip(memberId, slot.Index, unequipping ? null : bagCell.Item?.Id))
-                    return;
+                    return false;
 
                 if (!unequipping) FirstRunGuide.Practiced(run, GuideStep.Equipped);
                 GameAudio.Play(unequipping ? SoundCue.Unequip : SoundCue.Equip);
@@ -786,6 +806,7 @@ namespace RaidPartyManager.Presentation
             changed();
             Render();
             this.Q(CellName(focus.Kind, focus.Index))?.Focus();
+            return true;
         }
 
         private void ShowTooltip(Cell cell)

@@ -26,7 +26,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 53
   traitPower: 0
-  traitText: "有能量时，行动改为随机施放一种法师法术，固定消耗 1 点能量。"
+  traitText: "有能量时，行动改为随机施放1个法师技能，固定消耗1点能量。"
   personality: 2
   attack: 5
   defense: 1

@@ -26,7 +26,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 39
   traitPower: 0
-  traitText: "直接攻击。首次受到物理伤害后，获得1层坚毅。"
+  traitText: "首次受到物理伤害并损失生命值后，获得1层坚毅。"
   personality: 1
   attack: 4
   defense: 3

@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: 荆棘熊掌
   effect: 61
   icon: {fileID: 2800000, guid: 5818056930b859e5bbcc6e0940a06ab8, type: 3}
-  description: 战斗开始时，获得10层荆棘。
+  description: "战斗开始时，获得10层荆棘。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

@@ -25,7 +25,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 1
   traitPower: 5
-  traitText: "单次受到的伤害不超过5点"
+  traitText: "每次受到的伤害最多为5点。"
   personality: 7
   attack: 5
   defense: 4

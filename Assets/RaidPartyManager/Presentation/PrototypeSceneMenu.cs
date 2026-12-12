@@ -1,5 +1,6 @@
 using System.Linq;
 using RaidPartyManager.Content;
+using RaidPartyManager.Run;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TextCore.Text;
@@ -122,6 +123,8 @@ namespace RaidPartyManager.Presentation
             };
             var settingsButton = panel.AddOption("设置", "open-settings", "Cog");
             settingsButton.clicked += OpenSettings;
+            var quitButton = panel.AddOption("退出游戏", "quit-game", "Compass");
+            quitButton.clicked += () => ConfirmQuit(panel, quitButton);
             root.Add(panel);
             root.RegisterCallback<GeometryChangedEvent>(FitMenu);
             panel.RegisterCallback<DetachFromPanelEvent>(_ => root.UnregisterCallback<GeometryChangedEvent>(FitMenu));
@@ -170,6 +173,53 @@ namespace RaidPartyManager.Presentation
                     panel.SetEnabled(true);
                     newRouteButton.Focus();
                 }
+            }
+        }
+
+        internal static void ConfirmQuit(VisualElement menu, Button source, PartyRun party = null)
+        {
+            if (menu.parent is not { } host || !menu.enabledInHierarchy) return;
+            var progress = AdventureFlow.ProgressForQuit(party);
+            var confirmation = ContractPanel.Sheet("退出游戏", out var paper);
+            confirmation.name = "quit-game-confirmation";
+            string message = progress == null ? "确定退出游戏吗？" : progress.HasTavernWager
+                ? "退出前会保存本次进城进度和牌局。" : "退出后可从最近完成的节点继续讨伐。";
+            var notice = ContractPanel.Text(message, 16);
+            notice.name = "quit-game-notice";
+            paper.Add(notice);
+            var cancel = PrototypeStyle.Button("取消", "cancel-quit-game", Cancel);
+            paper.Add(cancel);
+            paper.Add(PrototypeStyle.Button(progress == null ? "确定退出" : "保存并退出游戏", "confirm-quit-game", Quit, true));
+            confirmation.RegisterCallback<KeyDownEvent>(evt =>
+            {
+                if (evt.keyCode != KeyCode.Escape) return;
+                evt.StopPropagation();
+                Cancel();
+            });
+            menu.SetEnabled(false);
+            host.Add(confirmation);
+            cancel.Focus();
+
+            void Cancel()
+            {
+                confirmation.RemoveFromHierarchy();
+                menu.SetEnabled(true);
+                source.Focus();
+            }
+
+            void Quit()
+            {
+                if (progress != null && AdventureFlow.SaveForExit(progress) is { } error)
+                {
+                    notice.text = error;
+                    return;
+                }
+                GameAudio.SaveVolumes();
+#if UNITY_EDITOR
+                UnityEditor.EditorApplication.ExitPlaymode();
+#else
+                Application.Quit();
+#endif
             }
         }
 

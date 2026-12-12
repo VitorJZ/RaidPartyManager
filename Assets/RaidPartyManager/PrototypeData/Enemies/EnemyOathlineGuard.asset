@@ -27,7 +27,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 32
   traitPower: 0
-  traitText: "给自己叠加1层坚毅"
+  traitText: "行动时有50%概率获得1层坚毅，否则普攻。"
   personality: 1
   attack: 3
   defense: 2

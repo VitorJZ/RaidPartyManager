@@ -209,8 +209,10 @@ namespace RaidPartyManager.Tests
             var normal = healthy.AdvanceRound();
             var phased = half.AdvanceRound();
             string attack = boss.EnemyBehavior.Actions[0].Name;
-            Assert.That(phased.Single(entry => entry.ActionName == attack).Amount,
-                Is.EqualTo(normal.Single(entry => entry.ActionName == attack).Amount + 1));
+            var hits = normal.Where(entry => entry.ActionName == attack).ToArray();
+            Assert.That(hits.Length, Is.EqualTo(boss.PositionSlots));
+            Assert.That(phased.Where(entry => entry.ActionName == attack).Select(entry => entry.Amount),
+                Is.EqualTo(hits.Select(entry => entry.Amount + 1)));
             Assert.That(phased.Count(entry => entry.VisualCue == BattleVisualCue.GraveyardPhase), Is.EqualTo(1));
             Assert.That(half.AdvanceRound().Any(entry => entry.VisualCue == BattleVisualCue.GraveyardPhase), Is.False);
         }
@@ -380,8 +382,8 @@ namespace RaidPartyManager.Tests
                 .Where(unit => unit.Rank == EnemyRank.Normal).Average(unit => unit.BaseStats.Health) * 1.2));
         }
 
-        private static CharacterDefinition Enemy(EnemyBehaviorDefinition profile) => new("fixture", "敌人", Profession.Warrior,
-            Personality.Frank, new Stats(8, 1, 1, 100), 10, Basic, rank: EnemyRank.Normal, enemyBehavior: profile);
+        private static CharacterDefinition Enemy(EnemyBehaviorDefinition profile, int size = 1) => new("fixture", "敌人", Profession.Warrior,
+            Personality.Frank, new Stats(8, 1, 1, 100), 10, Basic, rank: EnemyRank.Normal, positionSlots: size, enemyBehavior: profile);
 
         private static Combatant Dummy(string id, int position, int health = 999, Side side = Side.Party)
         {
@@ -397,6 +399,61 @@ namespace RaidPartyManager.Tests
                 new Combatant("enemy", enemy, Side.Enemy, 1, enemy.BaseStats, enemyHealth ?? enemy.BaseStats.Health) }.ToList();
             if (helper) entries.Add(Dummy("helper", 4, 10, Side.Enemy));
             return new BattleRequest("graveyard", entries, 100);
+        }
+
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        [TestCase(4)]
+        public void EnemySizeRepeatsAttacksAndRetargetsWhenTheFrontFalls(int size)
+        {
+            var enemy = Enemy(null, size);
+            var request = new BattleRequest("large-enemy", new[]
+            {
+                Dummy("front", 2, 1), Dummy("rear", 3),
+                new Combatant("enemy", enemy, Side.Enemy, 1, enemy.BaseStats, 100)
+            }, 100);
+            var events = new BattleSimulator(random: new FixedRoll()).Start(request).AdvanceRound();
+            var strikes = events.Where(e => e.ActorId == "enemy" && e.Kind == BattleEventKind.Action).ToArray();
+            Assert.That(strikes.Length, Is.EqualTo(size));
+            Assert.That(strikes.First().TargetId, Is.EqualTo("front"));
+            Assert.That(strikes.Skip(1).Select(e => e.TargetId), Is.All.EqualTo("rear"));
+        }
+
+        [Test]
+        public void LargeEnemyChargesOnceAndRepeatsTheWholeAreaAttack()
+        {
+            var move = new EnemyActionDefinition("冲击", 100, EnemyActionKind.Attack, EnemyTargetRule.FrontTwo,
+                requiresCharge: true);
+            var battle = new BattleSimulator(random: new FixedRoll()).Start(Request(Enemy(new EnemyBehaviorDefinition(new[] { move }), 3)));
+            var first = battle.AdvanceRound();
+            Assert.That(first.Count(e => e.ActionName == "冲击·蓄力"), Is.EqualTo(1));
+            Assert.That(first.Any(e => e.ActionName == "冲击"), Is.False);
+            var hits = battle.AdvanceRound().Where(e => e.ActionName == "冲击").ToArray();
+            Assert.That(hits.Count(e => e.Kind == BattleEventKind.Action), Is.EqualTo(3));
+            Assert.That(hits.Select(e => e.TargetId), Is.EqualTo(new[] { "front", "rear", "front", "rear", "front", "rear" }));
+            Assert.That(battle.AdvanceRound().Count(e => e.ActionName == "冲击·蓄力"), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void LargeEnemiesOnlyShieldOnceAndStopAttackingWhenThornsKillThem()
+        {
+            var cover = new EnemyActionDefinition("遮护", 100, EnemyActionKind.Shield, EnemyTargetRule.Self, 2);
+            var guardian = Enemy(new EnemyBehaviorDefinition(new[] { cover }), 4);
+            var events = new BattleSimulator(random: new FixedRoll()).Start(Request(guardian)).AdvanceRound();
+            Assert.That(events.Count(e => e.ActionName == "遮护"), Is.EqualTo(1));
+
+            var hero = Dummy("hero", 1);
+            var enemy = Enemy(null, 4);
+            var request = new BattleRequest("thorns", new[]
+            {
+                new Combatant("hero", hero.Character, Side.Party, 1, hero.Stats, hero.Health,
+                    startingStatuses: new Dictionary<StatusKind, int> { [StatusKind.Thorns] = 3 }),
+                new Combatant("enemy", enemy, Side.Enemy, 1, enemy.BaseStats, 3)
+            }, 100);
+            var round = new BattleSimulator(random: new FixedRoll()).Start(request).AdvanceRound();
+            Assert.That(round.Count(e => e.ActorId == "enemy" && e.Kind == BattleEventKind.Action), Is.EqualTo(1));
+            Assert.That(round.Any(e => e.TargetId == "enemy" && e.Kind == BattleEventKind.Defeated), Is.True);
         }
 
         private sealed class FixedRoll : Random

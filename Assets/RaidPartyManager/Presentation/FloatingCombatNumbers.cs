@@ -122,7 +122,6 @@ namespace RaidPartyManager.Presentation
             public string Kind { get; }
             private readonly Weight weight;
             private readonly Color accent;
-            private readonly bool miniature;
             private float flare;
             public float Width { get; }
             public float Height { get; }
@@ -175,7 +174,6 @@ namespace RaidPartyManager.Presentation
                 Add(label);
                 if (weight == Weight.Massive)
                 {
-                    miniature = ChildrenMode.Enabled;
                     generateVisualContent += DrawFlare;
                 }
             }
@@ -234,24 +232,7 @@ namespace RaidPartyManager.Presentation
                 for (int side = -1; side <= 1; side += 2)
                 {
                     float edge = side < 0 ? 3f : Width - 3f;
-                    if (miniature)
-                    {
-                        MiniatureEffects.Star(pen, new Vector2(edge + side * (18 - 9 * flare), Height * .5f), 9 * flare, color);
-                        continue;
-                    }
-                    for (int ray = -1; ray <= 1; ray++)
-                    {
-                        var direction = new Vector2(side, ray * .8f).normalized;
-                        var normal = Vector2.Perpendicular(direction);
-                        var tip = new Vector2(edge, Height * .5f + ray * 10f) + direction * (21 - 10 * flare);
-                        float thickness = ray == 0 ? 3.2f : 2.1f;
-                        pen.BeginPath();
-                        pen.MoveTo(tip - direction * 10f + normal * thickness);
-                        pen.LineTo(tip + direction * (ray == 0 ? 10f : 5f));
-                        pen.LineTo(tip - direction * 10f - normal * thickness);
-                        pen.ClosePath();
-                        pen.Fill();
-                    }
+                    MiniatureEffects.Star(pen, new Vector2(edge + side * (18 - 9 * flare), Height * .5f), 9 * flare, color);
                 }
             }
         }

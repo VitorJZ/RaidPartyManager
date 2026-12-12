@@ -26,7 +26,7 @@ MonoBehaviour:
   reach: 2
   fixedTrait: 28
   traitPower: 0
-  traitText: "直接攻击（50%） / 给自己叠加3层盛气（50%）"
+  traitText: "行动时有50%概率获得3层盛气，否则普攻。"
   personality: 1
   attack: 5
   defense: 0

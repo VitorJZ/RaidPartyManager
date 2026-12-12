@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: 绯红沙漏
   effect: 66
   icon: {fileID: 2800000, guid: 30cee2375ee95db6aee86792f953e5fe, type: 3}
-  description: 回合结束时，每名存活队友（含自己）随机获得攻击、防御、特防中的两项各+1，持续本场战斗。
+  description: "回合结束时，每名友方从攻击力、防御力、特防中随机提高2项，每项+1，持续至战斗结束。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

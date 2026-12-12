@@ -25,7 +25,7 @@ MonoBehaviour:
   reach: 2
   fixedTrait: 52
   traitPower: 0
-  traitText: "战斗中无法恢复生命值。敌方攻击会跳过冥渊，包括群攻与溅射。存活在场时，代替队友承受原本会致命的生命伤害。"
+  traitText: "战斗中无法恢复生命值。敌人的单体攻击、群体攻击和溅射都会跳过自身。自身存活时，代替队友承受致命伤害。"
   personality: 2
   attack: 4
   defense: 0

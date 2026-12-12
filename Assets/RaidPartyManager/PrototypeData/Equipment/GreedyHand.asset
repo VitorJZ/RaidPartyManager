@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "贪心之手"
   effect: 4
   icon: {fileID: 2800000, guid: 5fad034df4a5400bafe2ebc1ccc5b047, type: 3}
-  description: "攻击、防御、特防取友方队伍角色的最高值"
+  description: "攻击力、防御力和特防分别取友方对应属性的最高值。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

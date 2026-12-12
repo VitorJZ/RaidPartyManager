@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 0
   traitPower: 0
-  traitText: "棘枪直刺（70%） / 挑开护甲（30%）"
+  traitText: "棘枪直刺（70%）对前排目标造成等同于攻击力的物理伤害。挑开护甲（30%）对前排目标造成（攻击力-1）点物理伤害，命中时施加1层破绽。"
   personality: 1
   attack: 6
   defense: 2

@@ -191,8 +191,8 @@ namespace RaidPartyManager.Tests
                     var room = Resources.Load<ScriptableObject>("BossRooms/" + boss.Id);
                     Assert.That(room, Is.Not.Null, boss.Name);
                     var roomType = room.GetType();
-                    var cels = (Texture2D[])roomType.GetField("backdrop").GetValue(room);
-                    Assert.That(cels.Where(texture => texture != null).Distinct().Count(), Is.EqualTo(16), boss.Name);
+                    var painting = (Texture2D)roomType.GetField("backdrop").GetValue(room);
+                    Assert.That(painting, Is.Not.Null.And.SameAs(Resources.Load<Texture2D>("Miniatures/Sky/" + boss.Id)), boss.Name);
                     var stage = scene.transform.Find("Paper Theatre");
                     var block = new MaterialPropertyBlock();
                     Texture OnStage(string piece)
@@ -200,7 +200,7 @@ namespace RaidPartyManager.Tests
                         stage.Find(piece).GetComponent<MeshRenderer>().GetPropertyBlock(block);
                         return block.GetTexture("_MainTex");
                     }
-                    Assert.That(cels, Does.Contain(OnStage("Cyclorama")), boss.Name);
+                    Assert.That(OnStage("Cyclorama"), Is.SameAs(painting), boss.Name);
                     Assert.That(OnStage("Stage floor"), Is.EqualTo(roomType.GetField("floor").GetValue(room)));
                     Assert.That(roomFloors.Add(OnStage("Stage floor")), Is.True, boss.Name);
                     Assert.That(OnStage("Left wing"), Is.EqualTo(roomType.GetField("leftWing").GetValue(room)));

@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 0
   traitPower: 0
-  traitText: "铜槌砸击（65%） / 丧钟回荡（35%）"
+  traitText: "铜槌砸击（65%）对前排目标造成等同于攻击力的物理伤害。丧钟回荡（35%）蓄力，下次行动对全体对手造成（攻击力-3）点魔法伤害。"
   personality: 1
   attack: 9
   defense: 3

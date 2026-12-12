@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 2
   fixedTrait: 0
   traitPower: 0
-  traitText: 远程魔法攻击或削弱敌方主力。视战况治疗或保护生命比例最低的友方。
+  traitText: "可用月刃造成魔法伤害，或对攻击力最高的对手施加1层萎靡。支援时，为生命值比例最低的友方恢复10点生命值或提供8点护盾。"
   personality: 1
   attack: 11
   defense: 4

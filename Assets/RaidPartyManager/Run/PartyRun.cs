@@ -369,6 +369,19 @@ namespace RaidPartyManager.Run
 
         public IReadOnlyList<EquipmentInstance> Inventory => inventory.Values.Where(item =>
             item.Definition is not SkillBookDefinition && !stolenDuringBattle.Contains(item.Id)).ToArray();
+
+        // Use formation order, then reserves in roster order. Each wearer contributes slots from left to right.
+        public IEnumerable<(EquipmentInstance Item, string WearerId, int Slot)> EquippedItems()
+        {
+            foreach (var wearer in members.OrderBy(member => member.Position ?? int.MaxValue))
+                for (int slot = 0; slot < wearer.Slots.Length; slot++)
+                {
+                    string id = wearer.Slots[slot];
+                    if (id != null && !stolenDuringBattle.Contains(id) && inventory.TryGetValue(id, out var item))
+                        yield return (item, wearer.Id, slot);
+                }
+        }
+
         public IReadOnlyList<EquipmentInstance> SkillBooks => inventory.Values.Where(item => item.Definition is SkillBookDefinition).ToArray();
         public IReadOnlyList<EquipmentInstance> BackpackItems
         {
@@ -792,20 +805,15 @@ namespace RaidPartyManager.Run
 
         public bool TrySellItem(string itemId) => TrySellItems(new[] { itemId }, out _);
 
-        // Loose copies come first. When two worn copies are used, formation and slot order decide who keeps the result.
+        // Each recipe takes the first eligible copies. The first worn slot inherits the upgrade.
         public IEnumerable<(EquipmentInstance Item, string WearerId, int Slot)> FusionMaterials()
         {
             if (activeBattle != null) yield break;
+            foreach (var worn in EquippedItems())
+                if (!editorSupplies.Contains(worn.Item.Id) && FusionIngredient(worn.Item.Definition))
+                    yield return worn;
             foreach (var item in SaleableItems)
                 if (FusionIngredient(item.Definition)) yield return (item, null, -1);
-            foreach (var wearer in members.OrderBy(member => member.Position ?? int.MaxValue))
-                for (int slot = 0; slot < wearer.Slots.Length; slot++)
-                {
-                    string id = wearer.Slots[slot];
-                    if (id != null && !editorSupplies.Contains(id) && !stolenDuringBattle.Contains(id) &&
-                        inventory.TryGetValue(id, out var item) && FusionIngredient(item.Definition))
-                        yield return (item, wearer.Id, slot);
-                }
         }
 
         private static bool FusionIngredient(EquipmentDefinition item) => item.CanFuse ||
@@ -1009,12 +1017,12 @@ namespace RaidPartyManager.Run
             RefreshEquipmentSlots();
         }
 
-        internal void RecoverAfterBoss(bool full = false)
+        internal void RecoverAfterBoss()
         {
             foreach (var member in members)
             {
                 int maximum = PersonalStats(member).Health;
-                member.Health = full ? maximum : (int)Math.Min(maximum, (long)member.Health + ((long)maximum + 1) / 2);
+                member.Health = (int)Math.Min(maximum, (long)member.Health + ((long)maximum + 1) / 2);
             }
         }
 

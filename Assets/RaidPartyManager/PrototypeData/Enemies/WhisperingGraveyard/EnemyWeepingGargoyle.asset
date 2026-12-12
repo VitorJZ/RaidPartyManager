@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 2
   fixedTrait: 0
   traitPower: 0
-  traitText: "哭墙碎石（65%） / 寒泪落幕（35%）"
+  traitText: "哭墙碎石（65%）对随机1名对手造成等同于攻击力的物理伤害。寒泪落幕（35%）对最前方的2名对手施加1层寒冷。"
   personality: 1
   attack: 9
   defense: 4

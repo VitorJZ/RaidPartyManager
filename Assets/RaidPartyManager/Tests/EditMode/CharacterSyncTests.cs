@@ -13,6 +13,22 @@ namespace RaidPartyManager.Tests
     public sealed class CharacterSyncTests
     {
         [Test]
+        public void PassiveDescriptionsUseTheRightProgressionValues()
+        {
+            CharacterDefinition Character(string id) => AssetDatabase.LoadAssetAtPath<CharacterAsset>(
+                $"Assets/RaidPartyManager/PrototypeData/{id}.asset").ToDefinition();
+            var archer = Character("EclipseArcher");
+            Assert.That(archer.CanSuperTrain, Is.True);
+            var superArcher = SuperTraining.Form(archer, archer.BaseStats);
+            Assert.That(archer.TraitText, Does.Contain($"{archer.TraitPower}层中毒"));
+            Assert.That(superArcher.TraitText, Does.Contain($"{superArcher.TraitPower}层中毒"));
+            var weaver = Character("VoidWeaver");
+            Assert.That(weaver.TraitText, Does.Contain("魔法伤害"));
+            Assert.That(SuperTraining.Form(weaver, weaver.BaseStats).TraitText, Does.Contain("2段为魔法伤害"));
+            Assert.That(StatusRules.For(StatusKind.Doom).Description, Does.Contain("每层").And.Contain("10%"));
+        }
+
+        [Test]
         public void CodexUsesAuthoredArtAndBiographiesAcrossAllThreeRegions()
         {
             var codex = UnityEngine.Resources.Load<CharacterCodexAsset>("CharacterCodex");
@@ -508,7 +524,8 @@ namespace RaidPartyManager.Tests
             Assert.That(result.Events.Where(entry => entry.VisualCue == BattleVisualCue.AdmiralWarning).Select(entry => entry.TargetId),
                 Is.EqualTo(new[] { "rear", "middle" }));
             var shots = result.Events.Where(entry => entry.ActionName == "封港炮击").ToArray();
-            Assert.That(shots.Select(entry => entry.TargetId), Is.EqualTo(new[] { "rear", "middle" }));
+            Assert.That(shots.Select(entry => entry.TargetId), Is.EqualTo(new[] { "rear", "middle", "rear", "middle", "rear", "middle" }));
+            Assert.That(shots.Count(entry => entry.Kind == BattleEventKind.Action), Is.EqualTo(3));
             Assert.That(shots.All(entry => entry.Tick == 20 && entry.Amount == 6), Is.True);
             Assert.That(shots.All(entry => entry.VisualCue == BattleVisualCue.AdmiralBroadside), Is.True);
             Assert.That(result.Events.Where(entry => entry.Countdown?.Kind == BattleCountdownKind.AdmiralBroadside)

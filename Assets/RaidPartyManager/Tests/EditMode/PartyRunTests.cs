@@ -61,34 +61,80 @@ namespace RaidPartyManager.Tests
         }
 
         [Test]
-        public void FusionPrefersLooseCopiesAndPreservesWornSlotsUntilConfirmed()
+        public void FusionPrefersWornCopiesAtBothTiersAndPreservesSlotsUntilConfirmed()
         {
             var run = MakeRun();
             run.AddGold(100);
-            var worn = run.Inventory.Single();
-            Assert.That(run.TryEquip("a", 1, worn.Id), Is.True);
-            var second = run.AddEquipment(Armor);
-            var third = run.AddEquipment(Armor);
-            Assert.That(run.TryFuse(Armor.Id, out var looseGold), Is.True);
-            Assert.That(run.BackpackItems.Single().Id, Is.EqualTo(looseGold.Id));
-            Assert.That(run.Members[0].EquipmentIds[1], Is.EqualTo(worn.Id));
-            Assert.That(run.Inventory.Any(item => item.Id == second.Id || item.Id == third.Id), Is.False);
-
-            var fourth = run.AddEquipment(Armor);
-            Assert.That(run.TryFuse(Armor.Id, out _, new[] { second.Id, third.Id }), Is.False);
-            Assert.That(run.TryFuseFromWallet(Armor.Id, 19, out _, out _), Is.False);
             int before = run.Gold;
-            Assert.That(run.TryFuse(Armor.Id, out var wornGold, new[] { fourth.Id, worn.Id }), Is.True);
+            var first = run.Inventory.Single();
+            var second = run.AddEquipment(Armor);
+            var worn = run.AddEquipment(Armor);
+            Assert.That(run.TryEquip("a", 1, worn.Id), Is.True);
+            var preview = run.FusionRecipes().Single().Pair;
+            Assert.That(preview.Select(m => m.Item.Id), Is.EqualTo(new[] { worn.Id, first.Id }));
+            Assert.That((preview[0].WearerId, preview[0].Slot), Is.EqualTo(("a", 1)));
+            Assert.That(run.TryFuseFromWallet(Armor.Id, 19, out _, out _), Is.False);
+            Assert.That(run.Members[0].EquipmentIds[1], Is.EqualTo(worn.Id));
+            Assert.That(run.TryFuse(Armor.Id, out var wornGold), Is.True);
             Assert.That(run.Gold, Is.EqualTo(before - 20));
             Assert.That(run.Members[0].EquipmentIds[1], Is.EqualTo(wornGold.Id));
+            Assert.That(run.BackpackItems.Single().Id, Is.EqualTo(second.Id));
+
+            run.AddEquipment(Armor);
+            Assert.That(run.TryFuse(Armor.Id, out _, preview.Select(m => m.Item.Id).ToArray()), Is.False);
+            Assert.That(run.TryFuse(Armor.Id, out var looseGold), Is.True);
             Assert.That(run.TryEquip("b", 2, looseGold.Id), Is.True);
+            var spare = run.AddEquipment(looseGold.Definition);
             run.Rest(1);
-            Assert.That(run.TryFuse(wornGold.Definition.Id, out var diamond), Is.True);
+            var selected = run.FusionRecipes().Single().Pair.Select(m => m.Item.Id).ToArray();
+            Assert.That(selected, Is.EqualTo(new[] { wornGold.Id, looseGold.Id }));
+            Assert.That(run.TryFuse(wornGold.Definition.Id, out var diamond, selected), Is.True);
             Assert.That(run.Members[0].EquipmentIds[1], Is.EqualTo(diamond.Id));
             Assert.That(run.Members[1].EquipmentIds[2], Is.Null);
             Assert.That(run.Members[1].Health, Is.EqualTo(run.Members[1].EffectiveStats.Health));
-            Assert.That(run.Inventory.Single().Id, Is.EqualTo(diamond.Id));
-            Assert.That(run.Gold, Is.EqualTo(before - 20 - 50));
+            Assert.That(run.BackpackItems.Single().Id, Is.EqualTo(spare.Id));
+            Assert.That(run.Gold, Is.EqualTo(before - 20 - 20 - 50));
+        }
+
+        [Test]
+        public void FusionOrdersEquippedCopiesByFormationThenSlotBeforeReservesAndBackpack()
+        {
+            var run = MakeRun();
+            var loose = run.Inventory.Single();
+            var laterSlot = run.AddEquipment(Armor);
+            var earlierSlot = run.AddEquipment(Armor);
+            var front = run.AddEquipment(Armor);
+            Assert.That(run.TryEquip("a", 1, laterSlot.Id), Is.True);
+            Assert.That(run.TryEquip("a", 0, earlierSlot.Id), Is.True);
+            Assert.That(run.TryEquip("b", 1, front.Id), Is.True);
+            Assert.That(run.TryPlace("b", 1), Is.True);
+            Assert.That(run.FusionMaterials().Select(m => m.Item.Id),
+                Is.EqualTo(new[] { front.Id, earlierSlot.Id, laterSlot.Id, loose.Id }));
+            Assert.That(run.TryPlace("b", null), Is.True);
+            Assert.That(run.FusionMaterials().Select(m => m.Item.Id),
+                Is.EqualTo(new[] { earlierSlot.Id, laterSlot.Id, front.Id, loose.Id }));
+        }
+
+        [Test]
+        public void SelectedCatalystRecipeUsesWornTargetAndCatalystInStandaloneShop()
+        {
+            var run = MakeRun();
+            var looseArmor = run.Inventory.Single();
+            var silk = new EquipmentDefinition("silk", "silk", default, effect: EquipmentEffect.SilkSac);
+            var looseSilk = run.AddEquipment(silk);
+            var target = run.AddEquipment(Armor);
+            var catalyst = run.AddEquipment(silk);
+            Assert.That(run.TryEquip("a", 1, target.Id), Is.True);
+            Assert.That(run.TryEquip("b", 0, catalyst.Id), Is.True);
+            var recipe = run.FusionRecipes().Single(r => r.Pair[0].Item.Definition.Id == Armor.Id &&
+                r.Pair[1].Item.Definition.Id == silk.Id);
+            var selected = recipe.Pair.Select(m => m.Item.Id).ToArray();
+            Assert.That(selected, Is.EqualTo(new[] { target.Id, catalyst.Id }));
+            Assert.That(run.TryFuseFromWallet(Armor.Id, 20, out var product, out int fee, selected), Is.True);
+            Assert.That(fee, Is.EqualTo(20));
+            Assert.That(run.Members[0].EquipmentIds[1], Is.EqualTo(product.Id));
+            Assert.That(run.Members[1].EquipmentIds[0], Is.Null);
+            Assert.That(run.BackpackItems.Select(m => m.Id), Is.EqualTo(new[] { looseArmor.Id, looseSilk.Id }));
         }
 
         [TestCase(ItemQuality.Gold, 3, 2)]

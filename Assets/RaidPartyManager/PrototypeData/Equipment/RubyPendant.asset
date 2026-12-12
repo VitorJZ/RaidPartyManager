@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "红水晶吊坠"
   effect: 16
   icon: {fileID: 2800000, guid: 401f89f79e6b45a7894cdf41511224bf, type: 3}
-  description: "对目标造成物理伤害时，恢复等同于伤害50%的生命值"
+  description: "攻击造成物理伤害时，恢复相当于实际物理伤害50%的生命值，向下取整。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

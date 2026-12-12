@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "无面王冠"
   effect: 52
   icon: {fileID: 2800000, guid: 70e0e57e18b1562c94164e41c95de7cc, type: 3}
-  description: "开战时获得5点护盾。每场战斗首次低于半血时，额外获得5点护盾和2层盛气。"
+  description: "战斗开始时，获得5点护盾。本场首次低于50%最大生命值时，再获得5点护盾和2层盛气。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

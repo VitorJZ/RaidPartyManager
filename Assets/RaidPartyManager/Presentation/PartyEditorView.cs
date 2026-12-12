@@ -56,11 +56,9 @@ namespace RaidPartyManager.Presentation
             style.backgroundColor = PrototypeStyle.Background;
             if (side == Side.Party)
             {
-                statusBackdrop = Resources.Load<Texture2D>("PartyStatusBackdrop");
+                statusBackdrop = ChildrenInterface.Art("ChartRoom");
                 if (run.ContractsEnabled) contractsBackdrop = Resources.Load<Texture2D>("PartyContractsBackdrop");
                 style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
-                RegisterCallback<AttachToPanelEvent>(_ => ChildrenMode.Changed += SetBackdrop);
-                RegisterCallback<DetachFromPanelEvent>(_ => ChildrenMode.Changed -= SetBackdrop);
             }
             else AddToClassList("toy-panel");
 
@@ -192,17 +190,9 @@ namespace RaidPartyManager.Presentation
 
         internal void RefreshRosterLayout() => RenderRoster();
 
-        private void SetBackdrop()
-        {
-            var texture = showContracts ? contractsBackdrop : statusBackdrop;
-            if (ChildrenMode.Enabled)
-                texture = showContracts ? MiniatureInk.Paint(texture) : ChildrenInterface.Art("ChartRoom");
-            style.backgroundImage = texture;
-        }
-
         private void RenderRoster()
         {
-            if (side == Side.Party) SetBackdrop();
+            if (side == Side.Party) style.backgroundImage = showContracts ? MiniatureInk.Paint(contractsBackdrop) : statusBackdrop;
             var oldRoster = overview.Q("editor-roster");
             oldRoster?.RemoveFromHierarchy();
             var layout = new VisualElement { name = "editor-roster" };
@@ -300,8 +290,9 @@ namespace RaidPartyManager.Presentation
                 drag.Register(new FormationSwap.Slot { View = heading, Border = heading, Borderless = true, CanDrop = true });
                 layout.Add(heading);
                 var seats = PartyRow("reserve-positions", 1);
+                int firstReserve = reservePage * slots;
                 for (int i = 0; i < slots; i++)
-                    seats.Add(BuildCard(i + 1, reserves.ElementAtOrDefault(reservePage * slots + i), drag, seats, true));
+                    seats.Add(BuildCard(i + 1, reserves.ElementAtOrDefault(firstReserve + i), drag, seats, Rules.Positions + firstReserve));
                 layout.Add(seats);
                 overview.Add(layout);
                 return;
@@ -341,8 +332,9 @@ namespace RaidPartyManager.Presentation
             overview.Add(layout);
         }
 
-        private VisualElement BuildCard(int position, MemberView member, FormationSwap drag, VisualElement row, bool reserve = false)
+        private VisualElement BuildCard(int position, MemberView member, FormationSwap drag, VisualElement row, int seatOffset = 0)
         {
+            bool reserve = seatOffset > 0;
             var card = new VisualElement { name = reserve ? $"reserve-position-{position}" : $"edit-position-{position}" };
             int span = member?.Character.PositionSlots ?? 1;
             card.style.width = Length.Percent(side == Side.Party ? 22 : 17 * span);
@@ -457,7 +449,8 @@ namespace RaidPartyManager.Presentation
                         showContracts && member.Contract != null ? $"查看{member.Character.Name}的合约" :
                         $"打开{member.Character.Name}的面板和背包"
                 };
-                ImmersiveDesk.Illustrate(open, art, tone: member.Character.Profession.ToString().ToLowerInvariant());
+                ImmersiveDesk.Illustrate(open, art, tone: member.Character.Profession.ToString().ToLowerInvariant(),
+                    seat: seatOffset + position);
                 PrototypeStyle.Fill(open);
                 open.style.marginTop = open.style.marginRight = open.style.marginBottom = open.style.marginLeft = 0;
                 open.style.backgroundColor = Color.clear;

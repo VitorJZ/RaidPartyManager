@@ -25,7 +25,7 @@ MonoBehaviour:
   reach: 2
   fixedTrait: 5
   traitPower: 3
-  traitText: "攻击造成伤害时，对目标施加3层中毒"
+  traitText: "攻击使目标损失生命值时，对其施加3层中毒。"
   personality: 9
   attack: 4
   defense: 3

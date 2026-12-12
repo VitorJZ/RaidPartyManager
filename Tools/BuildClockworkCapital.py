@@ -1,5 +1,4 @@
-"""Bake 16-cel motion, scene art, and enemy definitions from the city's painted masters."""
-from pathlib import Path
+"""Bake 16-cel motion, event art, and enemy definitions from the city's painted masters."""
 from concurrent.futures import ThreadPoolExecutor
 import json
 import math
@@ -14,7 +13,6 @@ ROOT = unity.ROOT
 SOURCE = ROOT / "Docs/References/ClockworkCapital"
 DATA = json.loads((ROOT / "Docs/ClockworkCapital.json").read_text())
 ART = ROOT / "Assets/RaidPartyManager/Art"
-CITY = ART / "ClockworkCapital/Resources/Clockwork"
 ENEMIES = ART / "Enemies/ClockworkCapital"
 DEFS = ROOT / "Assets/RaidPartyManager/PrototypeData/Enemies/ClockworkCapital"
 EVENTS = ART / "DockPlayhouse/Resources/StoryEvents"
@@ -183,55 +181,27 @@ def actor(entry, im):
     unity.make_definition(entry)
 
 
-def district_art():
-    sheet=Image.open(SOURCE/"districts.png").convert("RGB")
-    # Painted dividing rails between vistas stay outside the stage opening.
-    bounds=[(0,.035,1,.303),(0,.346,1,.610),(0,.674,1,.982)]
-    for name,(x,y,r,b) in zip(("Terminus","Furnace","Meridian"),bounds):
-        im=sheet.crop((0,round(y*sheet.height),sheet.width,round(b*sheet.height)))
-        save(CITY/(name+".png"),im)
-        pix=np.array(im).astype(np.float32)
-        yy,xx=np.indices(pix.shape[:2]); glazing=(.35+.65*(1-yy/im.height))[:,:,None]
-        fmt="Panoramas" if im.width>2*im.height else "Backdrops"
-        for i in range(N):
-            a=math.tau*i/N
-            light=1+.035*np.sin(a+xx/im.width*5)[:,:,None]*glazing
-            mist=np.maximum(0,np.cos(a+xx/im.width*7+yy/im.height*3))[:,:,None]*glazing*2.5
-            frame=Image.fromarray(np.clip(pix*light+mist,0,255).astype("uint8"))
-            path=ART/"DockPlayhouse/Resources/SceneryCels"/fmt/str(i)/(name+".jpg")
-            frame.save(path,quality=91); unity.meta(path,"texture")
-    deck = CITY / "IronDeck.png"
-    save(deck, Image.open(SOURCE / "deck.png").resize((512, 512)))
-    # Floors repeat in world space across the revolving platform.
-    importer = Path(str(deck) + ".meta")
-    guid = re.search(r"^guid: .+$", importer.read_text(), re.M).group()
-    template = (ART / "BattleStage/StoneDeck.png.meta").read_text()
-    importer.write_text(re.sub(r"^guid: .+$", guid, template, flags=re.M))
-    for i,art in enumerate(isolated("facilities",2,2)):
-        save(CITY/("Facility"+str(i)+".png"),art)
+def event_art():
+    # District scenery is authored in MiniatureWorld. Only bake the event animations and playbills.
     props=isolated("props",4,4)
     for event in DATA["events"]:
         i=event["propSlot"]
         prop=props[i]
         board=fit(prop,(320,320))
-        save(CITY/(event["id"]+".png"),prop)
         save(EVENTS/"Playbills"/(event["id"]+".png"),board)
         frames=poses(board,"special",i)
         save(EVENTS/(event["id"]+".png"),anim.pack(frames,4))
-    # These atlas cells dress the district sets independently of playable events.
-    for i,name in ((4,"LostFreight"),(7,"StreetCurrent"),(10,"SilentOrchestra"),(15,"Gate")):
-        save(CITY/(name+".png"),props[i])
 
 
 def main():
     unity.ART=ENEMIES;unity.ASSETS=DEFS
-    unity.folder(ENEMIES);unity.folder(DEFS);unity.folder(CITY)
+    unity.folder(ENEMIES);unity.folder(DEFS)
     characters=[]
     for name,rows in (("sentry",3),("foundry",3),("archive",3),("council",2)):
         characters.extend(isolated(name,3,rows))
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(actor,DATA["enemies"],characters))
-    district_art()
+    event_art()
     icons=isolated("loot",3,2)
     for i,reward in enumerate(DATA["rewards"]):
         for k,folder,j in (("gear","Equipment",i),("book","Skills",i+3)):
@@ -310,21 +280,11 @@ def build_catalogues():
     body=re.sub(r"  enemies:.*?(?=  additionalRecruits:)",lambda _:opening,body,flags=re.S)
     encounter.write_text(body); unity.meta(encounter,"asset")
     scene=ROOT/"Assets/Scenes/ClockworkCapital.unity"
-    body=scene.with_name("WhisperingGraveyard.unity").read_text()
+    body=(scene if scene.exists() else scene.with_name("WhisperingGraveyard.unity")).read_text()
     body=re.sub(r"  encounter:.*","  encounter: "+unity.ref(encounter,11400000,2),body,count=1)
-    stage=ART/"BattleStage/BattleStageArt.asset"
-    stage_body=stage.read_text()
-    vistas=[]
-    for back,l,r,far,fl,fr in [("Terminus","Gate","TimeOffice","FareGate","LostFreight","WrongSwitch"),("Furnace","BoilerUnion","SpareHands","StreetCurrent","WaterCharter","GoldStandard"),("Meridian","LastMeridian","SilentOrchestra","ElectionPress","SeedArchive","ClinicQueue")]:
-        def art(key):return unity.ref(CITY/(key+".png"))
-        vistas.append(art(back))
-        token="  - region: "+art(back)+"\n"
-        if token not in stage_body:
-            stage_body+=token+"    turntable: 1\n    clockwork: 1\n"
-            for k,v in dict(backcloth=back,floor="IronDeck",upstage=far,leftWing=l,rightWing=r,leftDressing=fl,rightDressing=fr).items():
-                stage_body+="    "+k+": "+art(v)+"\n"
-    stage.write_text(stage_body)
-    body=re.sub(r"  battleBackgrounds:.*?(?=  randomizeLineups:)","  battleBackgrounds:\n"+"".join("  - "+v+"\n" for v in vistas),body,flags=re.S)
+    if not scene.exists():
+        vistas = [unity.miniature_ref("Sky", name) for name in ("Terminus", "Furnace", "Meridian")]
+        body=re.sub(r"  battleBackgrounds:.*?(?=  randomizeLineups:)","  battleBackgrounds:\n"+"".join("  - "+v+"\n" for v in vistas),body,flags=re.S)
     scene.write_text(body);unity.meta(scene)
     path=ROOT/"ProjectSettings/EditorBuildSettings.asset";body=path.read_text()
     if "Assets/Scenes/ClockworkCapital.unity" not in body:

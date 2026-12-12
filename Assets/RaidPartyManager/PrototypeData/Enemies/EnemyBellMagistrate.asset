@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 30
   traitPower: 0
-  traitText: "完成3次敲钟后，对玩家角色造成敲钟判官损失生命值的魔法伤害"
+  traitText: "每次行动有50%概率敲钟，否则普攻。第3次敲钟时，对全体对手造成等同于自身已损失生命值的魔法伤害，此后只会普攻。"
   personality: 2
   attack: 4
   defense: 2

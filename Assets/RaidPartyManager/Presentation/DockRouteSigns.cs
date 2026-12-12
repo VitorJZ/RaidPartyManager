@@ -21,7 +21,7 @@ namespace RaidPartyManager.Presentation
             if (!following && (run.InGraveyard || run.InCapital || run.InBloodMoon) && run.Stage == 1 && !run.Failed)
             {
                 var chapter = PrototypeStyle.Text($"第 {run.Floor} 层 · {run.RegionName}" +
-                    (run.InBloodMoon ? "\n每场战斗结束后全队回满生命。第四、第七位首领之后可进城整备。" : run.InCapital ? "\n双方非魔法伤害减半，最低 1 点。" : ""), 22, PrototypeStyle.Accent);
+                    (run.InBloodMoon ? "\n击败首领不会自动回血。第四、第七位首领之后可进城整备。" : run.InCapital ? "\n双方非魔法伤害减半，最低 1 点。" : ""), 22, PrototypeStyle.Accent);
                 chapter.name = "route-region";
                 chapter.pickingMode = PickingMode.Ignore;
                 chapter.style.position = Position.Absolute;

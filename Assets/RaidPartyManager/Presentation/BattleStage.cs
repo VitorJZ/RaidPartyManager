@@ -61,7 +61,7 @@ namespace RaidPartyManager.Presentation
         private readonly Texture2D printedSurf;
         private readonly MeshRenderer surf, derrickFooting, mooring, creel, leftDressing, rightDressing;
         private readonly BattleStageArt stageArt;
-        private readonly SceneryFlipbook scenery;
+        private readonly Texture2D scenery;
 
         private MeshRenderer teller, tellerShadow;
 
@@ -137,9 +137,8 @@ namespace RaidPartyManager.Presentation
             camera.backgroundColor = new Color32(25, 37, 48, 255);
             if (moonlit) paper.EnableKeyword("RPM_DOCK_MOON");
             if (moonlit || set.turntable) paper.SetInt("_PortalTest", (int)CompareFunction.NotEqual);
-            scenery = set.room != null ? new SceneryFlipbook(set.room)
-                : new SceneryFlipbook(set.backcloth != null ? set.backcloth : set.region);
-            sky = Flat("Cyclorama", scenery.Current, -100, Surface.Sky);
+            scenery = set.backcloth != null ? set.backcloth : set.region;
+            sky = Flat("Cyclorama", scenery, -100, Surface.Sky);
             deck = Flat("Stage floor", set.floor != null ? set.floor : set.region, -60, Surface.Boards);
             upstage = Flat("Upstage", set.upstage, set.moored ? -72 : -48);
             if (set.moored && upstage != null)
@@ -162,7 +161,6 @@ namespace RaidPartyManager.Presentation
                 house.SetLighting(set.room != null ? set.room.Lighting : set.clockwork ? StageLighting.Clockwork(StageVenue.Outdoors) : StageLighting.For(set.turntable));
                 house.Set.Lighting.Apply(paper);
                 house.Set.Sky = sky;
-                house.Set.Scenery = scenery;
                 house.Set.Floor = deck;
                 house.Set.NativeEntrance = true;
                 sky.GetComponent<MeshFilter>().sharedMesh = house.PanoramaPattern;
@@ -216,7 +214,7 @@ namespace RaidPartyManager.Presentation
             RenderPipelineManager.endCameraRendering += AfterCamera;
             Camera.onPostRender += RestoreShot;
             Camera.onPreCull += BeforeCull;
-            miniatures.Backdrop(sky, scenery, house?.Set);
+            MiniatureLayers.Create(sky, scenery.name, house?.Set);
             Update(now, 0.3f, 0f, 0f);
         }
 
@@ -256,19 +254,18 @@ namespace RaidPartyManager.Presentation
 
             if (castOnly) { DrawActors(); return; }
 
-            var backdrop = set.backcloth != null ? set.backcloth : set.region;
             float farZ = house != null ? house.SceneryOpening.center.z : 24f;
             float farScale = DepthScale(farZ);
             if (house != null)
             {
-                var uv = scenery.Fit(house.DressPanorama(sky.transform, backdrop));
-                Shape(sky, scenery.Current, uv, Color.white, surface: Surface.Sky);
+                var uv = SceneryFlipbook.Fit(scenery, house.DressPanorama(sky.transform, scenery));
+                Shape(sky, scenery, uv, Color.white, surface: Surface.Sky);
             }
             else
             {
-                Shape(sky, scenery.Current, new Vector4(1,1,0,0), Color.white, surface: Surface.Sky);
-                float skyHeight = Mathf.Max(halfHeight * 2.05f, halfWidth * 2.12f * backdrop.height / backdrop.width);
-                Place(sky, .5f, .06f, farZ, skyHeight * farScale, backdrop);
+                Shape(sky, scenery, new Vector4(1,1,0,0), Color.white, surface: Surface.Sky);
+                float skyHeight = Mathf.Max(halfHeight * 2.05f, halfWidth * 2.12f * scenery.height / scenery.width);
+                Place(sky, .5f, .06f, farZ, skyHeight * farScale, scenery);
                 float skyWidth = Mathf.Max(sky.transform.localScale.x, halfWidth * 2.22f * farScale);
                 sky.transform.localScale = new Vector3(skyWidth, sky.transform.localScale.y, 1);
             }
@@ -477,7 +474,7 @@ namespace RaidPartyManager.Presentation
             if (moonlit && (surface == Surface.Sky || surface == Surface.Paper))
                 block.SetVector(InkTexelSize, new Vector4(1f / texture.width, 1f / texture.height, texture.width, texture.height));
             if (scenic || surface == Surface.Boards)
-                miniatures.Bind(view, block, texture, set.room);
+                miniatures.Bind(block, texture);
             view.SetPropertyBlock(block);
         }
 
@@ -659,7 +656,6 @@ namespace RaidPartyManager.Presentation
 
         public void Dispose()
         {
-            miniatures.Dispose();
             disposed = true;
             RestoreShot(camera);
             RenderPipelineManager.beginCameraRendering -= BeforeCamera;

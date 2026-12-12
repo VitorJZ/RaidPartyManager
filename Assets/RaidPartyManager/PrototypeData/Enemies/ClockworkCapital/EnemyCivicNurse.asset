@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 2
   fixedTrait: 0
   traitPower: 0
-  traitText: "消毒针（66%） / 无菌隔离罩（34%）"
+  traitText: "消毒针（66%）对随机1名对手造成等同于攻击力的魔法伤害。无菌隔离罩（34%）为生命值比例最低的友方提供9点护盾。"
   personality: 1
   attack: 7
   defense: 3

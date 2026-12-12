@@ -29,7 +29,6 @@ namespace RaidPartyManager.Presentation
                 pickingMode = PickingMode.Ignore
             };
             PrototypeStyle.Fill(frame);
-            ChildrenInterface.RedrawOnChange(frame);
             frame.generateVisualContent += context => Draw(context, frame.contentRect.size, profession.Value);
             portrait.Add(frame);
         }
@@ -74,24 +73,19 @@ namespace RaidPartyManager.Presentation
                 return;
 
             var (metal, light) = Palette(profession);
-            bool miniature = ChildrenMode.Enabled;
-            if (miniature)
-            {
-                metal = Color.Lerp(metal, light, .24f);
-                light = Color.Lerp(light, Color.white, .22f);
-            }
+            metal = Color.Lerp(metal, light, .24f);
+            light = Color.Lerp(light, Color.white, .22f);
             var pen = context.painter2D;
             float scale = FrameScale(size.x);
             var outer = Contour(size, 4f * scale, scale, profession);
             var inner = Contour(size, InnerInset(scale), scale, profession);
-            Outline(pen, outer, miniature ? new Color32(18, 47, 62, 255) : Shadow, 7f * scale);
-            Outline(pen, outer, metal, (miniature ? 5f : 3.4f) * scale);
+            Outline(pen, outer, new Color32(18, 47, 62, 255), 7f * scale);
+            Outline(pen, outer, metal, 5f * scale);
             Outline(pen, inner, light, 1.0f * scale);
 
             CornerMarks(pen, size, scale, profession, metal, light);
             Crest(pen, new Vector2(size.x / 2f, 10f * scale), scale, profession, metal, light);
-            if (miniature)
-                MiniatureEffects.Star(pen, new Vector2(size.x - 9 * scale, 10 * scale), 7 * scale, light);
+            MiniatureEffects.Star(pen, new Vector2(size.x - 9 * scale, 10 * scale), 7 * scale, light);
         }
 
         internal static (Color Metal, Color Light) Palette(Profession profession) => profession switch

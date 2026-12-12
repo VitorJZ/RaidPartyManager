@@ -18,6 +18,8 @@ namespace RaidPartyManager.Presentation
         private readonly VisualElement actions;
         private bool confirmingLeave;
         private string error;
+        internal TavernGames Games => games;
+        internal IReadOnlyList<CharacterDefinition> Opponents => opponents;
 
         internal TavernTable(TavernGame table, TavernGames games, IReadOnlyList<CharacterDefinition> opponents,
             Func<bool> persist, Action changed, Action leave)
@@ -244,12 +246,12 @@ namespace RaidPartyManager.Presentation
         private static string SeatLabel(TavernHoldem game, int seat) => seat == game.SmallBlindSeat ? " · 小盲" :
             seat == game.BigBlindSeat ? " · 大盲" : seat == game.ButtonSeat ? " · 庄位" : "";
 
-        private static string StreetName(PokerStreet street) => street switch
+        internal static string StreetName(PokerStreet street) => street switch
         {
             PokerStreet.Preflop => "翻牌前", PokerStreet.Flop => "翻牌", PokerStreet.Turn => "转牌", _ => "河牌"
         };
 
-        private static string ActionName(PokerAction action) => action switch
+        internal static string ActionName(PokerAction action) => action switch
         {
             PokerAction.Fold => "弃牌", PokerAction.Check => "过牌", PokerAction.Call => "跟注",
             PokerAction.Bet => "下注", _ => "加注"
@@ -258,14 +260,15 @@ namespace RaidPartyManager.Presentation
         private static string HandTitle(string title, PokerHand? hand)
         {
             if (!hand.HasValue) return title;
-            string category = hand.Value switch
-            {
-                PokerHand.Pair => "一对", PokerHand.TwoPair => "两对", PokerHand.ThreeOfAKind => "三条",
-                PokerHand.Straight => "顺子", PokerHand.Flush => "同花", PokerHand.FullHouse => "葫芦",
-                PokerHand.FourOfAKind => "四条", PokerHand.StraightFlush => "同花顺", _ => "高牌"
-            };
-            return $"{title} · {category}";
+            return $"{title} · {HandName(hand.Value)}";
         }
+
+        internal static string HandName(PokerHand hand) => hand switch
+        {
+            PokerHand.Pair => "一对", PokerHand.TwoPair => "两对", PokerHand.ThreeOfAKind => "三条",
+            PokerHand.Straight => "顺子", PokerHand.Flush => "同花", PokerHand.FullHouse => "葫芦",
+            PokerHand.FourOfAKind => "四条", PokerHand.StraightFlush => "同花顺", _ => "高牌"
+        };
 
         internal sealed class CardRow : Label
         {
@@ -280,12 +283,11 @@ namespace RaidPartyManager.Presentation
                 style.marginRight = 12;
             }
 
-            private static string CardText(PlayingCard card)
-            {
-                string rank = card.Rank switch { 14 => "A", 13 => "K", 12 => "Q", 11 => "J", _ => card.Rank.ToString() };
-                string suit = card.Suit switch { CardSuit.Clubs => "♣", CardSuit.Diamonds => "♦", CardSuit.Hearts => "♥", _ => "♠" };
-                return rank + suit;
-            }
+            internal static string Rank(int rank) => rank switch
+                { 14 => "A", 13 => "K", 12 => "Q", 11 => "J", _ => rank.ToString() };
+            internal static string Suit(CardSuit suit) => suit switch
+                { CardSuit.Clubs => "♣", CardSuit.Diamonds => "♦", CardSuit.Hearts => "♥", _ => "♠" };
+            private static string CardText(PlayingCard card) => Rank(card.Rank) + Suit(card.Suit);
         }
     }
 }

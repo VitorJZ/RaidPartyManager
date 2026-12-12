@@ -60,13 +60,11 @@ namespace RaidPartyManager.Presentation
 
         private void OnEnable()
         {
-            ChildrenMode.Changed += RefreshInk;
             RefreshInk();
         }
 
         private void OnDisable()
         {
-            ChildrenMode.Changed -= RefreshInk;
             if (miniature != null) Destroy(miniature);
             miniature = null;
         }

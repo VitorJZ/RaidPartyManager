@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 2
   fixedTrait: 0
   traitPower: 0
-  traitText: "34% 概率淋湿最后方对手。潮湿期间，每次中毒额外增加 1 层。"
+  traitText: "行动时有34%概率对最后方的对手施加1层潮湿。潮湿的目标每次获得中毒时，额外获得1层中毒。"
   personality: 1
   attack: 7
   defense: 2

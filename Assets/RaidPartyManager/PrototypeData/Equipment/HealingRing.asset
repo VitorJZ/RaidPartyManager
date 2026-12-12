@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "圣愈戒指"
   effect: 3
   icon: {fileID: 2800000, guid: 1239286fa1ac4c31b7dbdb639acb9919, type: 3}
-  description: "装备者恢复生命值的效果翻倍"
+  description: "装备者受到的治疗量变为原来的2倍。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

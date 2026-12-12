@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 0
   traitPower: 0
-  traitText: "缝针刺击（55%） / 粗线缝补（45%）"
+  traitText: "缝针刺击（55%）对前排目标造成等同于攻击力的物理伤害。粗线缝补（45%）为生命值比例最低的受伤友方恢复5点生命值。"
   personality: 1
   attack: 5
   defense: 1

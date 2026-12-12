@@ -38,7 +38,7 @@ namespace RaidPartyManager.Presentation
             : base(owner, view, art, run.InCapital ? StageLighting.Clockwork(StageVenue.Interior) :
                 StageLighting.For(run.InGraveyard || run.InBloodMoon, StageVenue.Interior))
         {
-            HangBackdrop("Tavern backcloth", Resources.Load<Texture2D>("Tavern/TavernInterior") ?? art.marketHall);
+            HangBackdrop("Tavern backcloth", SceneryFlipbook.Illustration("TavernInterior") ?? art.marketHall);
             Deck(art.guildParquet, new Vector2(3.0f, 1.92f), new Color(.73f, .63f, .54f));
             for (int i = 0; i < TableX.Length; i++)
                 BuildTable(i);

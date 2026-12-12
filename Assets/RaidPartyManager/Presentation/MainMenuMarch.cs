@@ -11,9 +11,7 @@ namespace RaidPartyManager.Presentation
         private const float RoadLevel = .824f;
         private const double MarchSpeed = .70;
         private readonly Texture2D backdrop;
-        private Texture2D miniature;
-        private MiniatureSky sky;
-        private bool mini;
+        private readonly MiniatureSky sky = new();
         private readonly VisualElement strip = new() { name = "menu-promenade-strip", pickingMode = PickingMode.Ignore };
         private readonly List<Image> tiles = new();
         private readonly Texture2D fogArt = Resources.Load<Texture2D>("MainMenu/MenuFog");
@@ -44,7 +42,7 @@ namespace RaidPartyManager.Presentation
             private readonly Image mist = Piece("Mist", "menu-harbour-mist");
             private readonly Image balloon = Piece("Canopy", "menu-balloon");
             private readonly Image basket = Piece("Basket", "menu-balloon-basket");
-            private double launched;
+            private readonly double launched = Time.unscaledTimeAsDouble;
             private float width, height, balloonWidth;
             private bool wide;
 
@@ -75,9 +73,8 @@ namespace RaidPartyManager.Presentation
                 scaleMode = ScaleMode.StretchToFill, style = { position = Position.Absolute, left = 0, top = 0 }
             };
 
-            internal void Fit(float w, float h, bool launch)
+            internal void Fit(float w, float h)
             {
-                if (launch) launched = Time.unscaledTimeAsDouble;
                 width = w;
                 height = h;
                 wide = w / h >= 1.25f;
@@ -119,6 +116,7 @@ namespace RaidPartyManager.Presentation
             strip.style.flexDirection = FlexDirection.Row;
             strip.style.height = Length.Percent(100);
             Add(strip);
+            Add(sky);
             if (fogArt != null)
                 foreach (var fog in fogs)
                 {
@@ -186,18 +184,9 @@ namespace RaidPartyManager.Presentation
             if (backdrop != null)
             {
                 tileWidth = height * backdrop.width / backdrop.height;
-                bool wasMini = mini;
-                mini = ChildrenMode.Enabled;
-                if (mini && miniature == null) miniature = SceneryFlipbook.Illustration("MistboundPromenade") ?? backdrop;
-                if (mini)
-                {
-                    sky ??= new MiniatureSky();
-                    if (sky.parent == null) Insert(1, sky);
-                    sky.Fit(width, height, !wasMini);
-                }
-                else sky?.RemoveFromHierarchy();
+                sky.Fit(width, height);
                 // A mirrored pair joins both edges of the painted waterfront exactly.
-                int visibleTiles = Mathf.CeilToInt(width / tileWidth) + (mini ? 2 : 1);
+                int visibleTiles = Mathf.CeilToInt(width / tileWidth) + 2;
                 while (tiles.Count < visibleTiles)
                 {
                     var tile = new Image { image = backdrop, scaleMode = ScaleMode.StretchToFill, pickingMode = PickingMode.Ignore };
@@ -207,8 +196,7 @@ namespace RaidPartyManager.Presentation
                 }
                 for (int i = 0; i < tiles.Count; i++)
                 {
-                    tiles[i].image = mini ? miniature : backdrop;
-                    tiles[i].style.scale = new Scale(new Vector3(mini && (i & 1) != 0 ? -1 : 1, 1, 1));
+                    tiles[i].style.scale = new Scale(new Vector3((i & 1) != 0 ? -1 : 1, 1, 1));
                     tiles[i].style.width = tileWidth;
                     tiles[i].style.height = height;
                     tiles[i].style.display = i < visibleTiles ? DisplayStyle.Flex : DisplayStyle.None;
@@ -261,10 +249,9 @@ namespace RaidPartyManager.Presentation
             double elapsed = (Time.unscaledTimeAsDouble - started) * MarchSpeed;
             if (tileWidth > 0)
             {
-                if (mini != ChildrenMode.Enabled) { LayoutMarch(); return; }
-                float offset = (float)((tileWidth * .10 + elapsed * layout.height * .046) % (tileWidth * (mini ? 2 : 1)));
+                float offset = (float)((tileWidth * .10 + elapsed * layout.height * .046) % (tileWidth * 2));
                 strip.style.translate = new Translate(-offset, 0);
-                if (mini) sky.Drift();
+                sky.Drift();
             }
             foreach (var fog in fogs)
                 if (fog.band.userData is float bandWidth && bandWidth > 0)

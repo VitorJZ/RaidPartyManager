@@ -68,6 +68,15 @@ def ref(path: Path, file_id=2800000, kind=3) -> str:
     return f"{{fileID: {file_id}, guid: {identifier}, type: {kind}}}"
 
 
+def miniature_ref(group: str, name: str) -> str:
+    """Resolve a shipped miniature texture without inventing a GUID for missing art."""
+    path = ROOT / "Assets/RaidPartyManager/Art/MiniatureWorld/Resources/Miniatures" / group / (name + ".png")
+    for required in (path, Path(str(path) + ".meta")):
+        if not required.is_file():
+            raise FileNotFoundError(required)
+    return ref(path)
+
+
 def save_image(image: Image.Image, path: Path) -> None:
     image.save(path, optimize=True)
     meta(path, "texture")
@@ -264,12 +273,11 @@ def make_encounter(enemies: list[dict], formations: list[dict]) -> None:
     destination.write_text(text, encoding="utf-8", newline="\n")
     meta(destination, "asset")
     scene = ROOT / "Assets/Scenes/WhisperingGraveyard.unity"
-    text = (ROOT / "Assets/Scenes/BattlePrototype.unity").read_text(encoding="utf-8")
+    text = (scene if scene.exists() else scene.with_name("BattlePrototype.unity")).read_text(encoding="utf-8")
     text = re.sub(r"  encounter:.*", "  encounter: " + ref(destination, 11400000, 2), text, count=1)
-    background = ROOT / "Assets/RaidPartyManager/Art/BattleBackgrounds/04-WhisperingGraveyard.png"
-    if not background.exists():
-        raise FileNotFoundError(background)
-    text = re.sub(r"  battleBackgrounds:.*?(?=  randomizeLineups:)", "  battleBackgrounds:\n  - " + ref(background) + "\n", text, flags=re.S)
+    if not scene.exists():
+        background = miniature_ref("Sky", "04-WhisperingGraveyard")
+        text = re.sub(r"  battleBackgrounds:.*?(?=  randomizeLineups:)", "  battleBackgrounds:\n  - " + background + "\n", text, flags=re.S)
     scene.write_text(text, encoding="utf-8", newline="\n")
     meta(scene)
     settings = ROOT / "ProjectSettings/EditorBuildSettings.asset"

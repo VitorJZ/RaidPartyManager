@@ -125,8 +125,6 @@ namespace RaidPartyManager.Presentation
                 pending?.Invoke();
                 return;
             }
-            oldSet?.AnimateBackdrop();
-            newSet?.AnimateBackdrop();
             if (openingCast != null)
             {
                 entranceTime += elapsed;
@@ -176,8 +174,6 @@ namespace RaidPartyManager.Presentation
                     venue.LightTimber(lighting);
                     lighting.Apply(panorama);
                     panorama.SetFloat("_Roll", turnDirection * t);
-                    if (oldSet.Scenery != null) panorama.SetTexture("_MainTex", oldSet.Scenery.Current);
-                    if (newSet.Scenery != null) panorama.SetTexture("_NextTex", newSet.Scenery.Current);
                     venue.SetMoonVisible(t >= .5f ? newSet.Moon : oldSet.Moon);
                     if (t < 1) break;
                     FreeMachine();

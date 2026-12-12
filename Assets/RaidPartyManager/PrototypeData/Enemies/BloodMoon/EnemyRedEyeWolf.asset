@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 0
   traitPower: 0
-  traitText: 每次攻击撕咬两个不同目标；只剩一人时攻击一次。
+  traitText: "每次攻击同时撕咬2个不同的目标。只有1个可选目标时，每次只撕咬该目标1次。"
   personality: 1
   attack: 13
   defense: 5

@@ -17,6 +17,9 @@ namespace RaidPartyManager.Presentation
         private readonly Label specialDefense;
         private readonly Label conditions;
 
+        internal static string AttackPattern(CharacterDefinition enemy) =>
+            $"占{enemy.PositionSlots}格，使用攻击招式时连续攻击{enemy.PositionSlots}次。";
+
         public BattleCharacterDetails(int position, CharacterDefinition character, IReadOnlyList<EquipmentDefinition> equipment,
             IReadOnlyList<SkillBookDefinition> skills, Func<string, Texture2D> iconFor, PlayerTrait talent, Personality personality,
             IReadOnlyList<bool> disabledSlots = null, PlayerTrait second = PlayerTrait.None)
@@ -34,9 +37,12 @@ namespace RaidPartyManager.Presentation
             heading.Add(Field("name", $"{character.Name} · {position} 号位", 16, PrototypeStyle.Accent));
             heading.Add(ProfessionFrame.Tag(character.Profession, 12));
             Add(heading);
+            bool enemy = character.Rank != EnemyRank.Unspecified;
+            if (enemy && character.PositionSlots > 1)
+                Add(Field("attack-pattern", AttackPattern(character), 12, PrototypeStyle.Accent));
             Add(Field("personality", $"性格：{EmployeeVoice.For(personality).Name}", 12, PrototypeStyle.Personality));
             if (!string.IsNullOrWhiteSpace(character.TraitText))
-                Add(Field("trait", $"被动：{character.TraitText}", 12, PrototypeStyle.Passive));
+                Add(Field("trait", (enemy ? "战斗机制：" : "被动：") + character.TraitText, 12, PrototypeStyle.Passive));
 
             if (talent != PlayerTrait.None || second != PlayerTrait.None) Add(Field("random-trait", PlayerMarket.Describe(talent, second), 12, PrototypeStyle.Trait));
             health = Field("health", "", 15, PrototypeStyle.Ally);
@@ -73,8 +79,7 @@ namespace RaidPartyManager.Presentation
                 icon.style.flexShrink = 0;
                 icon.style.marginRight = 5;
                 row.Add(icon);
-                string cost = skill.SpendsAllEnergy ? "全部剩余能量" : $"{skill.Cost} 能量";
-                row.Add(Field($"skill-{i + 1}", $"{skill.Name} · {cost}"));
+                row.Add(Field($"skill-{i + 1}", $"{skill.Name} · {EquipmentTooltip.SkillCost(skill)}"));
                 Add(row);
                 var description = Field($"skill-effect-{i + 1}", skill.Description, 11, PrototypeStyle.Muted);
                 description.style.paddingLeft = 30;

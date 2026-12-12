@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 0
   traitPower: 0
-  traitText: "旋翼破阵（63%） / 超速斩列（37%）"
+  traitText: "旋翼破阵（63%）对前排目标造成等同于攻击力的物理伤害。超速斩列（37%）蓄力，下次行动对全体对手造成（攻击力+3）点物理伤害。"
   personality: 1
   attack: 12
   defense: 6

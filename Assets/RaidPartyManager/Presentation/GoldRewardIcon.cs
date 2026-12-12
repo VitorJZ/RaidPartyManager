@@ -9,7 +9,6 @@ namespace RaidPartyManager.Presentation
         {
             name = "reward-gold-icon";
             pickingMode = PickingMode.Ignore;
-            ChildrenInterface.RedrawOnChange(this);
             generateVisualContent += Draw;
         }
 
@@ -35,11 +34,8 @@ namespace RaidPartyManager.Presentation
             pen.LineTo(center + new Vector2(-10, -7) * unit);
             pen.ClosePath();
             pen.Fill();
-            if (ChildrenMode.Enabled)
-            {
-                MiniatureEffects.Star(pen, center + new Vector2(-17, -21) * unit, 9 * unit, new Color32(255, 217, 98, 255));
-                MiniatureEffects.Star(pen, center + new Vector2(20, -14) * unit, 5 * unit, new Color32(255, 236, 169, 255));
-            }
+            MiniatureEffects.Star(pen, center + new Vector2(-17, -21) * unit, 9 * unit, new Color32(255, 217, 98, 255));
+            MiniatureEffects.Star(pen, center + new Vector2(20, -14) * unit, 5 * unit, new Color32(255, 236, 169, 255));
 
             void Oval(Vector2 offset, float width, float height, Color color)
             {

@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 0
   traitPower: 0
-  traitText: "拨火铁（66%） / 焚膛（34%）"
+  traitText: "拨火铁（66%）对前排目标造成等同于攻击力的物理伤害。焚膛（34%）对最前方的2名对手造成（攻击力+2）点火焰伤害，命中时施加2层余烬。"
   personality: 1
   attack: 8
   defense: 3

@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 2
   fixedTrait: 0
   traitPower: 0
-  traitText: "34% 概率发射火焰邮包。优先投向有破绽的对手，条件相同时选最后方。"
+  traitText: "行动时有34%概率投掷火焰邮包。优先攻击带有破绽的对手，条件相同时选择最后方的目标。"
   personality: 1
   attack: 7
   defense: 2

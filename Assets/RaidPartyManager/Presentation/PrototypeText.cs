@@ -15,11 +15,11 @@ namespace RaidPartyManager.Presentation
         public static string BonusText(Stats stats)
         {
             var parts = new List<string>();
-            if (stats.Attack > 0) parts.Add($"攻击 +{stats.Attack}");
-            if (stats.Defense > 0) parts.Add($"防御 +{stats.Defense}");
-            if (stats.SpecialDefense > 0) parts.Add($"特防 +{stats.SpecialDefense}");
-            if (stats.Health > 0) parts.Add($"生命上限 +{stats.Health}");
-            return string.Join(" / ", parts);
+            if (stats.Attack > 0) parts.Add($"攻击力+{stats.Attack}");
+            if (stats.Defense > 0) parts.Add($"防御力+{stats.Defense}");
+            if (stats.SpecialDefense > 0) parts.Add($"特防+{stats.SpecialDefense}");
+            if (stats.Health > 0) parts.Add($"最大生命值+{stats.Health}");
+            return string.Join("，", parts);
         }
 
 

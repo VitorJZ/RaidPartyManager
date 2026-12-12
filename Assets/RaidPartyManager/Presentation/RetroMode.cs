@@ -1,4 +1,5 @@
 using System;
+using RaidPartyManager.Run;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
@@ -15,6 +16,10 @@ namespace RaidPartyManager.Presentation
         private static RetroMode instance;
         private readonly ImmersiveDesk commands = new() { LocalScreen = true };
         private readonly RetroScreen screen = new();
+        private readonly RetroTransition transition = new();
+        private string paintedPlace;
+        private int paintedFloor;
+        private StageTurn nextTurn;
         private VisualElement host, overlay;
         private Image display;
         private BattlePrototype battle;
@@ -30,6 +35,11 @@ namespace RaidPartyManager.Presentation
         private DeskState state;
         private double lastKey;
         private int lastInputFrame;
+
+        internal static void SetTurn(StageTurn turn)
+        {
+            if (instance != null) instance.nextTurn = turn;
+        }
 
         internal static bool Enabled
         {
@@ -137,6 +147,7 @@ namespace RaidPartyManager.Presentation
             if (evt.button == 1) { Key(KeyCode.X); return; }
             var b = display.worldBound;
             if (evt.button != 0 || !b.Contains(evt.position)) return;
+            transition.Finish();
             screen.Click((int)((evt.position.x - b.x) * NesCanvas.W / b.width),
                          (int)((evt.position.y - b.y) * NesCanvas.H / b.height));
             pending = true;
@@ -151,6 +162,7 @@ namespace RaidPartyManager.Presentation
         private void Key(KeyCode key, char typed = '\0')
         {
             if (state == null || PrototypeSceneMenu.Loading) return;
+            transition.Finish();
             lastInputFrame = Time.frameCount;
             lastKey = Time.unscaledTimeAsDouble;
             screen.Input(key, typed);
@@ -189,6 +201,9 @@ namespace RaidPartyManager.Presentation
             if (host[host.childCount - 1] != overlay) overlay.BringToFront();
             if (host.focusController?.focusedElement != overlay) overlay.Focus();
             Fit();
+            // A restored save can pass through an empty EventSelect on its way to
+            // the real destination. Keep the last frame through that hand-off.
+            if (paintedPlace != null && PrototypeSceneMenu.Loading) return;
             double now = Time.unscaledTimeAsDouble;
             if (pending || now >= pollAt)
             {
@@ -197,12 +212,36 @@ namespace RaidPartyManager.Presentation
                 pollAt = pending ? now : now + .1;
                 pending = false;
                 if (battle == null && host.Q("battlefield") != null) battle = FindAnyObjectByType<BattlePrototype>();
+                bool first = state == null;
                 state = commands.Read(host, battle, null, scene);
                 screen.Sync(state, commands, host, battle);
+                UpdatePlace(first);
             }
             screen.Draw(canvas, (float)now);
+            canvas.Apply(transition, Time.timeScale == 1 ? Time.deltaTime : Time.unscaledDeltaTime);
             canvas.Present(buffer);
             display.MarkDirtyRepaint();
+        }
+
+        private void UpdatePlace(bool first)
+        {
+            var run = AdventureFlow.Active;
+            int floor = run?.Floor ?? 1;
+            // Event battles and the starter draft share the route's Unity scene.
+            // Conversely, consecutive encounters can reload the very same scene.
+            string place = scene;
+            if (scene == "EventSelect")
+            {
+                if (battle != null && battle.isActiveAndEnabled) place = "EventBattle";
+                else if (run == null) place = "Draft";
+            }
+            if (!first && place == paintedPlace && floor == paintedFloor) return;
+            if (paintedPlace != null)
+                transition.Begin(canvas, paintedPlace, place, floor != paintedFloor,
+                    run?.Current?.Kind == NodeKind.Boss, nextTurn);
+            nextTurn = StageTurn.Automatic;
+            paintedPlace = place;
+            paintedFloor = floor;
         }
 
         private void Fit()

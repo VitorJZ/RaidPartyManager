@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 0
   traitPower: 0
-  traitText: 开战获得99层荆棘。
+  traitText: "战斗开始时，获得99层荆棘。"
   personality: 1
   attack: 14
   defense: 5

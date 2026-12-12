@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "雷神之眼"
   effect: 39
   icon: {fileID: 2800000, guid: 3a62c869ec464f7ca4f709d110ccdeeb, type: 3}
-  description: "造成的雷电伤害+2"
+  description: "造成的雷电伤害+2。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

@@ -14,127 +14,128 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   paperShader: {fileID: 4800000, guid: 5b7473da159a45979217b9c125faef49, type: 3}
   drapery: {fileID: 2800000, guid: b5e7af09da9e4d81a03d2709daeb8896, type: 3}
-  mooring: {fileID: 2800000, guid: 562fb0156c9a4eb5b4c0df13c0c0bee8, type: 3}
-  creel: {fileID: 2800000, guid: 44f3d274e4544714bf25e5f01966c784, type: 3}
-  seatBack: {fileID: 2800000, guid: af94142bf2b8414ca9fe93bc961908e1, type: 3}
-  apronWood: {fileID: 2800000, guid: 963780983bc943638ddd8fa53d870b07, type: 3}
+  mooring: {fileID: 2800000, guid: b0e2724e44502c66ef580372470edca6, type: 3}
+  creel: {fileID: 2800000, guid: 9d14241b24675f92143edd0aa01f6818, type: 3}
+  seatBack: {fileID: 2800000, guid: 7e6301cc48e60f14d36962c989d3a453, type: 3}
+  apronWood: {fileID: 2800000, guid: e4ee5fe4962f0f5bdbaae7622b8aa35d, type: 3}
   breakers: {fileID: 2800000, guid: 9031e200d3f0428fa5602e5416b25376, type: 3}
   sets:
-  - region: {fileID: 2800000, guid: e2a6ff6de15153c99b74e79d2b940861, type: 3}
-    backcloth: {fileID: 2800000, guid: e2a6ff6de15153c99b74e79d2b940861, type: 3}
+  - region: {fileID: 2800000, guid: 8dda4b4e22b3a4a5eac98bf5f042cd37, type: 3}
+    huntStage: 1
+    backcloth: {fileID: 2800000, guid: 8dda4b4e22b3a4a5eac98bf5f042cd37, type: 3}
     turntable: 1
-    floor: {fileID: 2800000, guid: 46e1026e3786558b9d1c556d332b6656, type: 3}
-  - region: {fileID: 2800000, guid: d1538346d12e4d88888e19ea36f54969, type: 3}
+    floor: {fileID: 2800000, guid: 2a7e55586670c5f20701db83601b5365, type: 3}
+  - region: {fileID: 2800000, guid: e48d2e52cf6693ab0a7a6399658bed5a, type: 3}
     moored: 1
-    leftDressing: {fileID: 2800000, guid: 69f5550cd81e4ccb89f026f6e6f18bee, type: 3}
-    rightDressing: {fileID: 2800000, guid: 749f25ee12fc497582f2f463c92a13cb, type: 3}
-    backcloth: {fileID: 2800000, guid: 3c93ef7b2e1645269b64cf2651368f45, type: 3}
-    floor: {fileID: 2800000, guid: 963780983bc943638ddd8fa53d870b07, type: 3}
-    upstage: {fileID: 2800000, guid: 7f9f2b7c0d13401a924e64d2300d2257, type: 3}
-    leftWing: {fileID: 2800000, guid: 90d96d7a8bb747e092f220dd959088a5, type: 3}
-    rightWing: {fileID: 2800000, guid: 10de0bd01a02464d96be2366ae3588dd, type: 3}
-  - region: {fileID: 2800000, guid: 959ef6380f0a43a49442d609a5ac103d, type: 3}
+    leftDressing: {fileID: 2800000, guid: efae6fa8f7a16ed0be7759588846a866, type: 3}
+    rightDressing: {fileID: 2800000, guid: d6b9eb06d4cbf0fee02e6030f462d0c8, type: 3}
+    backcloth: {fileID: 2800000, guid: b75d86c35b76a5677202077cecfc906d, type: 3}
+    floor: {fileID: 2800000, guid: e4ee5fe4962f0f5bdbaae7622b8aa35d, type: 3}
+    upstage: {fileID: 2800000, guid: 14eafa7a9fcc98238a217a649866c5b8, type: 3}
+    leftWing: {fileID: 2800000, guid: f49c1e8ee96f061262a9ad3e1f17c0d1, type: 3}
+    rightWing: {fileID: 2800000, guid: e7cd38d106bebaeb16695a7601368e55, type: 3}
+  - region: {fileID: 2800000, guid: 5b7b14c5ad3dcc783a2c3d127487b9fd, type: 3}
     backcloth: {fileID: 0}
     floor: {fileID: 0}
     upstage: {fileID: 0}
-    leftWing: {fileID: 2800000, guid: a966614cec324de1a3423ce01f8ca2e4, type: 3}
+    leftWing: {fileID: 2800000, guid: 4cf9e332fb0e5dcb3b49fd1bb4a47c39, type: 3}
     rightWing: {fileID: 0}
-  - region: {fileID: 2800000, guid: db8158419c0e4d9c944aa1151f3fffc6, type: 3}
+  - region: {fileID: 2800000, guid: 9e48ec836bcb3ab90c998837ef7bc4c2, type: 3}
     backcloth: {fileID: 0}
     floor: {fileID: 0}
     upstage: {fileID: 0}
-    leftWing: {fileID: 2800000, guid: 7cc1f95ae61e4d58b588abe5b68fabc8, type: 3}
+    leftWing: {fileID: 2800000, guid: 73cd87043cc7dfc9f05b58d65a46db73, type: 3}
     rightWing: {fileID: 0}
-  - region: {fileID: 2800000, guid: c05348e0fd3740489c6d003ac711677b, type: 3}
+  - region: {fileID: 2800000, guid: 66ea814e593a7f00c14957822e2b9cd6, type: 3}
     turntable: 1
-    leftDressing: {fileID: 2800000, guid: c246925d1b0c45cab46e08a4b4e9aaaa, type: 3}
-    rightDressing: {fileID: 2800000, guid: 85cb454c3443485e99986044689ec7df, type: 3}
-    backcloth: {fileID: 2800000, guid: 86013047caba450ba1dc9906b17e30e5, type: 3}
-    floor: {fileID: 2800000, guid: ae56cadf9e704d13bc6b975d15fe562d, type: 3}
-    upstage: {fileID: 2800000, guid: f68fad52db2249b9a3e610b2f478b3e0, type: 3}
-    leftWing: {fileID: 2800000, guid: 0a1af8b43b1641dd9e7eb00f15370b85, type: 3}
-    rightWing: {fileID: 2800000, guid: e32a25d96a2c44a5b08f5d5e7ff99195, type: 3}
-  - region: {fileID: 2800000, guid: 8e15373ee1a546ef8016103ff4108a60, type: 3}
+    leftDressing: {fileID: 2800000, guid: f3684331cb9e911f50b3c6bae639f8bb, type: 3}
+    rightDressing: {fileID: 2800000, guid: b3e01415ab160d4223d0316add026acf, type: 3}
+    backcloth: {fileID: 2800000, guid: 66ea814e593a7f00c14957822e2b9cd6, type: 3}
+    floor: {fileID: 2800000, guid: c2cb6fd1c0c6c7081567882816831290, type: 3}
+    upstage: {fileID: 2800000, guid: 7f8d0de42899b5fbf84719572f16d367, type: 3}
+    leftWing: {fileID: 2800000, guid: 31176d7fe5c279bf8951f9b040a2c66b, type: 3}
+    rightWing: {fileID: 2800000, guid: 2292dfa85bb1700199dd580ef6d8595b, type: 3}
+  - region: {fileID: 2800000, guid: 84cf3c67b9d93e6c41c10beff92afd93, type: 3}
     backcloth: {fileID: 0}
     floor: {fileID: 0}
     upstage: {fileID: 0}
-    leftWing: {fileID: 2800000, guid: c19d9a28623e4270a1587515e48dcbbd, type: 3}
+    leftWing: {fileID: 2800000, guid: 2f4ae0e541acfe2b84a19cc355d53878, type: 3}
     rightWing: {fileID: 0}
-  - region: {fileID: 2800000, guid: f553d855539e49f7b139191c929ff801, type: 3}
+  - region: {fileID: 2800000, guid: b1445614bd2af6eaee4e00c083dd9f49, type: 3}
     backcloth: {fileID: 0}
     floor: {fileID: 0}
     upstage: {fileID: 0}
-    leftWing: {fileID: 2800000, guid: 3cfd324695374f4bb699844ed0ecf06b, type: 3}
+    leftWing: {fileID: 2800000, guid: 24da94ecc1d1a1b81c53d4d7d5ccc1c7, type: 3}
     rightWing: {fileID: 0}
-  - region: {fileID: 2800000, guid: 2685ca8f113f4b78937d1103236ff82f, type: 3}
+  - region: {fileID: 2800000, guid: 2eb8f3b21a6fd09924311a624276db1d, type: 3}
     backcloth: {fileID: 0}
     floor: {fileID: 0}
     upstage: {fileID: 0}
-    leftWing: {fileID: 2800000, guid: 06a17501538d4a19ae5784e674bdbe0a, type: 3}
+    leftWing: {fileID: 2800000, guid: 372a26066c603fc9d4112694a1fb17b4, type: 3}
     rightWing: {fileID: 0}
-  - region: {fileID: 2800000, guid: 02b84dc5c28c4388960f6ca8aa426f23, type: 3}
+  - region: {fileID: 2800000, guid: 7192ea8fd16ee40d8c4e30bd6f7c868d, type: 3}
     backcloth: {fileID: 0}
     floor: {fileID: 0}
     upstage: {fileID: 0}
-    leftWing: {fileID: 2800000, guid: f6163df1d4824d46bf7464bff6c79a1f, type: 3}
+    leftWing: {fileID: 2800000, guid: f11c0656e04dc7fffc0b83b82daddce3, type: 3}
     rightWing: {fileID: 0}
-  - region: {fileID: 2800000, guid: dc7475de3abf4d64ae13a6d94eb48c28, type: 3}
+  - region: {fileID: 2800000, guid: 06273e07895ae76aec1129799b0a9459, type: 3}
     backcloth: {fileID: 0}
     floor: {fileID: 0}
     upstage: {fileID: 0}
-    leftWing: {fileID: 2800000, guid: 66cdc4909fab4ba58b2bde012181bb16, type: 3}
+    leftWing: {fileID: 2800000, guid: 30a04ec63842dd71fa6ef1a1b54c6b12, type: 3}
     rightWing: {fileID: 0}
-  - region: {fileID: 2800000, guid: 7b11c8f942914a1e85a1876c04515f3d, type: 3}
+  - region: {fileID: 2800000, guid: 840c589b03d659a26056239194484425, type: 3}
     backcloth: {fileID: 0}
     floor: {fileID: 0}
     upstage: {fileID: 0}
-    leftWing: {fileID: 2800000, guid: afcf819fa7ac4bf4b331f195ab54e73d, type: 3}
+    leftWing: {fileID: 2800000, guid: d99975c8003073e6057b5007b5ef7b29, type: 3}
     rightWing: {fileID: 0}
-  - region: {fileID: 2800000, guid: 6ad9638923b6473fb85d8bd4121f12bd, type: 3}
+  - region: {fileID: 2800000, guid: 8dda4b4e22b3a4a5eac98bf5f042cd37, type: 3}
     backcloth: {fileID: 0}
     floor: {fileID: 0}
     upstage: {fileID: 0}
-    leftWing: {fileID: 2800000, guid: 7aa87389104f41cea1ee3acd9e9ce1ff, type: 3}
+    leftWing: {fileID: 2800000, guid: 84af9b1bfbbf07302b3a5afde6b8f43f, type: 3}
     rightWing: {fileID: 0}
-  - region: {fileID: 2800000, guid: 7c1aafeac067405899669a99319276ab, type: 3}
+  - region: {fileID: 2800000, guid: bdfc6fba7f1b40584f0434f0e6476ae8, type: 3}
     backcloth: {fileID: 0}
     floor: {fileID: 0}
     upstage: {fileID: 0}
-    leftWing: {fileID: 2800000, guid: 91049ed1de1a4fbda3799711bc845a8b, type: 3}
+    leftWing: {fileID: 2800000, guid: 2e5b03abdc9856edc5138f8fc1415c01, type: 3}
     rightWing: {fileID: 0}
-  - region: {fileID: 2800000, guid: 855c7c44eb2b469ab565c0083f80aa7c, type: 3}
+  - region: {fileID: 2800000, guid: 741f46482975f956cdd93cb3777f156a, type: 3}
     backcloth: {fileID: 0}
     floor: {fileID: 0}
     upstage: {fileID: 0}
-    leftWing: {fileID: 2800000, guid: 8dba722ed4084cd7a529652c9098d163, type: 3}
+    leftWing: {fileID: 2800000, guid: 4466e239c31b542059f4d5c5dc284582, type: 3}
     rightWing: {fileID: 0}
-  - region: {fileID: 2800000, guid: 8c7c141be3b35f648acd48d5b67f6fa8, type: 3}
-    turntable: 1
-    clockwork: 1
-    backcloth: {fileID: 2800000, guid: 8c7c141be3b35f648acd48d5b67f6fa8, type: 3}
-    floor: {fileID: 2800000, guid: dcc23f429d2259faa9af12be9af21e0b, type: 3}
-    upstage: {fileID: 2800000, guid: daff004ff42156b1814c23be0d7abe79, type: 3}
-    leftWing: {fileID: 2800000, guid: 2a140bd8f57d5f26a8831e4231847a8e, type: 3}
-    rightWing: {fileID: 2800000, guid: 00b5de7e7137534787ac53ca1c7d2274, type: 3}
-    leftDressing: {fileID: 2800000, guid: f4609fc8d2f9529991486f17be9735f5, type: 3}
-    rightDressing: {fileID: 2800000, guid: b2430eab975c51d4a313c75166ac3467, type: 3}
-  - region: {fileID: 2800000, guid: 78a860b136c85b7a8c64466e60dead65, type: 3}
+  - region: {fileID: 2800000, guid: 5bdf88cdd9043a912efe86062146e4ae, type: 3}
     turntable: 1
     clockwork: 1
-    backcloth: {fileID: 2800000, guid: 78a860b136c85b7a8c64466e60dead65, type: 3}
-    floor: {fileID: 2800000, guid: dcc23f429d2259faa9af12be9af21e0b, type: 3}
-    upstage: {fileID: 2800000, guid: f407e78f9e65555388381256ff1bc34a, type: 3}
-    leftWing: {fileID: 2800000, guid: 4508f90a45ad5bf3bebc754b70bb5717, type: 3}
-    rightWing: {fileID: 2800000, guid: 240dab162725545195a6fa38db7cce9e, type: 3}
-    leftDressing: {fileID: 2800000, guid: 84a0b0002d1f5e74b40dd51ea003338f, type: 3}
-    rightDressing: {fileID: 2800000, guid: e4e8ce01c7e251738f48bbcc14e7a232, type: 3}
-  - region: {fileID: 2800000, guid: d9a623a00cbd543d9e5a467c97879291, type: 3}
+    backcloth: {fileID: 2800000, guid: 5bdf88cdd9043a912efe86062146e4ae, type: 3}
+    floor: {fileID: 2800000, guid: 42295de0af5a4ee050f9ae7249e5b36c, type: 3}
+    upstage: {fileID: 2800000, guid: cdc28e8d3a628151ca244eb056ca3277, type: 3}
+    leftWing: {fileID: 2800000, guid: bfd5164876346b42ab2286a455401d6d, type: 3}
+    rightWing: {fileID: 2800000, guid: 174bfeb01e2046f7a85d51fc83c0f8ae, type: 3}
+    leftDressing: {fileID: 2800000, guid: a645022b995a39015ce1701101f3ba81, type: 3}
+    rightDressing: {fileID: 2800000, guid: df6f6e9117ce935dcf9bf71924387e78, type: 3}
+  - region: {fileID: 2800000, guid: 759fb8f80e2258f88e2ef119a0cb2f4b, type: 3}
     turntable: 1
     clockwork: 1
-    backcloth: {fileID: 2800000, guid: d9a623a00cbd543d9e5a467c97879291, type: 3}
-    floor: {fileID: 2800000, guid: dcc23f429d2259faa9af12be9af21e0b, type: 3}
-    upstage: {fileID: 2800000, guid: efeafb5735b2523399a45b114987f369, type: 3}
-    leftWing: {fileID: 2800000, guid: 757564ec1cef5073835adde12819cd1f, type: 3}
-    rightWing: {fileID: 2800000, guid: a28ef3e379145830a8f1ebc39576ff59, type: 3}
-    leftDressing: {fileID: 2800000, guid: a7499cbaed695c3989ffc4b9d8d54a30, type: 3}
-    rightDressing: {fileID: 2800000, guid: 09fcd92a5bd95fc9beab803073e296c0, type: 3}
+    backcloth: {fileID: 2800000, guid: 759fb8f80e2258f88e2ef119a0cb2f4b, type: 3}
+    floor: {fileID: 2800000, guid: 42295de0af5a4ee050f9ae7249e5b36c, type: 3}
+    upstage: {fileID: 2800000, guid: efa646ee10aca74b88fd894393c6d9ac, type: 3}
+    leftWing: {fileID: 2800000, guid: 63f6f245033857a34d0bd5e48af1845b, type: 3}
+    rightWing: {fileID: 2800000, guid: 527e05f42418ff58b3943f6a85bbb47e, type: 3}
+    leftDressing: {fileID: 2800000, guid: d361a51fdc53ec2673507ed64deeea7a, type: 3}
+    rightDressing: {fileID: 2800000, guid: 71bf3cca50623e0b0c8eabc0a07d42a4, type: 3}
+  - region: {fileID: 2800000, guid: a0a7b5eafc986d43d0834514c3f10237, type: 3}
+    turntable: 1
+    clockwork: 1
+    backcloth: {fileID: 2800000, guid: a0a7b5eafc986d43d0834514c3f10237, type: 3}
+    floor: {fileID: 2800000, guid: 42295de0af5a4ee050f9ae7249e5b36c, type: 3}
+    upstage: {fileID: 2800000, guid: 483eaca52dbc99d606a2cf45e757ff40, type: 3}
+    leftWing: {fileID: 2800000, guid: 9e7486300ce585464284940453b1f7fe, type: 3}
+    rightWing: {fileID: 2800000, guid: 681509204a648b4bc836c23beaacd06b, type: 3}
+    leftDressing: {fileID: 2800000, guid: 62d991c9e279e0da05566b3e69162021, type: 3}
+    rightDressing: {fileID: 2800000, guid: 199dd881a828e1eaa27b2878a1828617, type: 3}

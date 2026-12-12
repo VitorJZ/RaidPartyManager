@@ -21,7 +21,7 @@ namespace RaidPartyManager.Presentation
             BloodMoon = bloodMoon;
             if (bloodMoon)
             {
-                HangBackdrop("血月林道", Resources.Load<Texture2D>("Hunt/HuntingGround"));
+                HangBackdrop("血月林道", SceneryFlipbook.Illustration("12-BloodMoonHuntingGrounds"));
                 GraveyardFloor();
                 FloorProp("猎场荆丛", art.ferns, -4.6f, .5f, 2.4f, -9);
                 return;
@@ -41,7 +41,7 @@ namespace RaidPartyManager.Presentation
                 AdventureEventKind.Alchemist => "Laboratory",
                 _ => null
             };
-            var painted = cloth != null ? Resources.Load<Texture2D>("StoryEvents/Backcloth/" + cloth)
+            var painted = cloth != null ? SceneryFlipbook.Illustration(cloth)
                 : play == AdventureEventKind.LostTraveler ? art.campSky : art.townSky;
             if (Cemetery)
             {

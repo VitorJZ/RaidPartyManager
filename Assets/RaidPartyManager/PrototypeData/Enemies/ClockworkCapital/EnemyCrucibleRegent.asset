@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 56
   traitPower: 0
-  traitText: "免疫火焰伤害。每次行动升温，第三次灼烧前两人。行动时有寒冷便消耗1层，炉温归零并跳过攻击。"
+  traitText: "战斗开始时，获得14点护盾。免疫火焰伤害。每次行动积累1点炉温，达到3点时灼烧最前方的2名对手并清空炉温。若行动时带有寒冷，则消耗1层寒冷，清空炉温并跳过本次攻击。"
   personality: 1
   attack: 13
   defense: 5

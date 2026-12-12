@@ -33,10 +33,9 @@ namespace RaidPartyManager.Presentation
         {
             this.direction = direction;
             Foot = new GameObject(direction < 0 ? "Left stone signpost" : "Right stone signpost").transform;
-            if (grain == null) grain = Resources.Load<Texture2D>("Waypost/CarvedStone");
+            if (grain == null) grain = Resources.Load<Texture2D>("Miniatures/Set/CarvedStone");
             stone = new Material(Shader.Find("RaidPartyManager/Dock Playhouse"));
-            ChildrenMode.Changed += PaintStone;
-            PaintStone();
+            stone.SetTexture("_Grain", grain);
             lighting.Apply(stone);
             paint = new Material(Shader.Find("Raid Party Manager/Service Scenery"));
             lighting.Apply(paint);
@@ -135,16 +134,8 @@ namespace RaidPartyManager.Presentation
 
         internal void Highlight(bool selected) => hoverTarget = selected ? 1 : 0;
 
-        private void PaintStone()
-        {
-            if (stone == null) return;
-            var surface = ChildrenMode.Enabled ? Resources.Load<Texture2D>("Miniatures/Set/CarvedStone") : grain;
-            if (surface != null) stone.SetTexture("_Grain", surface);
-        }
-
         internal void Dispose()
         {
-            ChildrenMode.Changed -= PaintStone;
             if (Foot != null) { Foot.gameObject.SetActive(false); Object.Destroy(Foot.gameObject); }
             Object.Destroy(stone);
             Object.Destroy(paint);

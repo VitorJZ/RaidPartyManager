@@ -33,16 +33,6 @@
     border-color: #9b6f37;
     border-radius: 2px;
 }
-.settings-parchment {
-    background-image: url("../../Art/UI/Resources/Settings/Scroll.png");
-    -unity-slice-top: 206;
-    -unity-slice-bottom: 186;
-    -unity-slice-left: 30;
-    -unity-slice-right: 30;
-}
-.settings-cog, .contract-emblem, .settings-print {
-    display: none;
-}
 .settings-mode-check {
     background-color: #921a20;
 }
@@ -152,13 +142,6 @@
     border-color: transparent;
 }
 
-/* The same scroll can be open while the player changes the theme. */
-.miniature-world .settings-roller, .miniature-world .settings-brush {
-    display: none;
-}
-.miniature-world .settings-print {
-    display: flex;
-}
 .miniature-world .settings-cog, .miniature-world .contract-emblem {
     display: flex;
     flex-shrink: 0;

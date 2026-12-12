@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "反击的号角"
   effect: 33
   icon: {fileID: 2800000, guid: 2858ce37964849b9933e12082ed6d9bf, type: 3}
-  description: "受到攻击时，对伤害来源方进行1次攻击"
+  description: "受到攻击时，对攻击者反击1次。反击不会触发反击。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

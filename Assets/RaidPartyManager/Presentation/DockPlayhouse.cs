@@ -308,7 +308,11 @@ namespace RaidPartyManager.Presentation
             // Run the same hand-off once, without taking a scenery snapshot.
             if (RetroMode.Enabled)
             {
-                if (!PrototypeSceneMenu.Loading) next();
+                if (!PrototypeSceneMenu.Loading)
+                {
+                    RetroMode.SetTurn(turn);
+                    next();
+                }
                 return;
             }
             if (current == null || current.panel == null) { next(); return; }

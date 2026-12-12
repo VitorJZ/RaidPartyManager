@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 0
   traitPower: 0
-  traitText: 造成伤害时，恢复等同于目标实际损失生命的生命。
+  traitText: "造成伤害时，目标实际损失多少点生命值，自身就恢复多少点生命值。"
   personality: 1
   attack: 16
   defense: 6

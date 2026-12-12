@@ -24,8 +24,7 @@ namespace RaidPartyManager.Presentation
             float startSize = hasSource ? Mathf.Clamp(Mathf.Min(source.width, source.height), 22, 72) : 52;
             SetPose(origin, startSize, 0);
             float progress = 0;
-            if (ChildrenMode.Enabled)
-                generateVisualContent += context => MiniatureEffects.Gleam(context.painter2D, contentRect, progress, .56f);
+            generateVisualContent += context => MiniatureEffects.Gleam(context.painter2D, contentRect, progress, .56f);
             layer.Add(this);
             double startedAt = Time.unscaledTimeAsDouble + delay;
             var animation = schedule.Execute(Advance).Every(16);

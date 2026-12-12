@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "初始之火"
   effect: 21
   icon: {fileID: 2800000, guid: 622739bdd19a40efb33d77fee1dc0a46, type: 3}
-  description: "回合结束时，获得1层余烬"
+  description: "回合结束时，获得1层余烬。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

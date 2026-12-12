@@ -26,7 +26,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 36
   traitPower: 0
-  traitText: "直接攻击。首次命中时随机偷走目标的一件装备，3回合后带着装备逃跑。"
+  traitText: "首次攻击命中时，随机偷走目标的1件装备，3回合后携带装备逃跑。"
   personality: 1
   attack: 4
   defense: 0

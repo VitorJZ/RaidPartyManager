@@ -66,7 +66,6 @@ namespace RaidPartyManager.Presentation
         {
             var dismiss = new Button(close) { name = "dismiss-paper", tooltip = "关闭并返回上一级" };
             dismiss.AddToClassList("toy-coral");
-            ChildrenInterface.RedrawOnChange(dismiss);
             dismiss.style.width = dismiss.style.height = 30;
             dismiss.style.flexShrink = 0;
             dismiss.style.marginLeft = 10;
@@ -83,8 +82,8 @@ namespace RaidPartyManager.Presentation
                 var pen = context.painter2D;
                 var centre = dismiss.contentRect.center;
                 const float arm = 6f;
-                pen.strokeColor = ChildrenMode.Enabled ? PrototypeStyle.Ink : Seal;
-                pen.lineWidth = ChildrenMode.Enabled ? 2.8f : 2.2f;
+                pen.strokeColor = PrototypeStyle.Ink;
+                pen.lineWidth = 2.8f;
                 pen.lineCap = LineCap.Round;
                 pen.BeginPath();
                 pen.MoveTo(centre + new Vector2(-arm, -arm)); pen.LineTo(centre + new Vector2(arm, arm));

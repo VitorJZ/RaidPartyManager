@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "守护者之旗"
   effect: 6
   icon: {fileID: 2800000, guid: 44a456d7d5e94bde8c2bb178c12ce0e3, type: 3}
-  description: "后方队友获得装备者的防御力"
+  description: "后方所有队友的防御力提高，数值等于装备者的防御力。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

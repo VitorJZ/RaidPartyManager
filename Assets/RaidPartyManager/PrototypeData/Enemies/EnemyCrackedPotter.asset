@@ -27,7 +27,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 29
   traitPower: 0
-  traitText: "攻击会对目标身后的角色造成等同于目标防御力的真实伤害"
+  traitText: "攻击命中时，对目标身后的第1名对手额外造成等同于主目标防御力的真实伤害。"
   personality: 0
   attack: 3
   defense: 0

@@ -27,7 +27,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 31
   traitPower: 0
-  traitText: "有70%概率攻击玩家队伍最后的角色"
+  traitText: "行动时有70%概率攻击最后方的对手，否则普攻。"
   personality: 4
   attack: 4
   defense: 1

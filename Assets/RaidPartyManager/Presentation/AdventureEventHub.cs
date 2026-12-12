@@ -22,7 +22,6 @@ namespace RaidPartyManager.Presentation
         private VisualElement screen;
         private RunTopBar topBar;
         private AdventureEventWindow eventWindow;
-        private IVisualElementScheduledItem sceneryPlayback;
         private AdventureRun run;
         private Font localFont;
         private FontAsset localFontAsset;
@@ -57,8 +56,6 @@ namespace RaidPartyManager.Presentation
 
         private void HideBackdrop()
         {
-            sceneryPlayback?.Pause();
-            sceneryPlayback = null;
             root.style.backgroundImage = StyleKeyword.None;
         }
 
@@ -83,7 +80,7 @@ namespace RaidPartyManager.Presentation
             root.style.backgroundColor = PrototypeStyle.Background;
             HideBackdrop();
             if (run?.IsInspection == true && run.Current == null)
-                sceneryPlayback = SceneryFlipbook.Animate(root, assets.Backdrop);
+                root.style.backgroundImage = new StyleBackground(assets.Backdrop);
             root.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
             root.style.unityBackgroundImageTintColor = new Color(0.25f, 0.28f, 0.32f, 1);
             root.style.paddingLeft = root.style.paddingRight = 22;

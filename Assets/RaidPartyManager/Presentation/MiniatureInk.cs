@@ -9,17 +9,13 @@ namespace RaidPartyManager.Presentation
     internal static class MiniatureInk
     {
         private static readonly Dictionary<Texture2D, Texture2D> Painted = new();
-        private static readonly Dictionary<Texture2D, Texture2D> Originals = new();
+        private static readonly HashSet<Texture2D> PaintedOutputs = new();
         private static Material ink;
-
-        internal static Texture2D Original(Texture2D texture) =>
-            texture != null && Originals.TryGetValue(texture, out var source) ? source : texture;
 
         internal static Texture2D Paint(Texture2D original)
         {
             if (original == null) return null;
-            if (!ChildrenMode.Enabled) return Original(original);
-            if (Originals.ContainsKey(original)) return original;
+            if (PaintedOutputs.Contains(original)) return original;
             if (Painted.TryGetValue(original, out var painted) && painted != null) return painted;
             if (ink == null)
             {
@@ -66,7 +62,7 @@ namespace RaidPartyManager.Presentation
                 RenderTexture.ReleaseTemporary(surface);
             }
             Painted[original] = painted;
-            Originals[painted] = original;
+            PaintedOutputs.Add(painted);
             return painted;
         }
 
@@ -76,7 +72,7 @@ namespace RaidPartyManager.Presentation
             SceneManager.sceneUnloaded -= Release;
             foreach (var texture in Painted.Values) Object.Destroy(texture);
             Painted.Clear();
-            Originals.Clear();
+            PaintedOutputs.Clear();
             Object.Destroy(ink);
             ink = null;
         }

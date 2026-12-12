@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "疾风手套"
   effect: 5
   icon: {fileID: 2800000, guid: 066fd2068e39436dbc13a3c7911b04eb, type: 3}
-  description: "30%概率额外攻击1次"
+  description: "普通攻击后，有30%概率再攻击1次。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

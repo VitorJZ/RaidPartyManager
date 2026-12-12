@@ -86,7 +86,6 @@ namespace RaidPartyManager.Presentation
                 scenery.style.flexGrow = 1;
                 scenery.style.flexBasis = scenery.style.minWidth = 0;
                 scenery.style.marginRight = 14;
-                SceneryFlipbook.Animate(scenery, art.Backdrop);
                 spread.Add(scenery);
                 var page = new VisualElement { name = "event-right-page" };
                 page.style.flexGrow = 2;

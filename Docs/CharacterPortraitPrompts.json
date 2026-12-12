@@ -1,5 +1,6 @@
 {
   "tool": "image_gen.imagegen",
+  "source_portrait_revision": "f089108fefe63ee112d28d14afe1c5fc1367dfe3",
   "mode": "built-in reference image editing",
   "transparent_background": false,
   "portraits": [

@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 0
   traitPower: 0
-  traitText: "罚票猛击（66%） / 稽查铁幕（34%）"
+  traitText: "罚票猛击（66%）对前排目标造成等同于攻击力的物理伤害。稽查铁幕（34%）获得9点护盾。"
   personality: 1
   attack: 8
   defense: 5

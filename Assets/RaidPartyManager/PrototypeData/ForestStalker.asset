@@ -25,7 +25,7 @@ MonoBehaviour:
   reach: 2
   fixedTrait: 3
   traitPower: 1
-  traitText: "每次攻击先对目标施加1层森之印。每层使目标受到来自森语巡猎的伤害+1，层数跨回合保留。"
+  traitText: "攻击时，先对目标施加1层森之印。每层使森语巡猎对该目标造成的伤害+1，层数不随回合减少。"
   personality: 8
   attack: 7
   defense: 1

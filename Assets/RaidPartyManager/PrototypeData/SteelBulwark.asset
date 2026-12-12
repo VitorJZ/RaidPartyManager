@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "精钢壁垒"
   effect: 0
   icon: {fileID: 2800000, guid: ab4aa854a84a4bd1af3a24eb13660c86, type: 3}
-  description: "防御和特防增加1点"
+  description: "防御力+1，特防+1。"
   attackBonus: 0
   defenseBonus: 1
   specialDefenseBonus: 1

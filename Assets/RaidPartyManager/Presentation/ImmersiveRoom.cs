@@ -756,7 +756,7 @@ namespace RaidPartyManager.Presentation
             if (pictures.TryGetValue(key, out var cached))
                 return cached;
             int columns = frame < 0 ? 1 : 4;
-            float scale = Mathf.Min(1f, columns * (source.name == "PartyStatusBackdrop" ? 640f : 192f) /
+            float scale = Mathf.Min(1f, columns * (source.name == "ChartRoom" ? 640f : 192f) /
                 Mathf.Max(source.width, source.height));
             int width = Mathf.Max(1, Mathf.RoundToInt(source.width * scale / columns));
             int height = Mathf.Max(1, Mathf.RoundToInt(source.height * scale / columns));

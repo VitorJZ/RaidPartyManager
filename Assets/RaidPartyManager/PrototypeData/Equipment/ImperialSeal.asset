@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "传国玉玺"
   effect: 30
   icon: {fileID: 2800000, guid: c3b270c9f9df40ecae2bc5decf5ca410, type: 3}
-  description: "装备者的攻击力为场上所有同类型角色的总和"
+  description: "攻击力变为场上所有同职业单位的攻击力总和，包含自己和敌人。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

@@ -81,46 +81,41 @@ Shader "Raid Party Manager/Printed Scenery"
                 half4 artwork = tex2D(_MainTex, i.uv);
                 // Actors share this shader. Only the independently flagged scenery gets
                 // the miniature pass, leaving actors, riding foam and their shadows intact.
-                if (_RPMChildrenMode > .5)
+                if (_PaintedSurface == SURFACE_SKY)
+                    return half4(MiniatureSky(artwork.rgb, i.uv), artwork.a * _Color.a);
+                if (_PaintedSurface == SURFACE_DRAPE)
                 {
-                    if (_PaintedSurface == SURFACE_SKY)
-                        return half4(MiniatureSky(artwork.rgb, i.uv), artwork.a * _Color.a);
-                    if (_PaintedSurface == SURFACE_DRAPE)
+                    half shade = dot(MiniatureRGB(artwork.rgb), half3(.26,.58,.16));
+                    half3 dye = MiniatureVelvet(.30 + 1.26 * shade, smoothstep(.65,.85,shade));
+                    return half4(MiniatureInk(dye), artwork.a * _Color.a);
+                }
+                if (_ScenicFlat > .5 || _PaintedSurface == SURFACE_BOARDS)
+                {
+                    half3 paint = artwork.rgb * _Color.rgb;
+                    if (_MiniaturePainted > .5)
+                        paint = lerp(artwork.rgb, paint, .22);
+                    else if (_ScenicFlat > .5)
+                        paint = MiniatureFlat(paint, _MainTex, i.uv, _MainTex_ST);
+                    else
+                        paint = MiniatureInk(MiniatureGouache(MiniatureRGB(paint)));
+                    if (_StageKey.x > 0)
                     {
-                        half shade = dot(MiniatureRGB(artwork.rgb), half3(.26,.58,.16));
-                        half3 dye = MiniatureVelvet(.30 + 1.26 * shade, smoothstep(.65,.85,shade));
-                        return half4(MiniatureInk(dye), artwork.a * _Color.a);
+                        half3 lit = StageExposure(paint, i.world, float3(0,1,0), _ScenicFlat > .5, 0);
+                        paint = lerp(paint, StageAir(lit, i.world), .44);
                     }
-                    if (_ScenicFlat > .5 || _PaintedSurface == SURFACE_BOARDS)
-                    {
-                        half3 paint = artwork.rgb * _Color.rgb;
-                        if (_MiniaturePainted > .5)
-                            paint = lerp(artwork.rgb, paint, .22);
-                        else if (_ScenicFlat > .5)
-                            paint = MiniatureFlat(paint, _MainTex, i.uv, _MainTex_ST);
-                        else
-                            paint = MiniatureInk(MiniatureGouache(MiniatureRGB(paint)));
-                        if (_StageKey.x > 0)
-                        {
-                            half3 lit = StageExposure(paint, i.world, float3(0,1,0), _ScenicFlat > .5, 0);
-                            paint = lerp(paint, StageAir(lit, i.world), .44);
-                        }
-                        return half4(paint, artwork.a * _Color.a);
-                    }
+                    #ifdef RPM_DOCK_MOON
+                    if (_PaintedSurface == SURFACE_BOARDS)
+                        paint = lerp(paint, MoonBoards(paint, MoonPool(i.world.xz)), .44);
+                    #endif
+                    return half4(paint, artwork.a * _Color.a);
                 }
                 half4 color = WithRidingFoam(artwork, i.uv, _MainTex_ST) * _Color;
-                if (_ScenicFlat > .5) color = SawnFlat(color, _MainTex, i.uv);
-                if (_PaintedSurface == SURFACE_SKY)
-                    color.rgb = CycloramaWash(color.rgb, i.world);
-                else if (_StageKey.x > 0 && (_PaintedSurface == SURFACE_BOARDS || _PaintedSurface == SURFACE_PAPER))
+                if (_StageKey.x > 0 && _PaintedSurface == SURFACE_PAPER)
                 {
-                    bool paper = _PaintedSurface == SURFACE_PAPER;
-                    half rim = paper ? CutEdge(_MainTex, i.uv, _MainTex_ST, i.lightUV, color.a) : 0;
-                    color.rgb = StageExposure(color.rgb, i.world, float3(0,1,0), paper, rim);
+                    half rim = CutEdge(_MainTex, i.uv, _MainTex_ST, i.lightUV, color.a);
+                    color.rgb = StageExposure(color.rgb, i.world, float3(0,1,0), true, rim);
                     #ifdef RPM_DOCK_MOON
-                    color.rgb = paper
-                        ? MoonPaper(color.rgb, color.a, i.uv, i.moonUV, MoonPool(MoonShadowOnDeck(i.world)))
-                        : MoonBoards(color.rgb, MoonPool(i.world.xz));
+                    color.rgb = MoonPaper(color.rgb, color.a, i.uv, i.moonUV, MoonPool(MoonShadowOnDeck(i.world)));
                     #endif
                 }
                 #ifdef RPM_DOCK_MOON
@@ -130,7 +125,7 @@ Shader "Raid Party Manager/Printed Scenery"
                 #else
                 if (_PaintedSurface == SURFACE_SHADOW) return half4(.032,.041,.076, color.a * (.14 + .31 * KeyAt(i.world)));
                 #endif
-                if (_PaintedSurface >= SURFACE_SKY && _PaintedSurface <= SURFACE_PAPER) color.rgb = StageAir(color.rgb, i.world);
+                if (_PaintedSurface == SURFACE_PAPER) color.rgb = StageAir(color.rgb, i.world);
                 if (_ContactShadow > 0)
                     color.a *= 1-smoothstep(.18,1,length(i.uv*2-1));
                 return color;

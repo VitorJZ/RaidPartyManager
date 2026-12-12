@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 2
   fixedTrait: 0
   traitPower: 0
-  traitText: "从前到后轮流锁定一人，下次行动发射星光。被锁定者持盾时反射星光，令摄政获得2层虚弱。"
+  traitText: "战斗开始时，获得8点护盾。从前往后依次锁定1名对手，下次行动攻击该目标。若目标仍有护盾，星光会被反射，天球摄政获得2层萎靡。"
   personality: 1
   attack: 12
   defense: 3

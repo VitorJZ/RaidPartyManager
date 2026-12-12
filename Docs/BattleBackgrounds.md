@@ -4,23 +4,23 @@
 
 演练场景从这 13 张背景中随机选用一张，战前准备、回合推进和结算都沿用该图。重新进入场景或点击「重置演练」时重新抽取。背景按原始比例铺满整屏，位于所有角色、特效和界面下方，并略微压暗以突出角色和状态。
 
-![13 个场地总览](Previews/RegionBattleBackgrounds.jpg)
+![旧版 13 个场地构图参考](Previews/RegionBattleBackgrounds.jpg)
 
 | 编号 | 楼层 | 场地 | 画面线索 |
 | --- | --- | --- | --- |
-| 01 | 1 | [弥雾码头](../Assets/RaidPartyManager/Art/BattleBackgrounds/01-MistboundDocks.png) | 潮雾、湿木栈道和远处的残帆 |
-| 02 | 1 | [风蚀荒原](../Assets/RaidPartyManager/Art/BattleBackgrounds/02-WindsweptBadlands.png) | 横扫的风沙和风蚀岩拱 |
-| 03 | 1 | [回声矿洞](../Assets/RaidPartyManager/Art/BattleBackgrounds/03-EchoMine.png) | 矿灯、木梁和层层退远的矿巷 |
-| 04 | 2 | [低语墓园](../Assets/RaidPartyManager/Art/BattleBackgrounds/04-WhisperingGraveyard.png) | 歪斜墓碑、铁栏和低处的紫雾 |
-| 05 | 2 | [瘟疫沼泽](../Assets/RaidPartyManager/Art/BattleBackgrounds/05-PlagueMarsh.png) | 长满苔藓的水面和黄绿色瘴气 |
-| 06 | 2 | [黑市街道](../Assets/RaidPartyManager/Art/BattleBackgrounds/06-BlackMarketStreet.png) | 关闭的摊棚、昏黄灯笼和湿石路 |
-| 07 | 3 | [机巧遗都](../Assets/RaidPartyManager/Art/BattleBackgrounds/07-ClockworkRuinedCapital.png) | 青铜巨轮、连拱工坊和幽蓝魔法光 |
-| 08 | 3 | [月蚀修道院](../Assets/RaidPartyManager/Art/BattleBackgrounds/08-EclipseMonastery.png) | 断裂回廊和蚀月 |
-| 09 | 3 | [双日沙海](../Assets/RaidPartyManager/Art/BattleBackgrounds/09-TwinSunDunes.png) | 高低错开的两轮太阳和层叠沙丘 |
-| 11 | 4 | [永劫钟塔](../Assets/RaidPartyManager/Art/BattleBackgrounds/11-EternalBellTower.png) | 悬在高处的巨钟和钟楼回廊 |
-| 12 | 4 | [血月猎场](../Assets/RaidPartyManager/Art/BattleBackgrounds/12-BloodMoonHuntingGrounds.png) | 血月、深林和荒废猎棚 |
-| 13 | 4 | [虚无裂谷](../Assets/RaidPartyManager/Art/BattleBackgrounds/13-VoidRift.png) | 浮岩、黑玄武岩和深处的虚空光缝 |
-| 14 | 特殊场地 | [终末斗兽场](../Assets/RaidPartyManager/Art/BattleBackgrounds/14-FinalArena.png) | 环形看台、残破拱门和开阔竞技场 |
+| 01 | 1 | [弥雾码头](../Assets/RaidPartyManager/Art/MiniatureWorld/Resources/Miniatures/Sky/01-MistboundDocks.png) | 潮雾、湿木栈道和远处的残帆 |
+| 02 | 1 | [风蚀荒原](../Assets/RaidPartyManager/Art/MiniatureWorld/Resources/Miniatures/Sky/02-WindsweptBadlands.png) | 横扫的风沙和风蚀岩拱 |
+| 03 | 1 | [回声矿洞](../Assets/RaidPartyManager/Art/MiniatureWorld/Resources/Miniatures/Sky/03-EchoMine.png) | 矿灯、木梁和层层退远的矿巷 |
+| 04 | 2 | [低语墓园](../Assets/RaidPartyManager/Art/MiniatureWorld/Resources/Miniatures/Sky/04-WhisperingGraveyard.png) | 歪斜墓碑、铁栏和低处的紫雾 |
+| 05 | 2 | [瘟疫沼泽](../Assets/RaidPartyManager/Art/MiniatureWorld/Resources/Miniatures/Sky/05-PlagueMarsh.png) | 长满苔藓的水面和黄绿色瘴气 |
+| 06 | 2 | [黑市街道](../Assets/RaidPartyManager/Art/MiniatureWorld/Resources/Miniatures/Sky/06-BlackMarketStreet.png) | 关闭的摊棚、昏黄灯笼和湿石路 |
+| 07 | 3 | [机巧遗都](../Assets/RaidPartyManager/Art/MiniatureWorld/Resources/Miniatures/Sky/07-ClockworkRuinedCapital.png) | 青铜巨轮、连拱工坊和幽蓝魔法光 |
+| 08 | 3 | [月蚀修道院](../Assets/RaidPartyManager/Art/MiniatureWorld/Resources/Miniatures/Sky/08-EclipseMonastery.png) | 断裂回廊和蚀月 |
+| 09 | 3 | [双日沙海](../Assets/RaidPartyManager/Art/MiniatureWorld/Resources/Miniatures/Sky/09-TwinSunDunes.png) | 高低错开的两轮太阳和层叠沙丘 |
+| 11 | 4 | [永劫钟塔](../Assets/RaidPartyManager/Art/MiniatureWorld/Resources/Miniatures/Sky/11-EternalBellTower.png) | 悬在高处的巨钟和钟楼回廊 |
+| 12 | 4 | [血月猎场](../Assets/RaidPartyManager/Art/MiniatureWorld/Resources/Miniatures/Sky/12-BloodMoonHuntingGrounds.png) | 血月、深林和荒废猎棚 |
+| 13 | 4 | [虚无裂谷](../Assets/RaidPartyManager/Art/MiniatureWorld/Resources/Miniatures/Sky/13-VoidRift.png) | 浮岩、黑玄武岩和深处的虚空光缝 |
+| 14 | 特殊场地 | [终末斗兽场](../Assets/RaidPartyManager/Art/MiniatureWorld/Resources/Miniatures/Sky/14-FinalArena.png) | 环形看台、残破拱门和开阔竞技场 |
 
 <details>
 <summary>ImageGen 生成提示词</summary>
@@ -111,4 +111,4 @@ Location 终末斗兽场. A grand abandoned terminal colosseum. Vast weathered c
 
 </details>
 
-战斗、城镇设施和事件的 38 组动态布景均有 16 张连续画面，路径在 `SceneryCels/{Backdrops,Panoramas}/0…15/`。完整循环为 1.5 秒。
+默认画风使用迷你世界布景。[背景](../Assets/RaidPartyManager/Art/MiniatureWorld/Resources/Miniatures/Sky/)和[场景物件](../Assets/RaidPartyManager/Art/MiniatureWorld/Resources/Miniatures/Set/)分开存放。`MiniatureLayers` 控制[活动图层](../Assets/RaidPartyManager/Art/MiniatureWorld/Resources/Miniatures/Motion/)的摇摆、漂移和转动。每个首领房间按首领 ID 加载专属背景。

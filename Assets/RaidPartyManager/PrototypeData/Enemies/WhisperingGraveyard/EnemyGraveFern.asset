@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 2
   fixedTrait: 0
   traitPower: 0
-  traitText: "根须鞭击（65%） / 墓孢喷吐（35%）"
+  traitText: "根须鞭击（65%）对随机1名对手造成等同于攻击力的物理伤害。墓孢喷吐（35%）对最前方的对手施加2层中毒。"
   personality: 1
   attack: 5
   defense: 1

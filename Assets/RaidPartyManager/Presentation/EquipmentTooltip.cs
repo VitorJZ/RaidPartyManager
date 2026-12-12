@@ -37,8 +37,7 @@ namespace RaidPartyManager.Presentation
             title.style.borderBottomColor = PrototypeStyle.Edge;
             Add(title);
 
-            var description = PrototypeStyle.Text(string.IsNullOrWhiteSpace(item.Description)
-                ? BonusText(item.Bonus) : item.Description, 13);
+            var description = PrototypeStyle.Text(EffectText(item), 13);
             description.name = "equipment-tooltip-description";
             description.pickingMode = PickingMode.Ignore;
             description.style.marginTop = 5;
@@ -49,9 +48,15 @@ namespace RaidPartyManager.Presentation
                 rules.name = "skill-book-requirements";
                 rules.style.marginTop = 6;
                 Add(rules);
-                if (book.Cost > Rules.DefaultEnergy) Add(PrototypeStyle.Text("从第 2 回合起，若能量上限低于已学技能的最高费用，每回合增加 1 点能量和上限，最多 8 点。", 12, PrototypeStyle.Accent));
+                if (book.Cost > Rules.DefaultEnergy) Add(PrototypeStyle.Text("从第2回合起，每回合开始时，若能量上限低于已学技能的最高能量消耗，当前能量和能量上限各+1，最多8点。", 12, PrototypeStyle.Accent));
             }
         }
+
+        private static string EffectText(EquipmentDefinition item) =>
+            string.IsNullOrWhiteSpace(item.Description) ? BonusText(item.Bonus) : item.Description;
+
+        internal static string RetroDescription(EquipmentDefinition item) =>
+            item is SkillBookDefinition book ? SkillRules(book) + "\n" + EffectText(book) : EffectText(item);
 
         internal static string SkillRules(SkillBookDefinition book)
         {
@@ -62,9 +67,11 @@ namespace RaidPartyManager.Presentation
                 SkillRequirement.Archer => "射手", SkillRequirement.Melee => "近战",
                 SkillRequirement.NonSupport => "后勤以外", SkillRequirement.Warrior => "战士", _ => "不限职业"
             };
-            string cost = book.SpendsAllEnergy ? "消耗全部剩余能量" : $"消耗 {book.Cost} 点能量";
-            return $"{requirement} · {cost}";
+            return $"{requirement} · {SkillCost(book)}";
         }
+
+        internal static string SkillCost(SkillBookDefinition book) => book.SpendsAllEnergy
+            ? $"消耗全部剩余能量（至少{book.Cost}点）" : $"消耗{book.Cost}点能量";
 
         public void ShowAbove(VisualElement root, VisualElement anchor)
         {

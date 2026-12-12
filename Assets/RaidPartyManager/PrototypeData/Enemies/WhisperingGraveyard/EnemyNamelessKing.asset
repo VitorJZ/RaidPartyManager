@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 0
   traitPower: 0
-  traitText: "葬王点名生命比例最低者，下次行动审判。生命过半或有护盾可获赦免。"
+  traitText: "战斗开始时，获得8点护盾。点名生命值比例最低的对手，下次行动审判该目标。若目标生命值超过一半或持有护盾，则免受本次审判。"
   personality: 1
   attack: 11
   defense: 3

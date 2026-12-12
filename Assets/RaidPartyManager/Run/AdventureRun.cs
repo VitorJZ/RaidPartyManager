@@ -231,15 +231,14 @@ namespace RaidPartyManager.Run
     {
         private readonly EquipmentDefinition[] options;
         public IReadOnlyList<EquipmentDefinition> Options { get; }
-        public int PicksRemaining { get; private set; }
+        public int PicksRemaining { get; private set; } = 1;
 
-        public BattleEquipmentChoices(IEnumerable<EquipmentDefinition> options, int picks = 2)
+        public BattleEquipmentChoices(IEnumerable<EquipmentDefinition> options)
         {
             this.options = options.ToArray();
-            if (picks < 1 || picks > this.options.Count(item => item != null))
+            if (this.options.Length == 0 || this.options.Any(item => item == null))
                 throw new ArgumentException("Invalid regular boss reward.");
             Options = Array.AsReadOnly(this.options);
-            PicksRemaining = picks;
         }
 
         public bool Claim(PartyRun party, int index)
@@ -609,9 +608,13 @@ namespace RaidPartyManager.Run
                     }
                 };
                 if (reward.RegularPicksRemaining > 0)
-                    run.Current.Battle.RegularEquipment = new BattleEquipmentChoices(
-                        (reward.RegularChoices ?? Array.Empty<string>()).Select(id => string.IsNullOrEmpty(id) ? null : items[id]),
-                        reward.RegularPicksRemaining);
+                {
+                    // Older two-pick saves mark a collected slot with a null/empty id.
+                    // The item is already in the bag, so it counts as the single pick.
+                    var offered = reward.RegularChoices ?? Array.Empty<string>();
+                    if (!offered.Any(string.IsNullOrEmpty))
+                        run.Current.Battle.RegularEquipment = new BattleEquipmentChoices(offered.Select(id => items[id]));
+                }
                 // Older unclaimed hunt rewards did not store a selection count.
                 else if (run.InBloodMoon && reward.Kind == NodeKind.Boss && (reward.GrantedEquipment?.Length ?? 0) == 0 &&
                     (reward.RegularChoices?.Length > 0 ||
@@ -1150,11 +1153,14 @@ namespace RaidPartyManager.Run
                 var huntEnemies = Enumerable.Range(0, countBosses).Select(i => new Combatant(
                     "route-enemy-" + (i + 1), boss, Side.Enemy, 1 + i * boss.PositionSlots,
                     boss.BaseStats, boss.BaseStats.Health)).ToList();
-                if (boss.Id != BloodMoonHunt.Spider && countBosses * boss.PositionSlots < Rules.Positions &&
-                    roster.FirstOrDefault(character => character.Id == BloodMoonHunt.Envoy) is { } envoy)
-                    for (int slot = 1 + countBosses * boss.PositionSlots; slot <= Rules.Positions; slot++)
-                        huntEnemies.Add(new Combatant("route-enemy-" + (huntEnemies.Count + 1), envoy, Side.Enemy,
-                            slot, envoy.BaseStats, envoy.BaseStats.Health));
+                int firstFree = 1 + countBosses * boss.PositionSlots;
+                // Opening guards are part of the lineup. Only later hatchlings skip their first turn.
+                var escort = boss.Id == BloodMoonHunt.Spider ? boss.EnemyBehavior?.Reinforcement :
+                    roster.FirstOrDefault(character => character.Id == BloodMoonHunt.Envoy);
+                if (escort != null)
+                    for (int slot = firstFree; slot <= Rules.Positions; slot++)
+                        huntEnemies.Add(new Combatant("route-enemy-" + (huntEnemies.Count + 1), escort, Side.Enemy,
+                            slot, escort.BaseStats, escort.BaseStats.Health));
                 ticket.Enemies = huntEnemies.ToArray();
                 foreach (var enemy in huntEnemies) ticket.EliteIds.Add(enemy.Id);
                 return ticket.Enemies;
@@ -1267,11 +1273,6 @@ namespace RaidPartyManager.Run
                 gold = Math.Max(0, gold - fees);
             }
             Current.Message = $"战斗获得 {gold} 金币。";
-            if (InBloodMoon)
-            {
-                Party.RecoverAfterBoss(full: true);
-                Current.Message += "血月退潮，全队已恢复全部生命。";
-            }
             if (!victory)
             {
                 Current.Resolved = true;

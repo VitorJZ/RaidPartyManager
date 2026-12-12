@@ -14,19 +14,13 @@ Shader "RaidPartyManager/Moon Practical"
                 {
                     half r = length(i.uv - .5) * 4.8;
                     half falloff = exp2(-3.8 * max(0, r - .85)) * (1 - smoothstep(1.85, 2.4, r));
-                    if (_RPMChildrenMode > .5)
-                        return half4(1,.65,.19,falloff * (.44 + .045 * sin(_Time.y * 1.45)));
-                    return half4(1, .74, .38, .38 * falloff);
+                    return half4(1,.65,.19,falloff * (.44 + .045 * sin(_Time.y * 1.45)));
                 }
                 half3 print=tex2D(_MainTex,i.uv).rgb;
                 half lum=dot(print,half3(.25,.60,.15));
-                if (_RPMChildrenMode > .5)
-                {
-                    half3 silk = lerp(half3(1,.65,.20), half3(1,.96,.72), smoothstep(.12,.59,lum));
-                    half3 trim = MiniatureGouache(MiniatureRGB(print * _Color.rgb));
-                    return half4(MiniatureInk(lerp(trim, silk, _Lamp)), 1);
-                }
-                return half4(_Color.rgb * lerp(print, half3(.64,.44,.22)+lum*half3(1.25,1.08,.76),_Lamp),1);
+                half3 silk = lerp(half3(1,.65,.20), half3(1,.96,.72), smoothstep(.12,.59,lum));
+                half3 trim = MiniatureGouache(MiniatureRGB(print * _Color.rgb));
+                return half4(MiniatureInk(lerp(trim, silk, _Lamp)), 1);
             }
             ENDCG
         }

@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "岩石铠甲"
   effect: 54
   icon: {fileID: 2800000, guid: a293c58743095e63bfdf0b58d87d0fb3, type: 3}
-  description: "每回合开始时获得2点护甲。"
+  description: "回合开始时，获得2点护盾。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

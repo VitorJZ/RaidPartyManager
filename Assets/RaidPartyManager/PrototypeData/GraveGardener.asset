@@ -25,7 +25,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 50
   traitPower: 0
-  traitText: "敌方单位发动攻击后，获得2层中毒。"
+  traitText: "敌人攻击后，攻击者获得2层中毒。"
   evolutions:
   - {fileID: 11400000, guid: 8c643752bc6f58568c0b051260393e0e, type: 2}
   personality: 2

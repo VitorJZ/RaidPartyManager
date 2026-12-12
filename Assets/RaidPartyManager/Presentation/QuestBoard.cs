@@ -327,32 +327,28 @@ namespace RaidPartyManager.Presentation
             var gauge = new VisualElement { name = "quest-progress-gauge", pickingMode = PickingMode.Ignore };
             gauge.style.height = 12;
             gauge.style.marginTop = 4;
-            ChildrenInterface.RedrawOnChange(gauge);
             gauge.generateVisualContent += context =>
             {
                 var r = gauge.contentRect;
                 if (r.width <= 0) return;
                 var pen = context.painter2D;
-                bool miniature = ChildrenMode.Enabled;
-                pen.fillColor = miniature ? new Color32(34, 68, 78, 255) : new Color(Ink.r, Ink.g, Ink.b, .1f);
+                pen.fillColor = new Color32(34, 68, 78, 255);
                 Capsule(pen, new Rect(r.x, r.y, r.width, r.height));
                 pen.Fill();
                 if (share > 0)
                 {
-                    pen.fillColor = new Color(Cinnabar.r, Cinnabar.g, Cinnabar.b, .78f);
-                    if (miniature)
-                        pen.fillColor = share >= 1 ? new Color32(53, 196, 166, 255) : new Color32(252, 111, 84, 255);
+                    pen.fillColor = share >= 1 ? new Color32(53, 196, 166, 255) : new Color32(252, 111, 84, 255);
                     float filled = Mathf.Max(r.height - 3, (r.width - 3) * share);
                     Capsule(pen, new Rect(r.x + 1.5f, r.y + 1.5f, filled, r.height - 3));
                     pen.Fill();
-                    if (miniature && filled > 12)
+                    if (filled > 12)
                     {
                         pen.fillColor = new Color(1f, .94f, .71f, .62f);
                         Capsule(pen, new Rect(r.x + 5, r.y + 3, filled - 7, 2));
                         pen.Fill();
                     }
                 }
-                pen.strokeColor = miniature ? new Color32(160, 95, 40, 255) : new Color(Ink.r, Ink.g, Ink.b, .8f);
+                pen.strokeColor = new Color32(160, 95, 40, 255);
                 pen.lineWidth = 1.6f;
                 Capsule(pen, new Rect(r.x, r.y, r.width, r.height));
                 pen.Stroke();

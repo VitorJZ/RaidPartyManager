@@ -146,13 +146,20 @@ namespace RaidPartyManager.Presentation
         internal static void BattleRewards(EventChoiceRack parent, AdventureRun run, EncounterData content, Action refresh,
             Action<string, Func<bool>> collect)
         {
-            if (!string.IsNullOrEmpty(run.Current.Message)) parent.Note(PrototypeStyle.Text(run.Current.Message, 15, AdventureEventWindow.PaperAccent));
+            if (!string.IsNullOrEmpty(run.Current.Message))
+            {
+                var recap = PrototypeStyle.Text(run.Current.Message, 15, AdventureEventWindow.PaperAccent);
+                recap.name = "event-battle-recap";
+                parent.Note(recap);
+            }
             if (run.Current.Resolved) return;
             for (int i = 0; i < run.Current.Rewards.Count; i++)
             {
                 int index = i;
                 string id = "claim-loot-" + i;
-                Item(parent, run.Current.Rewards[i], content, id, () => collect(id, () => run.ClaimReward(index)));
+                var item = run.Current.Rewards[index];
+                var option = Item(parent, item, content, id, () => collect(id, () => run.ClaimReward(index)));
+                ImmersiveDesk.DescribeInRetro(option, EquipmentTooltip.RetroDescription(item));
             }
             if (run.Current.NeedsEvolution)
                 EvolutionChoices(parent, run, content, run.Evolve, refresh, run.Current.EvolutionMemberId, run.ChooseEvolutionMember);
@@ -192,7 +199,8 @@ namespace RaidPartyManager.Presentation
                 string memberId = selected.Id;
                 var forms = run.EvolutionForms(memberId);
                 foreach (var form in forms)
-                    Character(choices, form, content, $"evolve-{memberId}-{form.Id}", () =>
+                {
+                    var option = Character(choices, form, content, $"evolve-{memberId}-{form.Id}", () =>
                     {
                         if (evolve(memberId, form.Id))
                         {
@@ -201,6 +209,8 @@ namespace RaidPartyManager.Presentation
                             completed();
                         }
                     });
+                    ImmersiveDesk.DescribeInRetro(option, CharacterChoicePreview.RetroEvolution(form));
+                }
                 Action(choices, "返回队员选择", "back-to-evolution-members", () =>
                 {
                     persistSelection?.Invoke(null);

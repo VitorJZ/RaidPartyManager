@@ -8,7 +8,6 @@ namespace RaidPartyManager.Presentation
     {
         internal readonly Transform Root;
         internal MeshRenderer Sky, Floor;
-        internal SceneryFlipbook Scenery;
         internal readonly Dictionary<MeshRenderer, Player> Cast = new();
         internal readonly HashSet<MeshRenderer> Flown = new();
         internal readonly List<DockRoadpost> Roadposts = new();
