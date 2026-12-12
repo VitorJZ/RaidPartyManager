@@ -95,8 +95,19 @@
     "EnemyGraveDigger",
     "EnemyGraveShoveler",
     "EnemyMistWraith",
+    "EnemyPhosphorWisp",
+    "EnemyRustChain",
     "EnemyRustSpear",
     "EnemyShroudWeaver",
-    "EnemyKilnTender"
+    "EnemySplitCoffin",
+    "EnemyStitchServant",
+    "EnemyTombShield",
+    "EnemyBogieHound",
+    "EnemyCabinetMaw",
+    "EnemyInkScribe",
+    "EnemyKilnTender",
+    "EnemyLensSurveyor",
+    "EnemyLuggageCrane",
+    "EnemyPhonoHerald"
   ]
 }
