@@ -96,7 +96,8 @@ namespace RaidPartyManager.Presentation
         public float px = 0, py = 0, angle = 0, scaleX = 1, scaleY = 1, strength = 1, delay = 0;
         // Painted knee, ankle, sole, optional sole roll correction and stride centre.
         public float kx = 0, ky = 0, ax = 0, ay = 0, fx = 0, fy = 0, roll = 0, stepX = 0;
-        public float landX = 0, restTurn = 0;
+        public float landX = 0, restTurn = 0, ex = 0, ey = 0, bend = 0;
+        public float wind = 0, sweep = 0, thrust = 0, lockGrip = 0, pin = 0;
         public float[] sole = null, contactHull = null;
         [NonSerialized] internal RigRole role;
         [NonSerialized] internal int parentIndex;

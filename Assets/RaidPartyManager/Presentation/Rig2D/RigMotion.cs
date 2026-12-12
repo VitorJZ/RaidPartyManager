@@ -108,7 +108,10 @@ namespace RaidPartyManager.Presentation
         private readonly RigLayout layout;
         private readonly Bone[] bones;
         private readonly Leg[] legs;
-        private readonly Bone[] landed;
+        private readonly Bone[] landed, lowerArm;
+        private readonly bool[] linked;
+        private readonly float[] liftHand;
+        private readonly V[] handAnchor;
         private readonly float span, d;
         private readonly bool heavy, floating, quadruped, mechanical, longBody;
         private float beat, air, walk, breath, coil, strike, impact, special, flinch, lag, fall, drop, crouch, flutter;
@@ -121,6 +124,12 @@ namespace RaidPartyManager.Presentation
             bones = new Bone[data.layers.Length];
             legs = new Leg[data.layers.Length];
             landed = new Bone[data.layers.Length];
+            lowerArm = new Bone[data.layers.Length];
+            linked = new bool[data.layers.Length];
+            liftHand = new float[data.layers.Length];
+            handAnchor = new V[data.layers.Length];
+            foreach (var part in data.layers)
+                if (part.parentIndex >= 0) linked[part.parentIndex] = true;
             span = data.span; d = data.facing;
             heavy = data.template == "heavy" || data.template == "armor" || data.template == "colossus";
             floating = data.template == "float" || data.template == "wraith" || data.template == "wing" || data.template == "serpent";
@@ -179,17 +188,22 @@ namespace RaidPartyManager.Presentation
             Gesture(power);
             float stride = sample.Stride > 0 ? sample.Stride : span * (heavy ? .117f : .162f);
             stride = Math.Min(stride, span * .25f);
+            Array.Clear(liftHand, 0, liftHand.Length);
             foreach (int i in layout.solveOrder)
             {
                 var b = layout.layers[i];
                 var parent = b.parentIndex < 0 ? root : bones[b.parentIndex];
                 V joint = new V(b.px, b.py), origin = parent.Apply(joint);
+                if (b.parentIndex >= 0 && layout.layers[b.parentIndex].bend != 0)
+                    origin = ArmPoint(b.parentIndex, joint);
                 float local = Joint(b);
-                float turn = parent.Angle + b.angle + d * (local * b.strength + b.restTurn * drop);
+                float actionRotation = b.wind * coil + b.sweep * strike + b.thrust * impact;
+                float turn = parent.Angle + b.angle + d * (local * b.strength + b.restTurn * drop +
+                    actionRotation * (1 + .09f * special));
                 if (b.role == RigRole.Weapon || b.role == RigRole.Shield || b.role == RigRole.Bow)
                 {
                     // The wrist can counter-rotate a long prop while maintaining the exact grip.
-                    float counter = b.role == RigRole.Shield ? .32f : .84f;
+                    float counter = b.lockGrip > 0 ? b.lockGrip : b.role == RigRole.Shield ? .32f : .84f;
                     turn -= counter * (parent.Angle - root.Angle);
                 }
                 if (b.role == RigRole.Orb) origin.Y += span * .007f * Sin(air + b.delay) * (1 - drop);
@@ -197,7 +211,14 @@ namespace RaidPartyManager.Presentation
                     bones[i] = Bone.At(joint, origin, turn, b.scaleX, b.scaleY * (1 + .004f * breath * (1 - drop)));
                 else
                     bones[i] = Bone.At(joint, origin, turn, b.scaleX, b.scaleY);
-                if (fall > 0 && IsRigid(b.role))
+                if (b.bend != 0)
+                {
+                    V elbow = new V(b.ex, b.ey);
+                    float flex = b.bend * (strike * (1 + .10f * special) + .32f * coil) +
+                        .041f * walk * Cos(beat - b.delay - .7f) + .079f * lag;
+                    lowerArm[i] = Bone.At(elbow, bones[i].Apply(elbow), turn + d * flex);
+                }
+                if (IsRigid(b.role))
                     landed[i] = GroundProp(b, joint, origin, turn);
                 if (b.IsLeg)
                 {
@@ -208,35 +229,66 @@ namespace RaidPartyManager.Presentation
             }
         }
 
+        // Feather the elbow fold across the registered sleeve. Child pivots use
+        // exactly this interpolation, so the hand and its prop share a contact.
+        private V ArmPoint(int i, V p)
+        {
+            var b = layout.layers[i];
+            V elbow = new V(b.ex, b.ey), axis = elbow - new V(b.px, b.py);
+            float t = V.Dot(p - elbow, axis) / Math.Max(1, axis.LengthSquared());
+            return V.Lerp(bones[i].Apply(p), lowerArm[i].Apply(p), E(-.18f, .21f, t));
+        }
+
         private static bool IsRigid(RigRole role) =>
             role == RigRole.Weapon || role == RigRole.Shield || role == RigRole.Bow;
 
         private Bone GroundProp(RigLayer b, V pivot, V at, float turn)
         {
-            var grip = RestOnFloor(collapse.Apply(at));
+            var grip = fall > 0 ? RestOnFloor(collapse.Apply(at)) : at;
             float angle = turn + collapse.Angle;
             var hull = b.contactHull;
             if (hull != null && hull.Length >= 4)
             {
-                // Roll the prop about its grip until its extreme point is back above
-                // the boards. Limit correction on large shields that cover the hand.
-                float correction = 0;
-                for (int n = 0; n < 4; n++)
+                // Check the painted convex hull, not the transparent rectangle.
+                // Rotate around the wrist before asking the arm to lift the grip.
+                float Penetration(float r, out float tangent)
                 {
-                    float a = angle + correction, s = Sin(a), c = Cos(a);
-                    float deepest = 0, tangent = 0;
+                    float s = Sin(r), c = Cos(r), depth = 0;
+                    tangent = 0;
                     for (int j = 0; j < hull.Length; j += 2)
                     {
                         float x = hull[j] - pivot.X, y = hull[j + 1] - pivot.Y;
-                        float depth = grip.Y + x * s + y * c - layout.ground;
-                        if (depth <= deepest) continue;
-                        deepest = depth;
+                        float excess = grip.Y + x * s + y * c - layout.ground;
+                        if (excess <= depth) continue;
+                        depth = excess;
                         tangent = x * c - y * s;
                     }
-                    if (deepest < 1 || Math.Abs(tangent) < span * .055f) break;
-                    correction -= Math.Min(.23f, Math.Max(-.23f, deepest / tangent));
+                    return depth;
                 }
-                angle += Math.Min(.48f, Math.Max(-.48f, correction)) * E(0, .32f, fall);
+                float correction = 0;
+                for (int n = 0; n < 5; ++n)
+                {
+                    float depth = Penetration(angle + correction, out float tangent);
+                    if (depth < 1 || Math.Abs(tangent) < span * .046f) break;
+                    float step = Math.Min(.225f, Math.Max(-.225f, depth / tangent));
+                    if (Penetration(angle + correction - step, out _) >= depth) break;
+                    correction -= step;
+                }
+                float limit = .09f + .77f * E(0, .25f, fall);
+                angle += Math.Min(limit, Math.Max(-limit, correction));
+                float rise = Penetration(angle, out _);
+                if (rise > 0 && b.parentIndex >= 0)
+                {
+                    int armIndex = b.parentIndex;
+                    var parent = layout.layers[armIndex];
+                    if (parent.role == RigRole.Arm || parent.role == RigRole.OffArm || parent.role == RigRole.Forearm)
+                    {
+                        rise = Math.Min(.165f * span, rise);
+                        grip.Y -= rise;
+                        liftHand[armIndex] = rise;
+                        handAnchor[armIndex] = pivot;
+                    }
+                }
             }
             return Bone.At(pivot, grip, angle, b.scaleX, b.scaleY);
         }
@@ -341,7 +393,12 @@ namespace RaidPartyManager.Presentation
             RigLayer b = layout.layers[i];
             if (b.role == RigRole.Lids && Blink < .46f)
                 return new V(layout.rootX, layout.ground); // zero-area triangles
-            V p = b.IsLeg ? legs[i].Apply(rest) : bones[i].Apply(rest);
+            V p = b.IsLeg ? legs[i].Apply(rest) : b.bend != 0 ? ArmPoint(i, rest) : bones[i].Apply(rest);
+            if ((b.role == RigRole.Arm || b.role == RigRole.OffArm) && b.parentIndex >= 0)
+            {
+                float strength = E(-.02f, .061f, (rest.Y - b.py) / span);
+                if (b.pin > 0) p = V.Lerp(p, bones[b.parentIndex].Apply(rest), b.pin * (1 - strength));
+            }
             float rel = (rest.Y - b.py) / Math.Max(1, b.y + b.h - b.py);
             float w = E(.05f, .96f, rel) * b.strength;
             switch (b.role)
@@ -356,7 +413,7 @@ namespace RaidPartyManager.Presentation
                     p = Flow(p, E(.025f, .21f, (rest.Y - b.py) / span) * b.strength, .62f, .008f, .002f, 0); break;
                 case RigRole.Arm:
                 case RigRole.OffArm:
-                    p = Flow(p, E(.16f, .33f, (rest.Y - b.py) / span) * b.strength, b.delay, .008f, .004f, 0); break;
+                    if (!linked[i] || rel > .82f) p = Flow(p, E(.23f, .36f, (rest.Y - b.py) / span) * b.strength, b.delay, .008f, .004f, 0); break;
                 case RigRole.Collar:
                     p = Flow(p, w, .36f, .0025f, .0022f, 0); break;
                 case RigRole.Skirt:
@@ -373,10 +430,16 @@ namespace RaidPartyManager.Presentation
                     p = Flow(p, E(.08f, .94f, dist) * b.strength, b.delay, .018f, .035f, .01f);
                     break;
             }
-            if (fall <= 0) return p;
-            // Bend loose cloth into the resting plane without bending a rigid prop.
             if (IsRigid(b.role)) return landed[i].Apply(rest);
-            return RestOnFloor(collapse.Apply(p));
+            if (fall > 0) p = RestOnFloor(collapse.Apply(p));
+            if (liftHand[i] > 0)
+            {
+                V shoulder = new V(b.px, b.py);
+                V axis = handAnchor[i] - shoulder;
+                float k = V.Dot(rest - shoulder, axis) / Math.Max(1, axis.LengthSquared());
+                p.Y -= liftHand[i] * E(.10f, .90f, k);
+            }
+            return p;
         }
 
         private V RestOnFloor(V p)
