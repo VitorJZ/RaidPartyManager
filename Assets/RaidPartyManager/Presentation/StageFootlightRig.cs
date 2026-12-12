@@ -12,6 +12,7 @@ namespace RaidPartyManager.Presentation
     {
         private enum Part { Spill, Halo, Lens }
         private static readonly int PartId = Shader.PropertyToID("_Part");
+        private static readonly int BulbIndex = Shader.PropertyToID("_BulbIndex");
         private static readonly int LampLight = Shader.PropertyToID("_LampLight");
         private static readonly int Flicker = Shader.PropertyToID("_Flicker");
         private static readonly int Relight = Shader.PropertyToID("_Relight");
@@ -81,6 +82,7 @@ namespace RaidPartyManager.Presentation
                 body.localPosition = Vector3.right * ((cell.center.x - bounds.center.x) * scale);
                 float diameter = cell.width * scale * .81f;
                 body.localScale = new Vector3(diameter, Mathf.Max(diameter, bounds.height * scale * .62f), diameter);
+                ink.SetFloat(BulbIndex, i);
                 ink.SetFloat(LampLight, frame.Light);
                 ink.SetFloat(Flicker, frame.Flicker);
                 ink.SetFloat(Relight, frame.Relight);

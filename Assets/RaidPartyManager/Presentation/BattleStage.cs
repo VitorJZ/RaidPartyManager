@@ -632,7 +632,7 @@ namespace RaidPartyManager.Presentation
         internal bool MountProp(VisualElement tile, VisualElement art, Image image, bool disabled) =>
             propClouds.Mount(tile, art, image, disabled);
 
-        internal void DrawApron(int position, VisualElement slots, FootlightRow lamps, int equipped, float visibility,
+        internal void DrawApron(int position, VisualElement slots, FootlightRow lamps, float visibility,
             VisualElement hoveredTile)
         {
             var screen = panel.worldBound;
@@ -661,27 +661,23 @@ namespace RaidPartyManager.Presentation
                     float scale = bounds.width / slots.layout.width;
                     var column = slots.parent;
                     float pitch = column.worldBound.width + (column.resolvedStyle.marginLeft + column.resolvedStyle.marginRight) * scale;
-                    // Allow the soft ends of neighbouring banks to overlap. Keep the upper edge
-                    // below the footlights, including at fractional panel scales.
-                    float width = equipped > 0 ? Mathf.Min(142 * scale, pitch + 14 * scale)
-                        : Mathf.Min(124 * scale, pitch - 4 * scale);
-                    // The staggered front row sits low. Grow towards the audience only,
-                    // leaving the upper edge fixed just below the lamps.
-                    float extension = equipped > 0 && slots.childCount > 3 ? 12 * scale : 0;
-                    float height = equipped > 0 ? bounds.height + 4 * scale + extension : 38 * scale;
+                    // Reserve space for both rows at every station, even with empty slots.
+                    // Extend only towards the audience so the lamps always stay clear.
+                    float width = Mathf.Min(142 * scale, pitch + 14 * scale);
+                    float extension = 16 * scale;
+                    float height = bounds.height + 4 * scale + extension;
                     var anchor = bounds.center + Vector2.up * (.5f * extension);
                     float depth = ApronDepth(new Vector2(anchor.x, bounds.yMax + 12 * scale), screen);
                     var center = Project(anchor, screen, depth);
                     var across = Project(anchor + Vector2.right * width, screen, depth) - center;
                     var up = Project(anchor - Vector2.up * height, screen, depth) - center;
                     float light = lamps == null ? 0 : lamps.Brightness * Mathf.Lerp(.90f, 1, lamps.Flicker);
-                    propClouds.Draw(position, center, camera, across.magnitude, up.magnitude, equipped, light, visibility,
-                        equipped > 0 ? StagePropCloud.PropSpan(slots, anchor, height) : default);
+                    propClouds.Draw(position, center, camera, across.magnitude, up.magnitude, light, visibility);
                     propClouds.DrawProps(slots, camera, screen, depth - .18f, visibility, light, position, hoveredTile);
                     return;
                 }
             }
-            propClouds.Draw(position, default, camera, 0, 0, equipped, 0, 0);
+            propClouds.Draw(position, default, camera, 0, 0, 0, 0);
             if (slots != null) propClouds.DrawProps(slots, camera, screen, 0, 0, 0, position, null);
         }
 

@@ -14,10 +14,8 @@ namespace RaidPartyManager.Presentation
         private const float RearWidth = 1.04f, RearHeight = .86f;
         private static readonly int Aspect = Shader.PropertyToID("_Aspect");
         private static readonly int Pose = Shader.PropertyToID("_Pose");
-        private static readonly int GearSpan = Shader.PropertyToID("_GearSpan");
         private static readonly int TimeOffset = Shader.PropertyToID("_TimeOffset");
         private static readonly int LampLight = Shader.PropertyToID("_LampLight");
-        private static readonly int Density = Shader.PropertyToID("_Density");
         private static readonly int Visibility = Shader.PropertyToID("_Visibility");
         private static readonly int LayerIndex = Shader.PropertyToID("_LayerIndex");
         private static readonly int Drift = Shader.PropertyToID("_Drift");
@@ -126,26 +124,8 @@ namespace RaidPartyManager.Presentation
             }
         }
 
-        // Use the stationary slots, not the bobbing artwork. The shader measures both axes
-        // in half-heights so the mist rolls around the end items without stretching.
-        internal static Vector4 PropSpan(VisualElement slots, Vector2 origin, float height)
-        {
-            var min = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
-            var max = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
-            for (int i = 0; i < slots.childCount; i++)
-            {
-                var slot = slots[i];
-                if (slot.ClassListContains("equipment-slot-empty") || !(slot.worldBound.width > 0)) continue;
-                min = Vector2.Min(min, slot.worldBound.min);
-                max = Vector2.Max(max, slot.worldBound.max);
-            }
-            if (min.x > max.x) return default;
-            var center = min + max - 2 * origin;
-            return new Vector4(center.x, -center.y, max.x - min.x, max.y - min.y) / height;
-        }
-
         internal void Draw(int position, Vector3 center, Camera camera, float width, float height,
-            int equipped, float lampLight, float visibility, Vector4 propSpan = default)
+            float lampLight, float visibility)
         {
             if (material == null) return;
             bool visible = visibility > 0;
@@ -156,10 +136,7 @@ namespace RaidPartyManager.Presentation
                 layers = stations[position - 1] = CreateLayers(position);
             }
 
-            float density = equipped == 0 ? .78f : equipped <= 3 ? .90f : .95f;
             ink.SetFloat(LampLight, lampLight);
-            ink.SetFloat(Density, density);
-            ink.SetVector(GearSpan, propSpan);
             ink.SetFloat(Visibility, visible ? visibility : 0);
             ink.SetFloat(LastUpdate, Time.time);
             var cloud = layers[Main].transform.parent;

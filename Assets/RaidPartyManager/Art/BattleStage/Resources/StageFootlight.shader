@@ -3,6 +3,7 @@ Shader "RaidPartyManager/Stage Footlight"
     Properties
     {
         [HideInInspector] _Part ("Fixture part", Float) = 0
+        [HideInInspector] _BulbIndex ("Position in row", Float) = 0
         _LampLight ("Stored energy", Range(0, 1)) = 0
         [HideInInspector] _Flicker ("Shimmer", Float) = 0
         [HideInInspector] _Relight ("Recharge glint", Float) = 0
@@ -26,8 +27,9 @@ Shader "RaidPartyManager/Stage Footlight"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
+            #include "../../Stagecraft/MiniaturePaint.cginc"
 
-            float _Part, _LampLight, _Flicker, _Relight, _Visibility, _LastUpdate;
+            float _Part, _BulbIndex, _LampLight, _Flicker, _Relight, _Visibility, _LastUpdate;
 
             struct Varyings
             {
@@ -43,6 +45,12 @@ Shader "RaidPartyManager/Stage Footlight"
                 // Dock snapshots retain the last live property block after the HUD has left.
                 float stale = _LastUpdate < 0 ? 0 : smoothstep(.06, .24, _Time.y - _LastUpdate);
                 Varyings output;
+                // Round out the toy dome above the existing socket. Leave its footprint alone.
+                if (_RPMChildrenMode > .5 && _Part > 1.5)
+                {
+                    input.vertex.y += .19 * smoothstep(4, 8, input.texcoord.y);
+                    input.normal.y *= .6;
+                }
                 output.position = UnityObjectToClipPos(input.vertex);
                 output.world = mul(unity_ObjectToWorld, input.vertex).xyz;
                 output.normal = _Part > 1.5 ? UnityObjectToWorldNormal(input.normal) : float3(0,1,0);
@@ -64,6 +72,11 @@ Shader "RaidPartyManager/Stage Footlight"
             {
                 float light = _LampLight * (.90 + .10 * _Flicker + .30 * _Relight);
                 float2 p = input.uv * 2 - 1;
+                // Repeat the same four colours on every row, including during recharge.
+                float index = fmod(_BulbIndex, 4);
+                half3 candy = index < 1 ? half3(.12, 1, .87) : index < 2 ? half3(1, .69, .12) :
+                    index < 3 ? half3(1, .30, .42) : half3(.42, .71, 1);
+                half3 glowColor = _RPMChildrenMode > .5 ? MiniatureInk(candy) : Palette(float3(255, 166, 63));
                 if (_Part < .5)
                 {
                     // Keep the board grain visible through the pool. Break up the downstage
@@ -77,14 +90,14 @@ Shader "RaidPartyManager/Stage Footlight"
                     float amber = light * (.25 * pool * pool + .44 * streak);
                     float shadow = .82 * contact;
                     float alpha = shadow + amber * (1 - shadow);
-                    half3 color = lerp(Palette(float3(255, 191, 96)), Palette(float3(23, 13, 20)),
+                    half3 color = lerp(_RPMChildrenMode > .5 ? glowColor : Palette(float3(255, 191, 96)), Palette(float3(23, 13, 20)),
                         shadow / max(alpha, .001));
                     return half4(color, alpha * input.opacity);
                 }
                 if (_Part < 1.5)
                 {
                     float glow = 1 - smoothstep(.02, 1, length(p));
-                    return half4(Palette(float3(255, 166, 63)), .36 * glow * glow * light * input.opacity);
+                    return half4(glowColor, .36 * glow * glow * light * input.opacity);
                 }
 
                 float3 n = normalize(input.normal);
@@ -95,6 +108,15 @@ Shader "RaidPartyManager/Stage Footlight"
                 float glint = pow(saturate(dot(n, normalize(key + eye))), 36);
                 float v = input.uv.y;
                 float band = smoothstep(.72, 1.95, v) * (1 - smoothstep(2.4, 3.67, v));
+                if (_RPMChildrenMode > .5)
+                {
+                    half3 socket = lerp(half3(.06,.12,.22), half3(1,.76,.32), band);
+                    half3 bulb = candy * (.64 + .36 * smoothstep(.18,.70,facing));
+                    bulb = lerp(bulb, half3(1,1,.93), saturate(.30 * _Relight + .84 * smoothstep(.05,.48,glint)));
+                    half3 unlit = lerp(half3(.08,.13,.24), half3(.32,.39,.50), diffuse);
+                    bulb = lerp(unlit, bulb * (.94 + .06 * _Flicker), _LampLight);
+                    return half4(MiniatureInk(lerp(socket, bulb, smoothstep(3.9,4.4,v))), input.opacity);
+                }
                 float flute = .5 + .5 * cos(input.uv.x * 75.398);
                 half3 bronze = lerp(Palette(float3(39, 23, 25)), Palette(float3(137, 79, 40)),
                     saturate(.59 * diffuse + .19 * flute + .16 * light));

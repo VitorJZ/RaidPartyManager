@@ -4,10 +4,9 @@ Shader "RaidPartyManager/Stage Prop Cloud"
     {
         _TimeOffset ("Flow phase", Float) = 0
         _LampLight ("Footlight warmth", Range(0, 1)) = 0
-        _Density ("Cloud body opacity", Range(0, 1)) = 0.78
+        _Density ("Cloud body opacity", Range(0, 1)) = 0.95
         _Visibility ("HUD visibility", Range(0, 1)) = 1
         [HideInInspector] _Aspect ("Layer aspect ratio", Float) = 2.4
-        [HideInInspector] _GearSpan ("Occupied centre and extents", Vector) = (0,0,0,0)
         [HideInInspector] _LayerIndex ("Depth layer", Float) = 1
         [HideInInspector] _Drift ("Dispersal direction", Float) = 1
         [HideInInspector] _LifeFade ("Wisp opacity", Float) = 1
@@ -30,10 +29,10 @@ Shader "RaidPartyManager/Stage Prop Cloud"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
+            #include "../../Stagecraft/MiniaturePaint.cginc"
 
             float _TimeOffset, _LampLight, _Density, _Visibility, _LayerIndex, _Drift, _LifeFade, _LastUpdate;
             float _Aspect;
-            float4 _GearSpan;
 
             struct Varyings
             {
@@ -87,11 +86,53 @@ Shader "RaidPartyManager/Stage Prop Cloud"
                 #endif
             }
 
+            half4 CottonCloud(float2 p, float aspect, float visibility)
+            {
+                float t = _Time.y * 1.24 + _TimeOffset;
+                if (_LayerIndex > 1.5)
+                {
+                    // Use the travelling wisp meshes for little four-point glints.
+                    float2 ray = abs(p) * float2(aspect * 1.22, 1);
+                    float size = .18 + .13 * sin(t * 1.54);
+                    float star = 1 - smoothstep(size, size + .16, ray.x + ray.y + 9 * ray.x * ray.y);
+                    return half4(MiniatureInk(half3(1,.94,.66)), star * _LifeFade * visibility);
+                }
+
+                // Leave a strip of bare deck between stations, even with five items.
+                const float width = .83;
+                if (_LayerIndex < .5)
+                {
+                    float2 shadow = float2(p.x / width, (p.y + .32) * 2.1);
+                    return half4(.012,.023,.065, .56 * (1 - smoothstep(.04,1,dot(shadow,shadow))) * visibility);
+                }
+
+                // Overlap a high crown, two shoulders and a rolled lower edge. Animate the
+                // shoulders independently while keeping the support under the gear steady.
+                float wave = .024 * sin(t + 3.2 * p.x);
+                float2 q = float2(abs(p.x) / width, (p.y - wave) / .88);
+                float d = length(q * float2(2.22, 1)) - 1;
+                float2 shoulder = (q - float2(.44, .09 + .088 * sin(t + p.x))) * float2(2.26, 1);
+                d = min(d, length(shoulder) - .72);
+                d = min(d, length((q - float2(.74, -.12)) * float2(2.26, 1)) - .59);
+                d = min(d, length((q - float2(.52, -.44)) * float2(1.58, 1)) - .48);
+
+                float aa = max(.018, .55 * fwidth(d));
+                float body = 1 - smoothstep(-aa, aa, d);
+                half3 shade = half3(.28,.57,.75);
+                half3 cream = lerp(half3(.87,1,.99), half3(1,.94,.73), .76 * _LampLight);
+                half3 paint = lerp(shade, half3(.62,.86,.94), smoothstep(-.48,-.29,q.y + .08 * cos(11 * q.x)));
+                paint = lerp(paint, cream, smoothstep(-.12,.60,q.y));
+                paint = lerp(paint, half3(.08,.19,.32), .94 * smoothstep(-.087-aa,-.087+aa,d));
+                return half4(MiniatureInk(paint), .96 * body * visibility);
+            }
+
             half4 frag(Varyings input) : SV_Target
             {
                 // UV.y increases from the boards towards the footlights.
                 float2 p = input.uv * 2 - 1;
                 float aspect = max(_Aspect, .5);
+                if (_RPMChildrenMode > .5)
+                    return CottonCloud(p, aspect, input.visibility);
                 float2 wp = float2(p.x * aspect, p.y);
                 float2 seed = _TimeOffset * float2(1, .57);
                 // Advect low, broken strands across the deck. The broad shape stays under
@@ -117,8 +158,7 @@ Shader "RaidPartyManager/Stage Prop Cloud"
                 else
                 {
                     float front = saturate(_LayerIndex);
-                    float fullness = smoothstep(.78, .95, _Density);
-                    float height = lerp(.57, .88, fullness) * lerp(.75, 1, front);
+                    float height = .88 * lerp(.75, 1, front);
                     float swell = .7 + .42 * field + .26 * curl - .43 * p.x * p.x;
                     float band = 1 - smoothstep(.02, height * swell, abs(y));
                     float vapor = smoothstep(.14, .84, .73 * field + .27 * curl);
@@ -127,20 +167,19 @@ Shader "RaidPartyManager/Stage Prop Cloud"
                     alpha = (body + .24 * fringe) * lerp(.60, .86, front);
                     lit = saturate(.35 + .55 * y + .53 * (field - .34) + .25 * (curl - .5));
                 }
-                // Keep a continuous bed of mist under the full loadout. Only the outer
-                // curls drift away, even when a long item bobs against the edge.
+                // A full two-row bed at every station. The outer curls can drift independently.
                 float featherWidth = .58;
-                if (_LayerIndex == 1 && _GearSpan.z > 0)
+                if (_LayerIndex == 1)
                 {
-                    float2 delta = abs(wp - _GearSpan.xy) - _GearSpan.zw;
+                    float2 delta = abs(wp - float2(0, .12)) - float2(.70 * aspect, .70);
                     float radius = length(max(delta + .48, 0)) + .15 * roll + .09 * eddy;
                     float bed = 1 - smoothstep(.23, 1.02, radius);
                     alpha += (1 - alpha) * bed * (.36 + .30 * field);
                     lit = lerp(lit, .52 + .28 * curl + .18 * p.y, .55 * bed);
-                    // A low curl follows the feet of the front row on loaded banks.
-                    float toe = wp.y - (_GearSpan.y - _GearSpan.w);
+                    // Roll a low curl below the front row, even when the slots are empty.
+                    float toe = wp.y + .58;
                     float strand = 1 - smoothstep(.02, .32, abs(toe + .055 + .34 * (curl - .5) + .18 * eddy));
-                    strand *= smoothstep(.90, .95, _Density) * (1 - smoothstep(-.23, .35, delta.x));
+                    strand *= 1 - smoothstep(-.23, .35, delta.x);
                     alpha += (1 - alpha) * strand * (.26 + .34 * field);
                     lit = lerp(lit, .72 + .24 * field, .55 * strand);
                     featherWidth = .33;

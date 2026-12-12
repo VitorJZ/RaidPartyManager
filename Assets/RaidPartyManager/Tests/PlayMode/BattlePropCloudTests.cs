@@ -58,7 +58,9 @@ namespace RaidPartyManager.Tests
             var clearance = root.Q("audience-clearance").worldBound;
             Assert.That(clearance.yMin - apron.worldBound.yMax, Is.EqualTo(99f).Within(1f));
             var apronStyle = apron.resolvedStyle;
-            Assert.That(apronStyle.height, Is.EqualTo(66f).Within(.5f));
+            // The top and bottom edges snap independently at fractional panel scales.
+            Assert.That(apron.style.height.value.value, Is.EqualTo(66f));
+            Assert.That(apronStyle.height, Is.EqualTo(66f).Within(1f / apron.panel.scaledPixelsPerPoint));
             Assert.That(apronStyle.marginTop + apronStyle.height + apronStyle.marginBottom, Is.EqualTo(108f).Within(1.5f));
             var lead = root.Q("party-position-1");
             float healthBottom = lead.Q("health-bar").worldBound.yMax;
@@ -95,8 +97,7 @@ namespace RaidPartyManager.Tests
                         Assert.That(tile.worldBound.yMax, Is.EqualTo(slots.worldBound.yMax - 2).Within(1));
                 }
                 var group = theatre.Find($"PropClouds/PropCloud-{position}");
-                float drop = slots.childCount > 3 ? 6 : 0;
-                Assert.That(InPanel(group.position).y, Is.EqualTo(cloudY + drop).Within(2));
+                Assert.That(InPanel(group.position).y, Is.EqualTo(cloudY).Within(2));
                 var bank = group.Find("MainBank").GetComponent<MeshRenderer>();
                 AssertMistCoverage(bank, slots);
                 Assert.That(Outline(bank).Min(point => point.y), Is.GreaterThan(energy.worldBound.yMax),
@@ -120,7 +121,57 @@ namespace RaidPartyManager.Tests
             AssertStaggered(root.Q("equipment-position-1"), 5);
             AssertStaggered(root.Q("equipment-position-2"), 4);
             var dense = theatre.Find("PropClouds/PropCloud-1/MainBank").GetComponent<MeshRenderer>();
-            Assert.That(Read(dense, "_Density"), Is.GreaterThan(.90f));
+            Assert.That(dense.sharedMaterial.GetFloat("_Density"), Is.GreaterThan(.90f));
+        }
+
+        [UnityTest]
+        public IEnumerator CloudsStayFullSizeAcrossModeChangesAndLoadouts()
+        {
+            InstallParty(staggered: true);
+            yield return WaitForOpenStage();
+            var mode = typeof(BattlePrototype).Assembly.GetType("RaidPartyManager.Presentation.ChildrenMode")
+                .GetProperty("Enabled", BindingFlags.Static | BindingFlags.NonPublic);
+            const string key = "Art.ChildrenMode";
+            bool saved = PlayerPrefs.HasKey(key);
+            bool original = (bool)mode.GetValue(null);
+            var theatre = scene.transform.Find("Paper Theatre");
+            MeshRenderer Bank(int station) => theatre.Find($"PropClouds/PropCloud-{station}/MainBank").GetComponent<MeshRenderer>();
+            try
+            {
+                foreach (bool miniature in new[] { true, false })
+                {
+                    mode.SetValue(null, miniature);
+                    yield return null;
+                    yield return null;
+                    AssertFullBanks();
+                }
+            }
+            finally
+            {
+                mode.SetValue(null, original);
+                if (!saved) PlayerPrefs.DeleteKey(key);
+                PlayerPrefs.Save();
+            }
+
+            void AssertFullBanks()
+            {
+                var reference = ProjectedSize(Bank(1));
+                for (int station = 1; station <= 4; station++)
+                {
+                    var bank = Bank(station);
+                    var size = ProjectedSize(bank);
+                    var column = root.Q($"equipment-position-{station}");
+                    var slots = column.Q("equipment-slots");
+                    Assert.That(size.x, Is.EqualTo(reference.x).Within(2));
+                    Assert.That(size.y, Is.EqualTo(reference.y).Within(1));
+                    Assert.That(Outline(bank).Min(p => p.y), Is.GreaterThan(column.Q("equipment-energy").worldBound.yMax));
+                    Assert.That(Outline(bank).Max(p => p.y), Is.EqualTo(slots.worldBound.yMax + 18).Within(1));
+                    AssertMistCoverage(bank, slots);
+                    var row = theatre.Find($"Footlights/FootlightRow-{station}");
+                    for (int i = 0; i < row.childCount; i++)
+                        Assert.That(Read(row.GetChild(i).GetComponent<MeshRenderer>(), "_BulbIndex"), Is.EqualTo(i));
+                }
+            }
         }
 
         [UnityTest]
@@ -189,13 +240,11 @@ namespace RaidPartyManager.Tests
 
                 var mark = InPanel(group.position);
                 Assert.That(mark.x, Is.EqualTo(slots.worldBound.center.x).Within(1));
-                Assert.That(mark.y, Is.EqualTo(slots.worldBound.center.y).Within(1));
-                if (occupied.Length != 0) continue;
-
-                Assert.That(layers.Select(layer => Read(layer, "_Density")), Is.All.GreaterThanOrEqualTo(.75f));
+                Assert.That(mark.y, Is.EqualTo(slots.worldBound.center.y + 8).Within(1));
+                Assert.That(sharedMaterial.GetFloat("_Density"), Is.EqualTo(.95f).Within(.001f));
                 Assert.That(layers.Select(layer => Read(layer, "_Visibility")), Is.All.GreaterThan(.95f));
-                Assert.That(bankSize.x, Is.EqualTo(Mathf.Min(124, slots.parent.worldBound.width + 4)).Within(1));
-                Assert.That(bankSize.y, Is.EqualTo(38).Within(1));
+                Assert.That(bankSize.x, Is.EqualTo(Mathf.Min(142, slots.parent.worldBound.width + 22)).Within(1));
+                Assert.That(bankSize.y, Is.EqualTo(64).Within(1));
             }
         }
 
@@ -380,31 +429,17 @@ namespace RaidPartyManager.Tests
 
         private void AssertMistCoverage(MeshRenderer bank, VisualElement slots)
         {
-            bank.GetPropertyBlock(ink);
-            var span = ink.GetVector("_GearSpan");
-            var gear = slots.Children().Where(tile => tile.Q("equipment-icon") != null)
-                .Select(tile => tile.worldBound).ToArray();
-            if (gear.Length == 0)
-            {
-                Assert.That(span, Is.EqualTo(Vector4.zero));
-                return;
-            }
-
-            // Reconstruct the steady part of the mist independently of the animated wisps.
+            // Check the projected bank against the actual slots, including empty markers.
             var size = ProjectedSize(bank);
             var center = InPanel(bank.transform.position);
-            float unit = size.y / 2;
-            Assert.That(center.x + (span.x - span.z) * unit, Is.EqualTo(gear.Min(r => r.xMin)).Within(1));
-            Assert.That(center.x + (span.x + span.z) * unit, Is.EqualTo(gear.Max(r => r.xMax)).Within(1));
-            Assert.That(center.y - (span.y + span.w) * unit, Is.EqualTo(gear.Min(r => r.yMin)).Within(1));
-            Assert.That(center.y - (span.y - span.w) * unit, Is.EqualTo(gear.Max(r => r.yMax)).Within(1));
-            Assert.That(size.x * .5f - (Mathf.Abs(span.x) + span.z) * unit, Is.GreaterThan(8));
-            Assert.That(size.y, Is.GreaterThan(slots.worldBound.height));
-            if (slots.childCount > 3)
+            float left = center.x - size.x * .5f;
+            float right = center.x + size.x * .5f;
+            float solidBottom = center.y + size.y * .5f * .76f;
+            foreach (var tile in slots.Children())
             {
-                // Keep even the lowest bob above the final 24% feather of the lower half.
-                float solidBottom = center.y + unit * .76f;
-                Assert.That(solidBottom - gear.Max(r => r.yMax), Is.GreaterThan(5));
+                Assert.That(tile.worldBound.xMin - left, Is.GreaterThan(8));
+                Assert.That(right - tile.worldBound.xMax, Is.GreaterThan(8));
+                Assert.That(solidBottom - tile.worldBound.yMax, Is.GreaterThan(5));
             }
         }
 

@@ -29,6 +29,7 @@ Shader "RaidPartyManager/Stage Equipment"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
+            #include "../../Stagecraft/MiniaturePaint.cginc"
 
             sampler2D _MainTex, _Plate;
             float4 _Pose;
@@ -79,27 +80,63 @@ Shader "RaidPartyManager/Stage Equipment"
                 return sum / 9;
             }
 
+            half4 ToyProp(half4 art, float2 uv, float2 fit)
+            {
+                // Paint in straight colour, then put a die-cut edge behind the silhouette.
+                // Its width follows the slot even on narrow or very tall paintings.
+                half3 paint = MiniatureGouache(MiniatureRGB(art.rgb / max(art.a, .001)));
+                float2 d = fit * .048;
+                half left = SampleArt(uv - float2(d.x, 0)).a;
+                half right = SampleArt(uv + float2(d.x, 0)).a;
+                half top = SampleArt(uv + float2(0, d.y)).a;
+                half bottom = SampleArt(uv - float2(0, d.y)).a;
+                half edge = max(max(left, right), max(top, bottom));
+                half shine = saturate(art.a - .5 * (top + left));
+                paint = lerp(paint, half3(1, .94, .69), shine * (.54 + .29 * _LampLight));
+                half3 ink = lerp(half3(.07,.11,.22), half3(1,.84,.37), _Pose.w);
+                half border = edge * (1 - art.a);
+                return half4(MiniatureInk(paint) * art.a + MiniatureInk(ink) * border, art.a + border);
+            }
+
             half4 frag(Varyings i) : SV_Target
             {
                 if (_Empty > .5)
+                {
+                    if (_RPMChildrenMode > .5)
+                        return half4(.035, .14, .22, 1) * (.78 * (1 - smoothstep(.24, .5, length(i.slot))) * i.opacity);
                     return half4(1, .9, .73, 1) * (.35 * (1 - smoothstep(.28, .5, length(i.slot))) * i.opacity);
+                }
 
                 float2 p = i.uv - .5;
                 float2 fit = max(float2(1 / _ImageAspect, _ImageAspect), 1);
                 float2 uv = p * fit;
                 half4 art = FilterArt(uv);
 
-                // The light skims the upper edge of the painted silhouette, not its square tile.
-                float2 key = float2(-.027 + .16 * _Pose.y, .055) * fit;
-                float rim = saturate(art.a - .5 * (SampleArt(uv + key).a + SampleArt(uv + key * .55).a));
-                float warmth = _LampLight * (1 - _Sealed);
-                art.rgb *= lerp(half3(.72, .79, .92), half3(1.06, 1.01, .97), smoothstep(-.42, .24, p.y));
-                art.rgb += half3(1, .54, .14) * warmth * (.37 * rim + .032 * art.a * smoothstep(-.1, .46, p.y));
+                if (_RPMChildrenMode > .5)
+                    art = ToyProp(art, uv, fit);
+                else
+                {
+                    // The light skims the upper edge of the painted silhouette, not its square tile.
+                    float2 key = float2(-.027 + .16 * _Pose.y, .055) * fit;
+                    float rim = saturate(art.a - .5 * (SampleArt(uv + key).a + SampleArt(uv + key * .55).a));
+                    float warmth = _LampLight * (1 - _Sealed);
+                    art.rgb *= lerp(half3(.72, .79, .92), half3(1.06, 1.01, .97), smoothstep(-.42, .24, p.y));
+                    art.rgb += half3(1, .54, .14) * warmth * (.37 * rim + .032 * art.a * smoothstep(-.1, .46, p.y));
+                }
                 if (_HasPlate > .5)
                 {
                     float2 plateUV = i.slot - float2(0, _Pose.x);
                     half4 plate = tex2D(_Plate, plateUV + .5);
                     plate.a *= step(max(abs(plateUV.x), abs(plateUV.y)), .5);
+                    if (_RPMChildrenMode > .5)
+                    {
+                        // Round the quality badge behind the prop without clipping the artwork.
+                        float corner = length(max(abs(plateUV) - .29, 0));
+                        float aa = max(.004, .5 * fwidth(corner));
+                        plate.a *= 1 - smoothstep(.20 - aa, .20 + aa, corner);
+                        plate.rgb = lerp(plate.rgb, MiniatureInk(half3(.08,.14,.24)),
+                            smoothstep(.15 - aa, .15 + aa, corner));
+                    }
                     plate.rgb *= plate.a;
                     art += (1 - art.a) * plate;
                 }
@@ -116,6 +153,13 @@ Shader "RaidPartyManager/Stage Equipment"
                     float shackle = step(abs(length(float2(q.x, p.y * 28 - 1.5)) - 2), .65);
                     art = lerp(art, half4(.57, .24, .07, 1), max(lockBody, shackle));
                 }
+                if (_RPMChildrenMode > .5)
+                {
+                    float2 contact = (i.slot - float2(0, -.39)) / float2(.39, .095);
+                    half shade = .48 * (1 - smoothstep(.30, 1, dot(contact, contact)));
+                    return (art + half4(.02,.08,.17,1) * shade * (1 - art.a)) * i.opacity;
+                }
+
                 // A passing curl covers the lower edge, in the fixed frame of the cloud.
                 float flow = i.slot.x * 6 + _Pose.z + _Time.y * 1.45;
                 float crest = -.39 + .065 * sin(flow) + .034 * sin(2.3 * flow - _Time.y);

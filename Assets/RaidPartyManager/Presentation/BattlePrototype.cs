@@ -46,8 +46,8 @@ namespace RaidPartyManager.Presentation
         private readonly Dictionary<string, BattleUnitCard> unitCards = new Dictionary<string, BattleUnitCard>();
         private readonly Dictionary<string, BattleEnergy> partyEnergy = new Dictionary<string, BattleEnergy>();
         private readonly Dictionary<string, FootlightRow> energyBars = new Dictionary<string, FootlightRow>();
-        private readonly (VisualElement Slots, FootlightRow Lamps, int Equipped)[] apronAnchors =
-            new (VisualElement, FootlightRow, int)[Rules.Positions];
+        private readonly (VisualElement Slots, FootlightRow Lamps)[] apronAnchors =
+            new (VisualElement, FootlightRow)[Rules.Positions];
         // Lamps last shown per member, so a rebuilt apron can relight what the settlement refilled.
         private readonly Dictionary<string, int> litFootlights = new Dictionary<string, int>();
         private readonly Dictionary<string, BattleSpriteView> battleSprites = new Dictionary<string, BattleSpriteView>();
@@ -565,9 +565,9 @@ namespace RaidPartyManager.Presentation
             }
             for (int i = 0; i < apronAnchors.Length; i++)
             {
-                var (slots, lamps, equipped) = apronAnchors[i];
+                var (slots, lamps) = apronAnchors[i];
                 lamps?.Tick();
-                stage.DrawApron(i + 1, slots, lamps, equipped, visibility, equipmentTooltipAnchor);
+                stage.DrawApron(i + 1, slots, lamps, visibility, equipmentTooltipAnchor);
             }
         }
 
@@ -1579,12 +1579,10 @@ namespace RaidPartyManager.Presentation
             slots.style.maxWidth = 100;
             slots.style.height = EquipmentSlotsHeight;
             slots.style.flexShrink = 0;
-            int equipped = 0;
             for (int slot = 0; slot < equippedItems.Length; slot++)
             {
                 var held = inventory.FirstOrDefault(item => item.Id == equipment?[slot])?.Definition;
                 equippedItems[slot] = held;
-                if (held != null) equipped++;
                 bool disabled = phase == Phase.Playback && held != null && battleLoadout?.Disabled.Contains(equipment[slot]) == true;
                 disabledSlots[slot] = disabled;
                 slots.Add(EquipmentTile(slot, position, held, disabled));
@@ -1598,7 +1596,7 @@ namespace RaidPartyManager.Presentation
             energyBars[id] = lamps;
             card.Add(lamps);
             card.Add(slots);
-            apronAnchors[position - 1] = (slots, lamps, equipped);
+            apronAnchors[position - 1] = (slots, lamps);
 
             // The actor on stage stands in for the old roster portrait.
             if (unitCards.TryGetValue(id, out var actor))
