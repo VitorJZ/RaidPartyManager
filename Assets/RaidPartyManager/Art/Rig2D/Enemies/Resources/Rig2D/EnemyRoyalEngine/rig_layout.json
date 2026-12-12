@@ -162,14 +162,15 @@
         "idle": 0.005,
         "walk": 0.018,
         "lead": 1.55,
-        "prepare": 0.095,
-        "cast": 0.073,
-        "specialCast": -0.25,
+        "prepare": -0.114,
+        "cast": 0.106,
+        "specialCast": -0.21,
         "stagger": -0.146,
         "secondary": 0.54,
         "sink": 0.18,
         "fall": 0.16,
-        "specialPrepare": 0.061
+        "specialPrepare": 0.042,
+        "recover": -0.051
       },
       {
         "id": "trim",
@@ -293,9 +294,9 @@
       }
     ],
     "acting": {
-      "load": 0.013,
-      "drive": 0.015,
-      "sink": 0.012,
+      "load": 0.018,
+      "drive": 0.028,
+      "sink": 0.019,
       "lean": 0.012,
       "shock": 0.018,
       "snap": 0.768,
