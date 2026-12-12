@@ -1980,7 +1980,8 @@
       "atlasX": 2231,
       "atlasY": 2796,
       "atlasW": 452,
-      "atlasH": 629
+      "atlasH": 629,
+      "releaseOnContact": true
     },
     {
       "file": "prop_r",

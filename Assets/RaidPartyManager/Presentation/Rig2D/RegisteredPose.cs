@@ -99,7 +99,7 @@ namespace RaidPartyManager.Presentation
         private readonly float d, height;
         private Frame collapse;
         private float folded, wind, seconds, wave, concentration, thrust, lag, rest, physics;
-        private bool walking;
+        private bool walking, released;
         internal float Blink { get; private set; }
         internal float Fall => folded;
         internal int Supports => steps.Length;
@@ -225,6 +225,9 @@ namespace RaidPartyManager.Presentation
             float t = s.Phase;
             walking = s.Action == RigAction.Walk;
             bool cast = s.Action == RigAction.Attack || s.Action == RigAction.Special;
+            // The projectile begins on the first contact sample, including impact hold.
+            // Recompute on seek so idle and a subsequent wind-up restore the held cel.
+            released = cast && t >= s.Contact;
             bool special = s.Action == RigAction.Special, hit = s.Action == RigAction.Hit, down = s.Action == RigAction.Death;
             seconds = down ? t : s.Seconds;
             float a = t < s.Contact ? t / s.Contact : 1 + (t - s.Contact) / (1 - s.Contact);
@@ -388,7 +391,8 @@ namespace RaidPartyManager.Presentation
         internal V Skin(int i, V p)
         {
             var b = layout.layers[i];
-            if ((b.visibility == 1 && Blink >= .5f) || (b.visibility == 2 && Blink < .5f) ||
+            if ((released && b.releaseOnContact) ||
+                (b.visibility == 1 && Blink >= .5f) || (b.visibility == 2 && Blink < .5f) ||
                 (b.visibility == 3 && walking) || (b.visibility == 4 && !walking))
                 return new V(layout.rootX, layout.ground);
             if (skeleton.joints[b.jointIndex].planted) return p;
