@@ -94,6 +94,7 @@ namespace RaidPartyManager.Presentation
         public float flow = 0, tipX = 0, tipY = 0, wristTab = 0;
         public int visibility = 0;
         public bool releaseOnContact = false;
+        public float turns = 0, planeRatio = 1;
         // Both overlapping sleeve cels can use the same soft elbow band.
         public string hinge = "";
         public float hingeX = 0, hingeY = 0, hingeRadius = 0;

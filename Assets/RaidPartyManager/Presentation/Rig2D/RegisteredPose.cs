@@ -15,7 +15,9 @@ namespace RaidPartyManager.Presentation
         public float stride = 0;
         public string propJoint = "";
         public float gripX = 0, gripY = 0, emitterX = 0, emitterY = 0;
-        [NonSerialized] internal int propIndex = -1;
+        public string pairedHand = "";
+        public float hovering = 0;
+        [NonSerialized] internal int propIndex = -1, pairedIndex = -1;
     }
 
     [Serializable]
@@ -40,6 +42,7 @@ namespace RaidPartyManager.Presentation
         internal V Heel(bool walk) => walk && stepHeelY > 0 ? new V(stepHeel, stepHeelY) : new V(heel, heelY > 0 ? heelY : floor);
         internal V Ball(bool walk) => walk && stepToeY > 0 ? new V(stepToe, stepToeY) : new V(toe, toeY > 0 ? toeY : floor);
         public float collapseX = 0, collapseY = 0, bend = 1, travel = 1, rise = 1;
+        public float raise = 0, reach = 0;
         public float[] support = null;
         [NonSerialized] internal int thighIndex, bootIndex;
     }
@@ -109,6 +112,7 @@ namespace RaidPartyManager.Presentation
             var r = data.skeleton;
             if (r == null || r.joints == null || r.joints.Length == 0 || r.joints.Length > 64 ||
                 r.feet == null || r.feet.Length > 12 || !(Math.Abs(r.dropAngle) <= 3.15f)) return false;
+            r.propIndex = r.pairedIndex = -1;
             var names = new Dictionary<string, int>(StringComparer.Ordinal);
             for (int i = 0; i < r.joints.Length; i++)
             {
@@ -121,6 +125,17 @@ namespace RaidPartyManager.Presentation
                 names.Add(j.id, i);
             }
             if (!string.IsNullOrEmpty(r.propJoint) && !names.TryGetValue(r.propJoint, out r.propIndex)) return false;
+            if (!string.IsNullOrEmpty(r.pairedHand))
+            {
+                if (r.propIndex < 0 || !names.TryGetValue(r.pairedHand, out r.pairedIndex) ||
+                    r.pairedIndex == r.propIndex) return false;
+                foreach (var index in new[] {r.pairedIndex, r.propIndex})
+                {
+                    int elbow = r.joints[index].parentIndex;
+                    if (elbow < 0 || r.joints[elbow].parentIndex < 0) return false;
+                }
+            }
+            if (!(Math.Abs(r.hovering) <= .12f)) return false;
             var used = new HashSet<int>();
             foreach (var foot in r.feet)
             {
@@ -190,6 +205,12 @@ namespace RaidPartyManager.Presentation
                 float rollHeight = Math.Abs(lever.X * S(angle) + lever.Y * (C(angle) - 1));
                 support = new V(f.centre + d * dx, baseFoot.Y - lift - rollHeight);
             }
+            else if (f.raise > 0 && concentration > 0)
+            {
+                // Only an attack forelimb may leave its rest support during wind-up.
+                support += new V(d * f.reach, -f.raise) * (concentration * height);
+                angle -= d * .24f * concentration;
+            }
             else if (folded > 0)
             {
                 support += new V(f.collapseX, f.collapseY) * folded;
@@ -198,7 +219,7 @@ namespace RaidPartyManager.Presentation
             var boot = Frame.Around(baseFoot, support, angle);
             V foot = boot.Apply(ankle), start = hip + pelvisDelta;
             V joint = knee;
-            if (walking || crouch > 0 || folded > 0)
+            if (walking || crouch > 0 || folded > 0 || f.raise * concentration > 0)
             {
                 V delta = foot - start;
                 float length = Math.Max(1, delta.Length());
@@ -210,7 +231,7 @@ namespace RaidPartyManager.Presentation
                 along = Math.Min(length * .84f, Math.Max(length * .15f, along));
                 side = Math.Min(side, Math.Min(upper, lower) * .72f);
                 V ik = start + along * u + new V(u.Y, -u.X) * (d * side * f.bend);
-                joint = V.Lerp(knee, ik, walking ? 1 : Math.Min(1, crouch + folded));
+                joint = V.Lerp(knee, ik, walking ? 1 : Math.Min(1, crouch + folded + (f.raise > 0 ? concentration : 0)));
             }
             var leg = new Step { Upper = Frame.Link(hip, knee, start, joint), Lower = Frame.Link(knee, ankle, joint, foot), Sole = boot,
                 AnkleY = ankle.Y, KneeY = knee.Y, Joint = Math.Min(.033f * height, (ankle.Y - knee.Y) * .26f) };
@@ -251,6 +272,8 @@ namespace RaidPartyManager.Presentation
             if (down) Blink = Math.Max(Blink, Ease(.09f, .27f, t));
 
             V pelvisDelta = new V(-d * .036f * height, .081f * height) * crouch;
+            if (steps.Length == 0 && skeleton.hovering != 0)
+                pelvisDelta.Y += height * skeleton.hovering * S(wave - .41f) * rest;
             if (walking) pelvisDelta += new V(d * S(wave) * .004f, -.0065f * (.5f - .5f * C(2 * wave))) * height;
             float stride = s.Stride > 0 ? Math.Min(s.Stride, .32f * height) : skeleton.stride * height;
             for (int i = 0; i < steps.Length; i++) Foot(i, t, stride, pelvisDelta, crouch);
@@ -268,6 +291,7 @@ namespace RaidPartyManager.Presentation
                 motion += j.stagger * L(pain, lag, j.secondary) + j.sink * crouch + j.fall * drop;
                 frames[i] = Frame.Around(joint, at, parentAngle + d * motion);
             }
+            if (skeleton.pairedIndex >= 0) PoseTwoHands();
             V origin = new V(skeleton.positionX, skeleton.positionY);
             collapse = Frame.Around(origin, origin + new V(skeleton.dropX,
                 layout.ground - skeleton.positionY - height * .137f) * folded, d * skeleton.dropAngle * folded);
@@ -278,7 +302,8 @@ namespace RaidPartyManager.Presentation
                 float deepest = float.MinValue;
                 foreach (var b in layout.layers)
                 {
-                    if (b.contactHull == null || b.flow != 0 || b.role == RigRole.Lids || b.visibility == 4 || skeleton.joints[b.jointIndex].planted || b.jointIndex == skeleton.propIndex || skeleton.joints[b.jointIndex].keepAboveFloor) continue;
+                    if (b.contactHull == null || b.flow != 0 || b.role == RigRole.Lids || b.visibility == 4 || skeleton.joints[b.jointIndex].planted ||
+                        (skeleton.pairedIndex < 0 && (b.jointIndex == skeleton.propIndex || skeleton.joints[b.jointIndex].keepAboveFloor))) continue;
                     var h = b.contactHull;
                     for (int n = 0; n + 1 < h.Length; n += 2)
                     {
@@ -289,7 +314,69 @@ namespace RaidPartyManager.Presentation
                 if (deepest > float.MinValue) collapse.Offset.Y += layout.ground - deepest;
             }
             for (int i = 0; i < frames.Length; i++)
-                if (skeleton.joints[i].keepAboveFloor) SettleProp(i);
+                if (skeleton.joints[i].keepAboveFloor && skeleton.pairedIndex < 0) SettleProp(i);
+        }
+
+        private void PoseTwoHands()
+        {
+            int anchor = skeleton.propIndex;
+            int other = skeleton.pairedIndex;
+            int Shoulder(int i) => skeleton.joints[skeleton.joints[i].parentIndex].parentIndex;
+            V Pivot(int i) => new V(skeleton.joints[i].x, skeleton.joints[i].y);
+            int chest = skeleton.joints[Shoulder(anchor)].parentIndex;
+            if (chest < 0) return;
+            Frame restFrame = frames[chest], target = frames[anchor];
+            V middle = .5f * (Pivot(anchor) + Pivot(other));
+            V goal = target.Apply(middle), home = restFrame.Apply(middle);
+            float delta = target.Angle - restFrame.Angle;
+            Frame Candidate(float factor) => Frame.Around(middle, V.Lerp(home, goal, factor), restFrame.Angle + delta * factor);
+            bool InReach(Frame q, int h)
+            {
+                int u = Shoulder(h), e = skeleton.joints[h].parentIndex;
+                float length = V.Distance(q.Apply(Pivot(h)), frames[u].Apply(Pivot(u)));
+                float a = V.Distance(Pivot(h), Pivot(e)), b = V.Distance(Pivot(e), Pivot(u));
+                return length <= a + b + .0001f && length >= Math.Abs(a - b) - .0001f;
+            }
+            // The chest carries both sockets. Reduce the flourish only as far as
+            // necessary for a reachable pose, keeping the authored grip spacing.
+            if (!InReach(target, anchor) || !InReach(target, other))
+            {
+                float lo = 0, hi = 1;
+                for (int n = 0; n < 10; n++)
+                {
+                    float f = (lo + hi) * .5f;
+                    var q = Candidate(f);
+                    if (InReach(q, anchor) && InReach(q, other)) lo = f;
+                    else hi = f;
+                }
+                frames[anchor] = Candidate(lo);
+            }
+            FollowProp(anchor);
+            FollowProp(other);
+        }
+
+        // A second painted hand follows the same rigid graphic. Repose its two
+        // sleeve segments from the shoulder, preserving the rest elbow's bend.
+        private void FollowProp(int hand)
+        {
+            int fore = skeleton.joints[hand].parentIndex;
+            int upper = skeleton.joints[fore].parentIndex;
+            V Pivot(int i) => new V(skeleton.joints[i].x, skeleton.joints[i].y);
+            var shoulder = Pivot(upper); var elbow = Pivot(fore); var wrist = Pivot(hand);
+            V start = frames[upper].Apply(shoulder);
+            V end = frames[skeleton.propIndex].Apply(wrist);
+            float a = V.Distance(shoulder, elbow), b = V.Distance(elbow, wrist);
+            float length = Math.Max(.01f, V.Distance(start, end));
+            V unit = (end - start) / length;
+            float along = (length * length + a * a - b * b) / (2 * length);
+            if (length > a + b || length < Math.Abs(a - b)) along = length * a / Math.Max(1, a + b);
+            float heightAtElbow = (float)Math.Sqrt(Math.Max(0, a * a - along * along));
+            V restLine = wrist - shoulder, restArm = elbow - shoulder;
+            float side = restLine.X * restArm.Y - restLine.Y * restArm.X >= 0 ? 1 : -1;
+            V at = start + unit * along + new V(-unit.Y, unit.X) * (heightAtElbow * side);
+            frames[upper] = Frame.Link(shoulder, elbow, start, at);
+            frames[fore] = Frame.Link(elbow, wrist, at, end);
+            frames[hand] = frames[skeleton.propIndex];
         }
 
         // A grounded pole and the gripping hand are one rigid transform, never
@@ -396,6 +483,15 @@ namespace RaidPartyManager.Presentation
                 (b.visibility == 3 && walking) || (b.visibility == 4 && !walking))
                 return new V(layout.rootX, layout.ground);
             if (skeleton.joints[b.jointIndex].planted) return p;
+            if (walking && b.turns != 0)
+            {
+                // Restore the projected ellipse after rotation in the wheel plane.
+                float ratio = Math.Max(.15f, b.planeRatio);
+                V hub = new V(b.px, b.py);
+                V v = p - hub;
+                float t = d * wave * b.turns, x = v.X / ratio;
+                p = hub + new V((x * C(t) - v.Y * S(t)) * ratio, x * S(t) + v.Y * C(t));
+            }
             V q = Point(b.jointIndex, p);
             if (b.hingeIndex >= 0)
             {
