@@ -34,10 +34,14 @@ namespace RaidPartyManager.Presentation
             panel.style.maxHeight = 520;
             var header = PrototypeStyle.Row();
             header.style.alignItems = Align.Center;
+            header.Add(new VisualElement { name = "company-bill", pickingMode = PickingMode.Ignore });
             var title = PrototypeStyle.Text("出售背包物品", 22, PrototypeStyle.Accent);
+            title.AddToClassList("company-heading");
             title.style.flexGrow = 1;
             header.Add(title);
             var balance = PrototypeStyle.Text("", 15, PrototypeStyle.Accent);
+            balance.AddToClassList("toy-inset");
+            balance.AddToClassList("company-chip");
             header.Add(balance);
             panel.Add(header);
             panel.Add(PrototypeStyle.Text($"普通装备和技能书按原价的 {party.ResalePercent}% 回收，Boss 专属物品按普通、高级、终极品质分别回收 100、300、800 金币。", 13, PrototypeStyle.Muted));
@@ -55,7 +59,11 @@ namespace RaidPartyManager.Presentation
             confirm.clicked += Sell;
             confirm.style.flexGrow = 1;
             actions.Add(confirm);
-            actions.Add(PrototypeStyle.Button("返回柜台", "shop-close-sale", CloseSale));
+            actions.Add(PrototypeStyle.Button("返回柜台", "shop-close-sale", () =>
+            {
+                CloseSale();
+                if (RetroMode.Enabled && !ImmersiveRoom.Active) CloseCounter();
+            }));
             panel.Add(actions);
             saleWindow.Add(panel);
             root.Add(saleWindow);
@@ -76,6 +84,7 @@ namespace RaidPartyManager.Presentation
                     var definition = item.Definition;
                     int price = party.ResalePrice(definition);
                     var row = PrototypeStyle.Button("", "sell-item-" + definition.Id, null);
+                    row.AddToClassList("company-offer");
                     row.style.flexDirection = FlexDirection.Row;
                     row.style.alignItems = Align.Center;
                     row.style.minHeight = 43;
@@ -94,6 +103,7 @@ namespace RaidPartyManager.Presentation
                     row.style.flexBasis = 0;
                     line.Add(row);
                     var minus = PrototypeStyle.Button("−", "sell-less-" + definition.Id, null);
+                    minus.AddToClassList("toy-coral");
                     var plus = PrototypeStyle.Button("+", "sell-more-" + definition.Id, null);
                     if (copies.Length > 1) { line.Add(minus); line.Add(plus); }
                     int quantity = 0;
@@ -111,6 +121,8 @@ namespace RaidPartyManager.Presentation
                             else basket.Remove(copies[i].Id);
                         label.text = quantity == 0 ? $"{name}  ×{copies.Length}" : $"✓ {name}　{quantity}/{copies.Length}";
                         PrototypeStyle.Outline(row, quantity > 0 ? PrototypeStyle.Accent : PrototypeStyle.Edge, 3);
+                        row.EnableInClassList("toy-inset", quantity == 0);
+                        row.EnableInClassList("toy-button", quantity > 0);
                         minus.SetEnabled(quantity > 0);
                         plus.SetEnabled(quantity < copies.Length);
                         confirm.SetEnabled(basket.Count > 0);

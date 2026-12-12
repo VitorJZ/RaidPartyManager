@@ -71,7 +71,7 @@ namespace RaidPartyManager.Presentation
             if (paper != null)
             {
                 // The gilt corner flourishes sit inside the outer 180px of the sheet art.
-                sheet.style.backgroundImage = paper;
+                ChildrenInterface.Paint(sheet, paper);
                 sheet.style.unitySliceLeft = sheet.style.unitySliceRight = SheetSlice;
                 sheet.style.unitySliceTop = sheet.style.unitySliceBottom = SheetSlice;
                 sheet.style.unitySliceScale = .34f;
@@ -137,7 +137,7 @@ namespace RaidPartyManager.Presentation
             var art = Art(victory ? "BannerVictory" : "BannerDefeat");
             if (art != null)
             {
-                banner.style.backgroundImage = art;
+                ChildrenInterface.Paint(banner, art);
                 banner.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
             }
             else
@@ -175,7 +175,7 @@ namespace RaidPartyManager.Presentation
             divider.style.marginTop = -1;
             if (Art("Divider") is { } art)
             {
-                divider.style.backgroundImage = art;
+                ChildrenInterface.Paint(divider, art);
                 divider.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
             }
             else
@@ -203,7 +203,7 @@ namespace RaidPartyManager.Presentation
             ribbon.style.height = 250 / aspect;
             if (art != null)
             {
-                ribbon.style.backgroundImage = art;
+                ChildrenInterface.Paint(ribbon, art);
                 ribbon.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
             }
             else
@@ -243,7 +243,7 @@ namespace RaidPartyManager.Presentation
             var frame = Art("LootFrame");
             if (frame != null)
             {
-                slot.style.backgroundImage = frame;
+                ChildrenInterface.Paint(slot, frame);
                 slot.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
             }
             else

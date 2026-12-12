@@ -20,6 +20,7 @@ namespace RaidPartyManager.Presentation
     [Serializable]
     internal sealed class DeskControl
     {
+        [NonSerialized] internal string element;
         public int id;
         public string kind, label, value, detail, art, section, tone, badge, slot;
         public DeskRating[] ratings;
@@ -48,6 +49,11 @@ namespace RaidPartyManager.Presentation
     // Stable IDs belong to the actual view instances. Commands from a dismissed page cannot hit their replacements.
     internal sealed class ImmersiveDesk
     {
+        // The native 8-bit screen also navigates the local-only connection dialog.
+        internal bool LocalScreen;
+        // One local recruiter list per visit. IDs belong to the live market view,
+        // so returning to the town and opening a new market starts at its entrance.
+        private int recruitmentList, closeRecruitmentId;
         sealed class TouchAction
         {
             public int Id;
@@ -97,6 +103,7 @@ namespace RaidPartyManager.Presentation
         readonly Dictionary<int, (string label, Action<string> run)> actions = new();
         static readonly Dictionary<string, string> Pages = new()
         {
+            ["immersive-pairing"] = "联机",
             ["run-settings"] = "设置",
             ["character-codex"] = "图鉴",
             ["party-editor"] = "队伍编辑",
@@ -222,12 +229,15 @@ namespace RaidPartyManager.Presentation
             Walk(scope, "");
             if (bar != null && state.page is ("tavern-room" or "tavern-blackjack-table" or "tavern-holdem-table"))
                 Walk(bar, "");
+            if (LocalScreen) ArrangeTrades(state, root, currentScene);
             return state;
 
             void Walk(VisualElement e, string section)
             {
                 bool pagedChoice = e.ClassListContains("phone-event-choice");
-                if ((!Shown(e) && !pagedChoice) || StageOnly.Contains(e.name ?? "") || e.name is "settings-immersive" or "settings-interactive" ||
+                if ((!Shown(e) && !pagedChoice) || StageOnly.Contains(e.name ?? "") || e.name == "retro-screen" ||
+                    (LocalScreen && e.name == "shop-recruit-price") ||
+                    (!LocalScreen && e.name is "settings-immersive" or "settings-interactive") ||
                     e.name is "earlier-event-options" or "later-event-options" or "town-return-sign" or
                         "shop-item-price" or "shop-counter-hint" or "market-candidate-profile" ||
                     e.name?.StartsWith("town-price-") == true || e is Scroller || e is RepeatButton)
@@ -347,13 +357,14 @@ namespace RaidPartyManager.Presentation
                 switch (e)
                 {
                 case DropdownField d:
-                    Add(For(e).Id, "select", FieldName(d.label, e),
+                    var picker = Add(For(e).Id, "select", FieldName(d.label, e),
                         v =>
                         {
                             if (d.choices.Contains(v))
                                 d.value = v;
                         },
                         disabled, d.value, choices: d.choices.ToArray());
+                    if (LocalScreen) picker.detail = d.formatSelectedValueCallback?.Invoke(d.value);
                     return;
                 case Toggle t:
                     Add(For(e).Id, "toggle", FieldName(string.IsNullOrEmpty(t.label) ? t.text : t.label, e),
@@ -415,8 +426,82 @@ namespace RaidPartyManager.Presentation
             }
         }
 
+        private void ArrangeTrades(DeskState state, VisualElement root, string scene)
+        {
+            var rows = state.controls;
+            void Hide(Predicate<DeskControl> match)
+            {
+                rows.RemoveAll(row =>
+                {
+                    if (!match(row)) return false;
+                    actions.Remove(row.id);
+                    return true;
+                });
+            }
+
+            // The market normally shows its entire stock beside the other facilities.
+            // Give the local list a real exit, independent of the town navigation sign.
+            if (scene == "TalentMarket" && state.page == "stage" && root.Q("town-talent-market") is {} hall)
+            {
+                int id = For(hall).Id;
+                if (recruitmentList == id)
+                {
+                    state.title = "招募队员";
+                    Hide(r => r.id != 0 && r.kind != "candidate");
+                    rows.Add(new DeskControl { id = closeRecruitmentId, element = "market-list-close",
+                        kind = "trade-exit", label = "退出交易" });
+                    actions[closeRecruitmentId] = ("退出交易", _ => recruitmentList = 0);
+                }
+                else if (rows.Exists(r => r.kind == "candidate"))
+                {
+                    Hide(r => r.kind == "candidate");
+                    rows.Insert(0, new DeskControl { id = id, element = "market-list-open",
+                        kind = "button", label = "招募队员" });
+                    actions[id] = ("招募队员", _ =>
+                    {
+                        recruitmentList = id;
+                        closeRecruitmentId = ++nextId;
+                    });
+                }
+                return;
+            }
+
+            string exit = state.page switch
+            {
+                "stage" when scene == "DockShop" => "shop-counter-background",
+                "shop-sale-window" => "shop-close-sale",
+                "shop-fusion-panel" => "shop-close-fusion",
+                "market-dialogue" => "broker-leave",
+                "market-recruit-confirmation" or "super-training-panel" => "dismiss-paper",
+                "crew-contract" when scene == "TalentMarket" => "close-contract",
+                _ => null
+            };
+            if (exit == null) return;
+            var leave = rows.Find(r => r.element == exit);
+            if (leave == null) return;
+
+            // Keep purchases, sales and bargaining intact, even when all offers
+            // have sold out. Do not let a toolbar or a different counter bypass exit.
+            Hide(r => r != leave && (r.toolbar || r.kind == "town-return" ||
+                r.element is "return-event-select" or "leave-shop" or "return-main-menu" or
+                    "shop-counter" or "shop-books-counter" or "shop-fusion-counter" or "dismiss-paper" ||
+                r.element?.StartsWith("route-choice-", StringComparison.Ordinal) == true));
+            rows.Remove(leave);
+            leave.kind = "trade-exit";
+            leave.label = "退出交易";
+            leave.detail = null;
+            if (actions.TryGetValue(leave.id, out var command))
+                actions[leave.id] = (leave.label, value =>
+                {
+                    recruitmentList = 0;
+                    command.run(value);
+                });
+            rows.Add(leave);
+        }
+
         void Decorate(DeskControl control, VisualElement element, string section)
         {
+            control.element = element.name;
             control.section = section;
             if (control.kind is "slot" or "unequip")
                 control.slot = element.name;

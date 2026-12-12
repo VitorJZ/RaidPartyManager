@@ -15,6 +15,7 @@ Shader "RaidPartyManager/Award scenery"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
+            #include "../../Stagecraft/MiniaturePaint.cginc"
 
             half4 _Color;
             float _Curtain;
@@ -39,6 +40,11 @@ Shader "RaidPartyManager/Award scenery"
                     float offset = abs(i.world.x) - lerp(1.0, 5.0, uv.y);
                     float spread = lerp(2.1, .65, uv.y);
                     float light = exp(-offset * offset / (spread * spread)) * (.48 + .48 * uv.y);
+                    if (_RPMChildrenMode > .5)
+                    {
+                        half braid = 1 - smoothstep(.001, .004 + fwidth(uv.y), abs(uv.y - .10 + .027 * cos(phase)));
+                        return half4(MiniatureInk(MiniatureVelvet(.32 + .66 * fold + .22 * light, braid)), 1);
+                    }
                     float3 dye = _Color.rgb * (.42 + .72 * fold) * nap;
                     return half4(dye * (.65 + light) + float3(.09,.055,.018) * light * (.55 + fold), 1);
                 }
@@ -46,6 +52,12 @@ Shader "RaidPartyManager/Award scenery"
                 float key = saturate(dot(n, normalize(float3(-.4,.82,-.52))));
                 float grain = .97 + .03 * cos(52.0 * i.world.x + 4.0 * sin(i.world.y * 18.0 + i.world.z));
                 float gleam = pow(saturate(1.0 - abs(i.uv.y - .52) * 1.8), 4) * .075;
+                if (_RPMChildrenMode > .5)
+                {
+                    half3 paint = MiniatureGouache(MiniatureRGB(_Color.rgb));
+                    paint *= .73 + .29 * smoothstep(.28, .58, key) + gleam;
+                    return half4(MiniatureInk(MiniatureBevel(paint, i.uv)), 1);
+                }
                 return half4(_Color.rgb * (.52 + .49 * key + gleam) * grain, 1);
             }
             ENDCG

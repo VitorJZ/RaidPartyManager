@@ -715,29 +715,36 @@ namespace RaidPartyManager.Tests
             Assert.That(result.Events.Any(e => e.ActionName == "森之印"), Is.False);
         }
 
-        [Test]
-        public void TianGongPiercesEachOccupiedEnemySlotWithoutHittingTeammates()
+        [TestCase(2, false)]
+        [TestCase(3, false)]
+        [TestCase(4, false)]
+        [TestCase(3, true)]
+        public void TianGongPiercesEachEnemyOnceRegardlessOfSize(int slots, bool super)
         {
-            var archer = Unit(Load("TianGong"), "archer", 2);
+            var definition = Load("TianGong");
+            if (super) definition = SuperTraining.Form(definition, definition.BaseStats);
+            var archer = Unit(definition, "archer", 2);
             var ally = Fighter("ally", Side.Party, 1, attack: 0);
-            var elite = Fighter("elite", Side.Enemy, 1, attack: 0, slots: 2);
+            var elite = Fighter("elite", Side.Enemy, 1, attack: 0, slots: slots);
             var rear = Fighter("rear", Side.Enemy, 4, attack: 0);
-            var battle = new BattleSimulator(random: new FixedOrder()).Start(
-                new BattleRequest("piercing", new[] { ally, archer, elite, rear }, 24));
+            var formation = new[] { ally, archer, elite, rear }.Take(slots == 4 ? 3 : 4);
+            var battle = new BattleSimulator(random: new FixedOrder()).Start(new BattleRequest("piercing", formation, 24));
 
             var first = battle.AdvanceRound();
             var arrows = first.Where(entry => entry.ActorId == archer.Id && entry.ActionKind == ActionKind.Attack).ToArray();
-            Assert.That(arrows.Select(entry => entry.TargetId), Is.EqualTo(new[] { elite.Id, elite.Id, rear.Id }));
-            Assert.That(arrows.Select(entry => entry.Amount), Is.EqualTo(new[] { 8, 7, 6 }));
+            var targets = slots == 4 ? new[] { elite.Id } : new[] { elite.Id, rear.Id };
+            Assert.That(arrows.Select(entry => entry.TargetId), Is.EqualTo(targets));
+            Assert.That(arrows.Select(entry => entry.Amount),
+                Is.EqualTo(new[] { 8, 7 }.Take(targets.Length).Select(amount => amount * (super ? 2 : 1))));
             Assert.That(arrows.Select(entry => entry.VisualCue), Is.All.EqualTo(BattleVisualCue.PiercingArrow));
-            Assert.That(arrows.Select(entry => entry.Kind),
-                Is.EqualTo(new[] { BattleEventKind.Action, BattleEventKind.Effect, BattleEventKind.Effect }));
+            Assert.That(arrows[0].Kind, Is.EqualTo(BattleEventKind.Action));
+            Assert.That(arrows.Skip(1).Select(entry => entry.Kind), Is.All.EqualTo(BattleEventKind.Effect));
             Assert.That(first.Concat(battle.AdvanceRound()).Select(entry => entry.Kind), Has.None.EqualTo(BattleEventKind.FormChanged));
         }
 
         [TestCase(false)]
         [TestCase(true)]
-        public void TianGongOnlyTriggersIceRingOnTheFirstSlotOfTheFrontEnemy(bool frontDodges)
+        public void TianGongOnlyTriggersIceRingOnTheFrontEnemy(bool frontDodges)
         {
             var definition = Load("TianGong");
             var ring = new EquipmentDefinition("ice-ring", "寒冰戒指", default, effect: EquipmentEffect.IceRing);
@@ -758,7 +765,7 @@ namespace RaidPartyManager.Tests
                 Is.EqualTo(frontDodges ? Array.Empty<string>() : new[] { elite.Id, neighbor.Id }));
             Assert.That(chills.Select(entry => entry.TargetStatuses), Is.All.EqualTo("寒冷 1"));
             Assert.That(events.Where(entry => entry.ActorId == archer.Id && entry.VisualCue == BattleVisualCue.PiercingArrow)
-                .Select(entry => entry.Amount), Is.EqualTo(frontDodges ? new[] { 0, 0, 8, 7 } : new[] { 8, 7, 6, 5 }));
+                .Select(entry => entry.Amount), Is.EqualTo(frontDodges ? new[] { 0, 8, 7 } : new[] { 8, 7, 6 }));
         }
 
         [TestCase(100, "front", 2)]

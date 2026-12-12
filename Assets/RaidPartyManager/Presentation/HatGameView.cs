@@ -22,6 +22,11 @@ namespace RaidPartyManager.Presentation
         private double began, revealedAt;
         private const double SwapSeconds = .78;
 
+        // Both displays follow the same swap clock, including a resumed round.
+        internal AdventureVisit Visit => originalVisit == run.Current ? originalVisit : null;
+        internal float SwapProgress => moving ? Mathf.Clamp01((float)((Time.unscaledTimeAsDouble - began) / SwapSeconds)) : -1f;
+        internal float RevealProgress => Mathf.SmoothStep(0, 1, Mathf.Clamp01((float)((Time.unscaledTimeAsDouble - revealedAt) / .32f)));
+
         internal HatGameView(AdventureRun run, DockEventStage stage, EncounterData content,
             Action<VisualElement, Func<bool>> collect, EventChoiceRack rack)
         {
@@ -88,7 +93,7 @@ namespace RaidPartyManager.Presentation
             {
                 var visit = run.Current;
                 var swap = visit.HatSwaps[visit.HatStep];
-                float t = Mathf.Clamp01((float)((Time.unscaledTimeAsDouble - began) / SwapSeconds));
+                float t = SwapProgress;
                 // Props on the table move smoothly; stepped cels made the swaps read as a low frame rate.
                 float pose = t;
                 float eased = Mathf.SmoothStep(0, 1, pose);
@@ -105,7 +110,7 @@ namespace RaidPartyManager.Presentation
             }
             if (run.Current.Resolved)
             {
-                float reveal = Mathf.SmoothStep(0, 1, Mathf.Clamp01((float)(Time.unscaledTimeAsDouble - revealedAt) / .32f));
+                float reveal = RevealProgress;
                 for (int slot = 0; slot < hats.Length; slot++)
                 {
                     int id = run.Current.HatPositions[slot];

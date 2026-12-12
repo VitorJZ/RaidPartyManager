@@ -29,6 +29,13 @@ namespace RaidPartyManager.Presentation
             {
                 >= 1 and <= 20 => (SoundCue)((int)SkillWarCry + number - 1),
                 >= 21 and <= 38 => (SoundCue)((int)SkillHookMoonArrow + number - 21),
+                39 when RetroMode.Enabled => SkillCrimsonReap,
+                40 when RetroMode.Enabled => GearCounterHorn,
+                41 when RetroMode.Enabled => SkillStunWave,
+                // Book 42 is a fusion ingredient and cannot be cast.
+                43 when RetroMode.Enabled => GearElvenCharmSave,
+                44 when RetroMode.Enabled => SkillMeridianTransit,
+                45 when RetroMode.Enabled => BossKingSentenceMark,
                 _ => None
             };
         }

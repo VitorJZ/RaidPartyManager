@@ -26,6 +26,8 @@ namespace RaidPartyManager.Presentation
             {
                 var gain = PrototypeStyle.Text($"上场战斗成长　{RatingName(career.LastBattleGrowth)} +1（达到 {career.LastBattleGrowthLevel} 级）", 13, PrototypeStyle.Accent);
                 gain.name = "employee-battle-growth";
+                gain.AddToClassList("toy-button");
+                gain.AddToClassList("company-chip");
                 gain.style.alignSelf = Align.Center;
                 Add(gain);
             }
@@ -49,6 +51,7 @@ namespace RaidPartyManager.Presentation
             foreach (string text in profile.Thoughts)
             {
                 var thought = PrototypeStyle.Text("“" + text + "”", 14, PrototypeStyle.Ink);
+                thought.AddToClassList("company-quote");
                 thought.style.marginBottom = 5;
                 thoughts.Add(thought);
             }
@@ -82,13 +85,20 @@ namespace RaidPartyManager.Presentation
             void Metric(string key, string title, long amount, string tooltip = null, string suffix = "")
             {
                 var tile = new VisualElement { name = "employee-metric", tooltip = tooltip };
+                tile.AddToClassList("toy-paper");
                 tile.style.flexGrow = 1;
                 tile.style.flexBasis = 96;
                 tile.style.minWidth = 96;
                 tile.style.paddingLeft = tile.style.paddingRight = 8;
                 tile.style.paddingTop = tile.style.paddingBottom = 5;
-                tile.Add(PrototypeStyle.Text(title, 12, PrototypeStyle.Muted));
+                // The same labels switch from light text on dark cloth to ink on paper.
+                var caption = PrototypeStyle.Text(title, 12, PrototypeStyle.Muted);
+                caption.style.color = StyleKeyword.Null;
+                caption.AddToClassList("company-metric-label");
+                tile.Add(caption);
                 var number = PrototypeStyle.Text(amount.ToString("N0") + suffix, 20, PrototypeStyle.Ink);
+                number.style.color = StyleKeyword.Null;
+                number.AddToClassList("company-metric-value");
                 number.name = "employee-stat-" + key;
                 tile.Add(number);
                 values.Add(tile);
@@ -98,12 +108,14 @@ namespace RaidPartyManager.Presentation
         private static VisualElement Section(string title, string name)
         {
             var section = new VisualElement { name = name };
-            section.style.backgroundColor = PrototypeStyle.Inset;
+            section.AddToClassList("rpm-inset");
+            section.AddToClassList("toy-inset");
             section.style.marginTop = 9;
             section.style.paddingLeft = section.style.paddingRight = 12;
             section.style.paddingTop = section.style.paddingBottom = 8;
             PrototypeStyle.Outline(section, PrototypeStyle.Edge, 5);
             var heading = PrototypeStyle.Text(title, 16, PrototypeStyle.Accent);
+            heading.AddToClassList("company-heading");
             heading.style.marginBottom = 5;
             section.Add(heading);
             return section;
@@ -123,6 +135,8 @@ namespace RaidPartyManager.Presentation
             description.style.minWidth = 0;
             row.Add(description);
             var progress = PrototypeStyle.Text($"{goal.Progress} / {goal.Target}", 13, PrototypeStyle.Accent);
+            progress.AddToClassList("toy-button");
+            progress.AddToClassList("company-chip");
             progress.style.flexShrink = 0;
             progress.style.marginLeft = 10;
             row.Add(progress);

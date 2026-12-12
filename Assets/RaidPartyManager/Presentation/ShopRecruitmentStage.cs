@@ -113,6 +113,12 @@ namespace RaidPartyManager.Presentation
         internal bool UpdateWheelDrop(float delta)
         {
             if (!RecruitmentDropping || DockPlayhouse.Moving) return false;
+            if (RetroMode.Enabled)
+            {
+                wheelFixture.localPosition = RecruitmentCentre;
+                RecruitmentDropping = false;
+                return true;
+            }
             float previous = dropElapsed;
             dropElapsed += delta;
             float fall = Mathf.Clamp01(dropElapsed / FallDuration);

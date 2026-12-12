@@ -24,6 +24,7 @@ namespace RaidPartyManager.Presentation
             panel.RegisterCallback<GeometryChangedEvent>(_ => PositionPanel());
 
             artwork = new VisualElement { name = "battle-status-tooltip-art", pickingMode = PickingMode.Ignore };
+            artwork.AddToClassList("toy-inset");
             artwork.style.width = artwork.style.height = 76;
             artwork.style.alignSelf = Align.Center;
             artwork.style.backgroundColor = PrototypeStyle.Inset;
@@ -98,8 +99,8 @@ namespace RaidPartyManager.Presentation
             if ((shield || countdown.HasValue) && BattleBadgeArt.Icon(countdown) is { } badge)
                 return badge;
             if (art != null)
-                return new Image { image = art, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore,
-                    style = { flexGrow = 1 } };
+                return ChildrenInterface.Icon(new Image { image = art, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore,
+                    style = { flexGrow = 1 } });
 
             var marker = PrototypeStyle.Text(title.Substring(0, 1), 13, color);
             marker.pickingMode = PickingMode.Ignore;

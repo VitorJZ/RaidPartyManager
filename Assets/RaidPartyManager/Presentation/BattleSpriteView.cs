@@ -40,6 +40,7 @@ namespace RaidPartyManager.Presentation
         private int displayedFrame = -1;
         private float effectProgress = -1f;
         private bool usesExternalEffect;
+        private bool miniatureEffect;
         private bool fullActionPose;
         private readonly SoundCue fallSound;
         private bool pendingFall;
@@ -54,6 +55,10 @@ namespace RaidPartyManager.Presentation
         public StageActorImage Figure => figure;
         public BattleStage Stage { get; }
         public bool IsAlive => alive == true;
+        internal bool IsHit => motion == Motion.Hit;
+        internal bool IsRetreating => retreating;
+        internal float FallAt(double now) => motion == Motion.Death ? Mathf.Clamp01((float)(now - motionStart) / DeathEnds[^1]) : 0;
+        internal float ArrivalAt(double now) => arrivalDuration > 0 ? Mathf.Clamp01((float)(now - arrivalStarted) / arrivalDuration) : 1;
         public bool HasWideAttack => attackSheet != null || specialSheet != null;
         public bool FacesLeft { get; }
         // Squash and stretch about the feet. Stand-in images that replace the body copy it with PoseTranslate.
@@ -135,6 +140,7 @@ namespace RaidPartyManager.Presentation
             displayedFrame = -1;
             actionScale = scale;
             this.usesExternalEffect = usesExternalEffect;
+            miniatureEffect = !usesExternalEffect && ChildrenMode.Enabled;
             fullActionPose = fullPose;
             SetMotion(Motion.Action, now);
             return (SimpleGuard ? 0.16f : impactTime) * scale;
@@ -443,7 +449,8 @@ namespace RaidPartyManager.Presentation
             float fade = Mathf.Sin(Mathf.Clamp01(progress * 1.2f + 0.12f) * Mathf.PI);
             var pen = context.painter2D;
             var center = new Vector2(effects.contentRect.width * (FacesLeft ? 0.28f : 0.72f), effects.contentRect.height * 0.52f);
-            pen.lineWidth = 1.65f;
+            pen.lineWidth = miniatureEffect ? 2.5f : 1.65f;
+            if (miniatureEffect) pen.lineCap = LineCap.Round;
             if (action == ActionKind.Shield)
             {
                 pen.strokeColor = new Color(1f, 0.77f, 0.37f, fade);
@@ -455,7 +462,7 @@ namespace RaidPartyManager.Presentation
             {
                 case Profession.Warrior:
                     pen.strokeColor = new Color(1f, 0.66f, 0.29f, fade);
-                    pen.lineWidth = 2.7f;
+                    pen.lineWidth = miniatureEffect ? 3.5f : 2.7f;
                     Curve(center, new Vector2(-10f, -26f), new Vector2(29f, -11f), new Vector2(8f, 24f));
                     break;
                 case Profession.Mage:
@@ -493,6 +500,11 @@ namespace RaidPartyManager.Presentation
 
             void Spark(Vector2 point, float radius)
             {
+                if (miniatureEffect)
+                {
+                    MiniatureEffects.Star(pen, point, radius, pen.strokeColor);
+                    return;
+                }
                 pen.BeginPath();
                 pen.MoveTo(point + Vector2.up * radius);
                 pen.LineTo(point + Vector2.right * radius * 0.4f);

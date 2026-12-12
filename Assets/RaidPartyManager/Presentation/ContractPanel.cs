@@ -25,13 +25,12 @@ namespace RaidPartyManager.Presentation
             shade.style.alignItems = Align.Center;
             shade.styleSheets.Add(Resources.Load<StyleSheet>("CrewContractPaper"));
             paper = new ScrollView { name = "contract-paper" };
+            paper.AddToClassList("toy-paper");
             paper.style.width = Length.Percent(92);
             paper.style.maxWidth = 640;
             paper.style.maxHeight = Length.Percent(78);
-            paper.style.backgroundColor = (Color)new Color32(242, 211, 141, 255);
             paper.style.paddingLeft = paper.style.paddingRight = 25;
             paper.style.paddingTop = paper.style.paddingBottom = 17;
-            PrototypeStyle.Outline(paper, new Color32(155, 111, 55, 255), 2);
             var heading = PrototypeStyle.Text(title, 23, Seal);
             heading.style.unityFontStyleAndWeight = FontStyle.Bold;
             heading.style.borderBottomWidth = 1;
@@ -52,6 +51,9 @@ namespace RaidPartyManager.Presentation
                 heading.style.flexShrink = 1;
                 heading.style.borderBottomWidth = 0;
                 heading.style.paddingBottom = heading.style.marginBottom = 0;
+                var emblem = new VisualElement { pickingMode = PickingMode.Ignore };
+                emblem.AddToClassList("contract-emblem");
+                header.Add(emblem);
                 header.Add(heading);
                 header.Add(CloseMark(close));
                 paper.hierarchy.Insert(0, header);
@@ -63,6 +65,8 @@ namespace RaidPartyManager.Presentation
         private static Button CloseMark(Action close)
         {
             var dismiss = new Button(close) { name = "dismiss-paper", tooltip = "关闭并返回上一级" };
+            dismiss.AddToClassList("toy-coral");
+            ChildrenInterface.RedrawOnChange(dismiss);
             dismiss.style.width = dismiss.style.height = 30;
             dismiss.style.flexShrink = 0;
             dismiss.style.marginLeft = 10;
@@ -79,8 +83,8 @@ namespace RaidPartyManager.Presentation
                 var pen = context.painter2D;
                 var centre = dismiss.contentRect.center;
                 const float arm = 6f;
-                pen.strokeColor = Seal;
-                pen.lineWidth = 2.2f;
+                pen.strokeColor = ChildrenMode.Enabled ? PrototypeStyle.Ink : Seal;
+                pen.lineWidth = ChildrenMode.Enabled ? 2.8f : 2.2f;
                 pen.lineCap = LineCap.Round;
                 pen.BeginPath();
                 pen.MoveTo(centre + new Vector2(-arm, -arm)); pen.LineTo(centre + new Vector2(arm, arm));

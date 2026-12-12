@@ -58,7 +58,8 @@ namespace RaidPartyManager.Presentation
             bubble.Add(tip);
             var body = new VisualElement { pickingMode = PickingMode.Ignore };
             body.style.backgroundColor = (Color)cream;
-            if (paper != null) body.style.backgroundImage = new StyleBackground(paper);
+            if (paper != null) ChildrenInterface.Paint(body, paper);
+            else body.AddToClassList("toy-paper");
             body.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
             PrototypeStyle.Outline(body, new Color32(120, 76, 46, 255), 12);
             body.style.paddingLeft = body.style.paddingRight = 12;

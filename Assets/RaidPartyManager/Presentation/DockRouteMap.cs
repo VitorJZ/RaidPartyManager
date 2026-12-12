@@ -41,6 +41,7 @@ namespace RaidPartyManager.Presentation
         public DockRouteMap(AdventureRun run, AdventureContentAsset assets, Action<int> enter, bool animateAdvance)
         {
             name = "dock-route";
+            AddToClassList("toy-panel");
             style.flexGrow = 1;
             style.minHeight = 0;
             style.marginTop = 10;
@@ -109,7 +110,7 @@ namespace RaidPartyManager.Presentation
                 pickingMode = PickingMode.Ignore
             };
             icon.style.flexGrow = 1;
-            iconFrame.Add(icon);
+            iconFrame.Add(ChildrenInterface.Icon(icon));
             if (isCurrent)
             {
                 var circle = new VisualElement { name = "route-current-circle", pickingMode = PickingMode.Ignore };

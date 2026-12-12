@@ -10,6 +10,7 @@ namespace RaidPartyManager.Presentation
         private static readonly Dictionary<string, Sprite> sprites = new();
         private readonly SpriteRenderer[] motes = new SpriteRenderer[Count];
         private MeshRenderer owner;
+        private Sprite original, miniature;
         private string artwork;
         private Vector3 centre;
         private int motif;
@@ -42,7 +43,6 @@ namespace RaidPartyManager.Presentation
             effect.owner = body;
             effect.artwork = id;
             effect.motif = Motif(id);
-            effect.enabled = true;
             for (int i = 0; i < Count; i++)
             {
                 if (effect.motes[i] == null)
@@ -52,8 +52,35 @@ namespace RaidPartyManager.Presentation
                     child.transform.SetParent(body.transform, false);
                     effect.motes[i] = child.AddComponent<SpriteRenderer>();
                 }
-                effect.motes[i].sprite = sprite;
             }
+            effect.original = sprite;
+            if (effect.enabled) effect.RefreshInk();
+            else effect.enabled = true;
+        }
+
+        private void OnEnable()
+        {
+            ChildrenMode.Changed += RefreshInk;
+            RefreshInk();
+        }
+
+        private void OnDisable()
+        {
+            ChildrenMode.Changed -= RefreshInk;
+            if (miniature != null) Destroy(miniature);
+            miniature = null;
+        }
+
+        private void RefreshInk()
+        {
+            if (original == null) return;
+            // Only original sprites belong in the global cache. The miniature textures live for one scene.
+            if (miniature != null) Destroy(miniature);
+            var ink = MiniatureInk.Paint(original.texture);
+            miniature = ink == original.texture ? null :
+                Sprite.Create(ink, original.rect, Vector2.one * .5f, original.pixelsPerUnit, 0, SpriteMeshType.FullRect);
+            foreach (var mote in motes)
+                if (mote != null) mote.sprite = miniature != null ? miniature : original;
         }
 
         private static int Motif(string id)
@@ -101,7 +128,7 @@ namespace RaidPartyManager.Presentation
             var icon = new Image { image = texture, pickingMode = PickingMode.Ignore };
             icon.style.height = icon.style.width = 48;
             icon.style.alignSelf = Align.Center;
-            return icon;
+            return ChildrenInterface.Icon(icon);
         }
 
         internal static void Overlay(VisualElement parent, string id)
@@ -115,7 +142,7 @@ namespace RaidPartyManager.Presentation
                 var icon = new Image { image = texture, pickingMode = PickingMode.Ignore };
                 icon.style.position = Position.Absolute;
                 icon.style.width = icon.style.height = Length.Percent(12);
-                parent.Add(icon);
+                parent.Add(ChildrenInterface.Icon(icon));
                 icon.schedule.Execute(() =>
                 {
                     var offset = Motion(motif, index, Time.unscaledTime, out float glow);

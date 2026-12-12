@@ -21,11 +21,13 @@ namespace RaidPartyManager.Presentation
         private const float StampAt = 1.08f, StampLength = .15f;
 
         private readonly VisualElement glow, swashWindow, swash, shadow, seal, burst, lockup;
+        private readonly VisualElement harbour;
         private readonly VisualElement[] characters = new VisualElement[3];
         private readonly (VisualElement window, VisualElement shine, float width)[] glints;
         private readonly Label subtitle;
         private readonly List<Ember> embers = new();
-        private readonly double started = Time.unscaledTimeAsDouble;
+        private double previous;
+        private float elapsed;
         private readonly System.Random random = new(17);
         private float width;
 
@@ -107,18 +109,54 @@ namespace RaidPartyManager.Presentation
                 embers.Add(new Ember { Dot = dot, Born = -100 });
             }
 
+            harbour = new VisualElement { name = "menu-harbour-title", pickingMode = PickingMode.Ignore };
+            harbour.style.position = Position.Absolute;
+            harbour.style.backgroundImage = ChildrenInterface.Art("Title");
+            harbour.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+            harbour.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(72));
+            harbour.generateVisualContent += DrawLights;
+            Add(harbour);
+            RegisterCallback<AttachToPanelEvent>(_ => ChildrenMode.Changed += SwitchTitle);
+            RegisterCallback<DetachFromPanelEvent>(_ => ChildrenMode.Changed -= SwitchTitle);
+            SwitchTitle();
+            schedule.Execute(Tick).Every(1);
+        }
+
+        private void SwitchTitle()
+        {
+            bool toy = ChildrenMode.Enabled;
+            harbour.style.display = toy ? DisplayStyle.Flex : DisplayStyle.None;
+            glow.style.display = lockup.style.display = toy ? DisplayStyle.None : DisplayStyle.Flex;
+            foreach (var ember in embers)
+                ember.Dot.style.display = toy ? DisplayStyle.None : DisplayStyle.Flex;
             Tick();
-            schedule.Execute(Tick).Every(16);
+        }
+
+        private void DrawLights(MeshGenerationContext context)
+        {
+            float t = elapsed;
+            Star(.418f, .045f, 0);
+            Star(.686f, .042f, 2.2f);
+            Star(.478f, .014f, 3.6f);
+
+            void Star(float x, float y, float phase)
+            {
+                float pulse = Mathf.Pow((1 + Mathf.Cos(t * 2.2f + phase)) * .5f, 4);
+                MiniatureEffects.Star(context.painter2D, new Vector2(x, y) * width,
+                    (.004f + .014f * pulse) * width, new Color(1, .96f, .68f, pulse));
+            }
         }
 
         /// <summary>Lays the lockup out for a logo of the given width and returns its height.</summary>
         internal float Fit(float logoWidth)
         {
+            if (width <= 0) previous = Time.unscaledTimeAsDouble;
             width = logoWidth;
             float letteringHeight = width * CalligraphyWidth * CalligraphyAspect;
             float height = width * .42f;
             style.width = width;
             style.height = height;
+            Place(harbour, 0, 0, width, width / 3);
 
             Place(glow, -.12f * width, -.1f * width, 1.25f * width, .66f * width);
             float swashHeight = width * SwashAspect;
@@ -150,7 +188,20 @@ namespace RaidPartyManager.Presentation
         private void Tick()
         {
             if (width <= 0) return;
-            float time = (float)(Time.unscaledTimeAsDouble - started);
+            double now = Time.unscaledTimeAsDouble;
+            elapsed += Mathf.Clamp((float)(now - previous), 0, .05f);
+            previous = now;
+            float time = elapsed;
+            if (harbour.style.display.value == DisplayStyle.Flex)
+            {
+                float t = Phase(time, 0, .54f);
+                float lift = (1 - t) * (1 - t);
+                harbour.style.opacity = Mathf.Min(1, 4 * t);
+                harbour.style.scale = new Scale(Vector2.one * (1 - .19f * lift * Mathf.Cos(5 * t)));
+                harbour.style.translate = new Translate(0, width * (.003f * Mathf.Sin(time * 1.65f) - .055f * lift));
+                harbour.MarkDirtyRepaint();
+                return;
+            }
 
             float brush = EaseOut(Phase(time, .22f, .36f));
             swashWindow.style.width = brush * width * 1.02f;
@@ -245,7 +296,7 @@ namespace RaidPartyManager.Presentation
         {
             var layer = new VisualElement { pickingMode = PickingMode.Ignore };
             layer.style.position = Position.Absolute;
-            layer.style.backgroundImage = new StyleBackground(Resources.Load<Texture2D>("MainMenu/Logo/" + texture));
+            ChildrenInterface.Paint(layer, Resources.Load<Texture2D>("MainMenu/Logo/" + texture));
             return layer;
         }
     }

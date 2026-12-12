@@ -58,12 +58,7 @@ namespace RaidPartyManager.Presentation
         {
             if (stage == null) return;
             stage.Tick(Time.unscaledDeltaTime);
-            if (moving && stage.Framed)
-            {
-                moving = false;
-                if (target is TavernGame game) ShowTable(game);
-                else ShowRoom();
-            }
+            if (moving && stage.Framed) FinishMove();
             for (int i = 0; i < seats.Length; i++)
                 if (seats[i]?.panel != null) stage.PlaceSeat(seats[i], i);
         }
@@ -74,7 +69,7 @@ namespace RaidPartyManager.Presentation
             var view = new VisualElement { name = "tavern-room", pickingMode = PickingMode.Ignore };
             PrototypeStyle.Fill(view);
             room.Add(view);
-            var heading = PrototypeStyle.Text($"{run.RegionName} · 酒馆", 25, PrototypeStyle.Accent);
+            var heading = AdventureWidgets.PlaceHeading($"{run.RegionName} · 酒馆", 25, "adventure-ship");
             heading.name = "tavern-heading";
             heading.pickingMode = PickingMode.Ignore;
             heading.style.position = Position.Absolute;
@@ -124,13 +119,25 @@ namespace RaidPartyManager.Presentation
         private void Move(TavernGame? game)
         {
             target = game;
+            stage.Aim(game);
+            stage.Display(game, games);
+            if (RetroMode.Enabled)
+            {
+                FinishMove();
+                return;
+            }
             moving = true;
             room.Clear();
             var transition = new VisualElement { name = "tavern-transition", pickingMode = PickingMode.Ignore };
             PrototypeStyle.Fill(transition);
             room.Add(transition);
-            stage.Aim(game);
-            stage.Display(game, games);
+        }
+
+        private void FinishMove()
+        {
+            moving = false;
+            if (target is TavernGame game) ShowTable(game);
+            else ShowRoom();
         }
 
         private void ShowTable(TavernGame game)

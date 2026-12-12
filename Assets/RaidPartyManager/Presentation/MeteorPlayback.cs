@@ -42,6 +42,7 @@ namespace RaidPartyManager.Presentation
             tail.generateVisualContent += DrawTail;
             view.Add(tail);
             rock = Sprite("battle-meteor", rockTexture);
+            MiniatureEffects.Accent(rock);
             view.Add(rock);
 
             fragments = new Image[FragmentDirections.Length];

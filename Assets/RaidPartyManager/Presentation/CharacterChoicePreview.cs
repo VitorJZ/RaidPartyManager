@@ -16,8 +16,7 @@ namespace RaidPartyManager.Presentation
             style.position = Position.Absolute;
             style.paddingTop = style.paddingBottom = 10;
             style.paddingLeft = style.paddingRight = 12;
-            style.backgroundColor = (Color)new Color32(31, 33, 43, 255);
-            PrototypeStyle.Outline(this, PrototypeStyle.Accent, 6);
+            AddToClassList("toy-panel");
 
             var headline = PrototypeStyle.Row();
             headline.style.alignItems = Align.Center;

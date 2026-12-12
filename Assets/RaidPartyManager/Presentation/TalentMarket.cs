@@ -71,7 +71,7 @@ namespace RaidPartyManager.Presentation
 
         private void Leave()
         {
-            returnRequested = stage.HasDepartures;
+            returnRequested = !RetroMode.Enabled && stage.HasDepartures;
             if (!returnRequested) topBar.WhenRewardsArrive(AdventureFlow.ReturnFromNode);
         }
 
@@ -86,10 +86,10 @@ namespace RaidPartyManager.Presentation
             header.style.position = Position.Absolute; header.style.top = RunTopBar.Height + 8;
             header.style.left = header.style.right = Length.Percent(10);
             header.style.alignItems = Align.Center;
-            var title = PrototypeStyle.Text("人才市场", 24, PrototypeStyle.Accent);
+            var title = AdventureWidgets.PlaceHeading("人才市场", 24, "adventure-map");
             header.style.justifyContent = Justify.SpaceBetween;
-            title.style.backgroundColor = PrototypeStyle.PanelColor;
-            title.style.paddingLeft = title.style.paddingRight = 10;
+            title.AddToClassList("rpm-caption");
+            title.AddToClassList("market-title");
             header.Add(title);
 
             var empty = PrototypeStyle.Text(NoCandidates, 15, PrototypeStyle.Accent);
@@ -97,7 +97,9 @@ namespace RaidPartyManager.Presentation
             empty.style.position = Position.Absolute;
             empty.style.top = RunTopBar.Height + 52;
             empty.style.left = Length.Percent(10);
-            empty.style.backgroundColor = PrototypeStyle.PanelColor;
+            empty.AddToClassList("rpm-caption");
+            empty.AddToClassList("toy-inset");
+            empty.AddToClassList("company-chip");
             empty.pickingMode = PickingMode.Ignore;
             profile = PrototypeStyle.Text("", 15, PrototypeStyle.Ink);
             profile.name = "market-candidate-profile";
@@ -105,7 +107,8 @@ namespace RaidPartyManager.Presentation
             profile.style.position = Position.Absolute;
             profile.style.paddingLeft = profile.style.paddingRight = 12;
             profile.style.paddingTop = profile.style.paddingBottom = 8;
-            profile.style.backgroundColor = PrototypeStyle.PanelColor;
+            profile.AddToClassList("rpm-caption");
+            profile.AddToClassList("toy-inset");
             profile.pickingMode = PickingMode.Ignore;
             PrototypeStyle.Outline(profile, PrototypeStyle.Edge, 4);
             HideProfile();
@@ -148,7 +151,10 @@ namespace RaidPartyManager.Presentation
                         panel = ContractPanel.Sheet("招募队员", out var paper, Close);
                         panel.name = "market-recruit-confirmation";
                         string offer = isSpecial ? $"{special}，" : "";
-                        paper.Add(ContractPanel.Text($"{offer}花费 {signingPrice} 金币招募{c.Name}。", 17));
+                        var quote = ContractPanel.Text($"{offer}花费 {signingPrice} 金币招募{c.Name}。", 17);
+                        quote.AddToClassList("toy-paper");
+                        quote.AddToClassList("company-slip");
+                        paper.Add(quote);
                         var confirm = PrototypeStyle.Button("确认招募", "confirm-market-recruit", () =>
                         {
                             if (Recruit(0, default, null)) Close();
@@ -222,6 +228,7 @@ namespace RaidPartyManager.Presentation
                 root.Add(dialogue);
             });
             brokerBubble.style.position = Position.Absolute;
+            brokerBubble.AddToClassList("toy-paper");
             brokerBubble.style.width = 142;
             brokerBubble.style.height = 34;
             brokerBubble.style.backgroundColor = (Color)new Color32(255, 241, 212, 255);

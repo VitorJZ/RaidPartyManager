@@ -10,8 +10,6 @@ namespace RaidPartyManager.Presentation
 {
     internal sealed class TavernTable : VisualElement
     {
-        private static readonly Color Wood = new Color32(40, 26, 23, 248);
-        private static readonly Color Brass = new Color32(153, 108, 64, 255);
         private readonly TavernGames games;
         private readonly TavernGame table;
         private readonly IReadOnlyList<CharacterDefinition> opponents;
@@ -36,6 +34,7 @@ namespace RaidPartyManager.Presentation
             pickingMode = PickingMode.Ignore;
 
             actions = new VisualElement();
+            actions.AddToClassList("toy-inset");
             actions.style.position = Position.Absolute;
             actions.style.bottom = Length.Percent(5);
             actions.style.left = actions.style.right = Length.Percent(5);
@@ -43,8 +42,7 @@ namespace RaidPartyManager.Presentation
             actions.style.marginLeft = actions.style.marginRight = StyleKeyword.Auto;
             actions.style.paddingTop = actions.style.paddingBottom = 8;
             actions.style.paddingLeft = actions.style.paddingRight = 11;
-            actions.style.backgroundColor = Wood;
-            PrototypeStyle.Outline(actions, Brass, 6);
+            actions.AddToClassList("adventure-tavern");
             Add(actions);
             Draw();
         }

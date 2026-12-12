@@ -77,7 +77,7 @@ namespace RaidPartyManager.Presentation
             style.transformOrigin = new TransformOrigin(Length.Percent(50), 0);
             if (art.Board != null)
             {
-                style.backgroundImage = art.Board;
+                ChildrenInterface.Paint(this, art.Board);
                 style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
                 style.unitySliceLeft = style.unitySliceRight = art.Side;
                 style.unitySliceTop = art.Top;
@@ -94,7 +94,7 @@ namespace RaidPartyManager.Presentation
             if (art.Ring != null)
                 for (int i = 0; i < 2; i++)
                 {
-                    rings[i] = new Image { image = art.Ring, scaleMode = ScaleMode.StretchToFill, pickingMode = PickingMode.Ignore };
+                    rings[i] = ChildrenInterface.Icon(new Image { image = art.Ring, scaleMode = ScaleMode.StretchToFill, pickingMode = PickingMode.Ignore });
                     rings[i].style.position = Position.Absolute;
                     rings[i].style.bottom = 0;
                     rope.Add(rings[i]);
@@ -169,7 +169,7 @@ namespace RaidPartyManager.Presentation
                 id == "close-event" ? "离开事件" : "返回路线";
             if (icon != null)
             {
-                var emblem = new Image { name = "route-node-icon", image = icon, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                var emblem = ChildrenInterface.Icon(new Image { name = "route-node-icon", image = icon, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore });
                 emblem.style.width = emblem.style.height = 44;
                 sign.Add(emblem);
                 sign.style.left = Length.Percent(50);

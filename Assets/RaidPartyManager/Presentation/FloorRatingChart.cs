@@ -52,6 +52,7 @@ namespace RaidPartyManager.Presentation
             }
             var series = new DropdownField(new[] { string.Empty }.Concat(members.Select(m => m.UnitId)).ToList(),
                 0, id => names[id], id => names[id]) { name = "floor-rating-series", tooltip = "切换全队或成员的评分走势" };
+            series.AddToClassList("adventure-offering");
             series.style.width = 122;
             series.style.marginRight = 10;
             if (series.Q<TextElement>(className: "unity-base-popup-field__text") is { } selection)

@@ -19,6 +19,7 @@ namespace RaidPartyManager.Presentation
             style.alignSelf = Align.Center;
             style.flexDirection = FlexDirection.Row;
             style.backgroundColor = (Color)new Color32(60, 43, 31, 255);
+            AddToClassList("toy-gold");
             style.paddingLeft = style.paddingRight = 5;
             style.paddingTop = style.paddingBottom = 3;
             PrototypeStyle.Outline(this, new Color32(182, 137, 69, 255), 4);
@@ -33,6 +34,7 @@ namespace RaidPartyManager.Presentation
                 window.style.height = DigitHeight;
                 window.style.marginLeft = window.style.marginRight = 1;
                 window.style.backgroundColor = (Color)new Color32(31, 24, 22, 255);
+                window.AddToClassList("toy-inset");
                 previous[i] = Digit(digits[i]);
                 previous[i].style.top = -DigitHeight;
                 current[i] = Digit(digits[i]);

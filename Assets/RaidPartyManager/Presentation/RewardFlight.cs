@@ -23,6 +23,9 @@ namespace RaidPartyManager.Presentation
             var origin = hasSource ? root.WorldToLocal(source.center) : root.contentRect.center;
             float startSize = hasSource ? Mathf.Clamp(Mathf.Min(source.width, source.height), 22, 72) : 52;
             SetPose(origin, startSize, 0);
+            float progress = 0;
+            if (ChildrenMode.Enabled)
+                generateVisualContent += context => MiniatureEffects.Gleam(context.painter2D, contentRect, progress, .56f);
             layer.Add(this);
             double startedAt = Time.unscaledTimeAsDouble + delay;
             var animation = schedule.Execute(Advance).Every(16);
@@ -30,7 +33,7 @@ namespace RaidPartyManager.Presentation
 
             void Advance()
             {
-                float progress = Mathf.Clamp01((float)((Time.unscaledTimeAsDouble - startedAt) / Duration));
+                progress = RetroMode.Enabled ? 1 : Mathf.Clamp01((float)((Time.unscaledTimeAsDouble - startedAt) / Duration));
                 var bounds = destination().worldBound;
                 var target = bounds.width > 0 && bounds.height > 0
                     ? root.WorldToLocal(bounds.center)

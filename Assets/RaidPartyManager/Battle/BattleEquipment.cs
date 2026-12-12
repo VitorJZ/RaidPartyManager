@@ -540,18 +540,17 @@ namespace RaidPartyManager.Battle
             {
                 int falloff = 0;
                 var kind = BattleEventKind.Action;
-                // Only the first occupied slot counts as an attack. The other slots take piercing damage.
+                // One hit per enemy. Only the front enemy counts as the attack target.
                 var reactions = new List<Action>();
                 foreach (var enemy in DirectOpponents(actor).OrderBy(unit => unit.Input.Position).ToArray())
                 {
-                    for (int slot = 0; slot < enemy.Input.Character.PositionSlots && enemy.Health > 0; slot++)
-                    {
-                        if (Hit(actor, enemy, action, kind, reason, falloff: falloff, visual: BattleVisualCue.PiercingArrow,
-                            evaporated: evaporated, firstTarget: kind == BattleEventKind.Action, reactions: reactions,
-                            singleTarget: false, countsAsAttack: kind == BattleEventKind.Action))
-                            falloff++;
-                        kind = BattleEventKind.Effect;
-                    }
+                    if (enemy.Health == 0)
+                        continue;
+                    if (Hit(actor, enemy, action, kind, reason, falloff: falloff, visual: BattleVisualCue.PiercingArrow,
+                        evaporated: evaporated, firstTarget: kind == BattleEventKind.Action, reactions: reactions,
+                        singleTarget: false, countsAsAttack: kind == BattleEventKind.Action))
+                        falloff++;
+                    kind = BattleEventKind.Effect;
                 }
                 foreach (var reaction in reactions)
                     reaction();

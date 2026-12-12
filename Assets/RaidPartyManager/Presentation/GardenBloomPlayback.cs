@@ -26,6 +26,7 @@ namespace RaidPartyManager.Presentation
             PrototypeStyle.Fill(layer);
             seed = Figure(stage, seedArt);
             blossom = Figure(stage, Resources.Load<Texture2D>("StoryEvents/GraveSeed/Bloom"));
+            ChildrenInterface.Icon(blossom);
             gardener = Figure(stage, walk);
             caption = PrototypeStyle.Text("「这朵花是你们种的？那我也跟你们走！」", 20, PrototypeStyle.Ink);
             caption.pickingMode = PickingMode.Ignore;

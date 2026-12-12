@@ -1,0 +1,270 @@
+/* Baseline values for the shared controls. State colours and inventory item art stay inline. */
+.rpm-panel {
+    background-color: #1b1d22;
+    border-width: 1px;
+    border-color: #413e3d;
+    border-radius: 5px;
+}
+.rpm-inset {
+    background-color: #14161b;
+}
+.rpm-caption {
+    background-color: #1b1d22;
+}
+.unity-button.rpm-action {
+    color: #f4eee0;
+    background-color: #302d2b;
+    border-width: 1px;
+    border-color: #413e3d;
+    border-radius: 3px;
+}
+.unity-button.rpm-action.rpm-primary {
+    color: #0f1115;
+    background-color: #e7bf73;
+    border-color: #e7bf73;
+}
+#run-top-bar {
+    background-color: #1d282f;
+    border-bottom-color: #485b5e;
+}
+#contract-paper.toy-paper {
+    background-color: #f2d38d;
+    border-width: 1px;
+    border-color: #9b6f37;
+    border-radius: 2px;
+}
+.settings-parchment {
+    background-image: url("../../Art/UI/Resources/Settings/Scroll.png");
+    -unity-slice-top: 206;
+    -unity-slice-bottom: 186;
+    -unity-slice-left: 30;
+    -unity-slice-right: 30;
+}
+.settings-cog, .contract-emblem, .settings-print {
+    display: none;
+}
+.settings-mode-check {
+    background-color: #921a20;
+}
+
+/* Nine-slice lacquer and wood. Never apply this group to a raw Image or to all Buttons:
+   several transparent buttons are click targets covering a large part of the stage. */
+.miniature-world .rpm-panel,
+.miniature-world .toy-panel,
+.miniature-world .toy-paper,
+.miniature-world #contract-paper.toy-paper,
+.miniature-world .toy-inset,
+.miniature-world #equipment-tooltip,
+.miniature-world #party-replacement,
+.miniature-world #immersive-pairing {
+    background-size: 100% 100%;
+    -unity-slice-top: 100;
+    -unity-slice-bottom: 100;
+    -unity-slice-left: 100;
+    -unity-slice-right: 100;
+    -unity-slice-scale: 0.21px;
+    -unity-background-image-tint-color: white;
+    background-color: transparent;
+    border-color: transparent;
+    border-radius: 0;
+    color: #fff5de;
+}
+.miniature-world .rpm-panel,
+.miniature-world .toy-panel,
+.miniature-world #party-replacement,
+.miniature-world #immersive-pairing {
+    background-image: url("../../Art/MiniatureWorld/Resources/Miniatures/Ui/Panel.png");
+}
+.miniature-world .toy-paper,
+.miniature-world #contract-paper.toy-paper {
+    background-image: url("../../Art/MiniatureWorld/Resources/Miniatures/Ui/Paper.png");
+    color: #3d281d;
+}
+.miniature-world .toy-inset,
+.miniature-world #equipment-tooltip {
+    background-image: url("../../Art/MiniatureWorld/Resources/Miniatures/Ui/Inset.png");
+    -unity-slice-scale: 0.125px;
+}
+.miniature-world #battle-status-tooltip {
+    -unity-slice-scale: 0.16px;
+}
+
+/* Buttons retain the dimensions and hit regions of their original controls. */
+.miniature-world .toy-button,
+.miniature-world .toy-gold,
+.miniature-world .toy-coral,
+.miniature-world .rpm-action.toy-button,
+.miniature-world .rpm-action.toy-gold,
+.miniature-world .rpm-action.toy-coral {
+    background-size: 100% 100%;
+    -unity-slice-top: 86;
+    -unity-slice-bottom: 86;
+    -unity-slice-left: 86;
+    -unity-slice-right: 86;
+    -unity-slice-scale: 0.13px;
+    background-color: transparent;
+    border-color: transparent;
+    border-radius: 0;
+}
+.miniature-world .toy-button {
+    background-image: url("../../Art/MiniatureWorld/Resources/Miniatures/Ui/Button.png");
+    color: #fffae6;
+}
+.miniature-world .toy-gold {
+    background-image: url("../../Art/MiniatureWorld/Resources/Miniatures/Ui/Gold.png");
+    color: #392213;
+}
+.miniature-world .toy-coral {
+    background-image: url("../../Art/MiniatureWorld/Resources/Miniatures/Ui/Coral.png");
+    color: #fff9e4;
+}
+.miniature-world .rpm-action.toy-button,
+.miniature-world .rpm-action.toy-coral {
+    -unity-slice-scale: 0.10px;
+    color: #fff9e4;
+    text-shadow: 0px 1px 1px rgba(17, 29, 50, 0.9);
+}
+.miniature-world .rpm-action.toy-gold {
+    -unity-slice-scale: 0.10px;
+    color: #392213;
+}
+.miniature-world .unity-button.toy-button,
+.miniature-world .unity-button.toy-coral,
+.miniature-world .unity-button.toy-gold {
+    -unity-background-image-tint-color: #e5ebf5;
+}
+.miniature-world .unity-button.toy-button:hover, .miniature-world .unity-button.toy-button:focus,
+.miniature-world .unity-button.toy-coral:hover, .miniature-world .unity-button.toy-coral:focus,
+.miniature-world .unity-button.toy-gold:hover, .miniature-world .unity-button.toy-gold:focus {
+    -unity-background-image-tint-color: white;
+}
+.miniature-world .unity-button.toy-button:active,
+.miniature-world .unity-button.toy-coral:active,
+.miniature-world .unity-button.toy-gold:active {
+    -unity-background-image-tint-color: #b3c0d2;
+}
+.miniature-world #party-editor-header-title {
+    -unity-font-style: bold;
+    text-shadow: 0px 2px 2px #113044;
+}
+.miniature-world #broker-options, .miniature-world #broker-speech {
+    background-color: transparent;
+    border-color: transparent;
+}
+
+/* The same scroll can be open while the player changes the theme. */
+.miniature-world .settings-roller, .miniature-world .settings-brush {
+    display: none;
+}
+.miniature-world .settings-print {
+    display: flex;
+}
+.miniature-world .settings-cog, .miniature-world .contract-emblem {
+    display: flex;
+    flex-shrink: 0;
+    margin-right: 10px;
+    background-size: contain;
+}
+.miniature-world .settings-cog {
+    width: 40px;
+    height: 40px;
+    background-image: url("../../Art/MiniatureWorld/Resources/Miniatures/Ui/Cog.png");
+}
+.miniature-world .contract-emblem {
+    width: 31px;
+    height: 31px;
+    background-image: url("../../Art/MiniatureWorld/Resources/Miniatures/Ui/Scroll.png");
+}
+.miniature-world .settings-volume-row {
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(134, 75, 31, 0.28);
+}
+.miniature-world .settings-art-mode {
+    margin-top: 9px;
+    margin-bottom: 10px;
+    padding-left: 13px;
+    padding-right: 13px;
+}
+.miniature-world .settings-art-mode .unity-toggle__checkmark {
+    background-color: #fff5d2;
+    border-color: #923d25;
+    border-width: 2px;
+    border-radius: 5px;
+}
+
+/* Shared form controls. Leave QR pixels, icons and list entries untouched. */
+.miniature-world #immersive-pairing {
+    -unity-slice-scale: 0.36px;
+}
+.miniature-world #immersive-pairing .unity-base-field__label {
+    color: #ffefce;
+}
+.miniature-world #immersive-pairing .unity-base-field {
+    margin-top: 5px;
+    margin-bottom: 5px;
+}
+.miniature-world #immersive-network-status {
+    margin-top: 6px;
+    margin-bottom: 7px;
+}
+.miniature-world #contract-paper.toy-paper .unity-base-text-field__input,
+.miniature-world #contract-paper.toy-paper .unity-base-popup-field__input,
+.miniature-world #broker-asking .unity-base-text-field__input,
+.miniature-world #immersive-pairing .unity-base-popup-field__input,
+.miniature-world #enemy-formation .unity-base-popup-field__input {
+    color: #352017;
+    background-color: #fff5d2;
+    border-width: 1px;
+    border-color: #b77946;
+    border-top-color: #75442e;
+    border-bottom-color: #e9af62;
+    border-radius: 6px;
+    padding-left: 5px;
+    padding-right: 5px;
+}
+.miniature-world #contract-paper.toy-paper .unity-base-text-field__input:focus,
+.miniature-world #contract-paper.toy-paper .unity-base-popup-field__input:hover,
+.miniature-world #broker-asking .unity-base-text-field__input:focus,
+.miniature-world #immersive-pairing .unity-base-popup-field__input:hover {
+    border-color: #007182;
+    background-color: #fffbea;
+}
+.miniature-world #contract-paper.toy-paper .unity-toggle__checkmark {
+    border-color: #99582c;
+    border-radius: 4px;
+    background-color: #fff4cf;
+    -unity-background-image-tint-color: #793027;
+}
+
+/* Use the narrow stock scroller geometry so scroll ranges and hit areas never change. */
+.miniature-world .unity-scroller,
+.miniature-world .unity-scroller .unity-base-slider__tracker {
+    background-color: #0e3144;
+    border-color: #285366;
+    border-radius: 5px;
+}
+.miniature-world .unity-scroller .unity-base-slider__dragger {
+    background-image: url("../../Art/MiniatureWorld/Resources/Miniatures/Ui/Gold.png");
+    background-size: 100% 100%;
+    -unity-slice-top: 86;
+    -unity-slice-bottom: 86;
+    -unity-slice-left: 86;
+    -unity-slice-right: 86;
+    -unity-slice-scale: 0.06px;
+    -unity-background-image-tint-color: #fae6c3;
+    border-color: transparent;
+    border-radius: 0;
+    background-color: transparent;
+}
+.miniature-world .unity-scroller .unity-base-slider__dragger:hover,
+.miniature-world .unity-scroller .unity-base-slider__dragger:active {
+    -unity-background-image-tint-color: white;
+}
+.miniature-world .unity-scroller .unity-repeat-button {
+    background-color: #edb759;
+    border-color: #a3642c;
+    border-radius: 4px;
+}
+.miniature-world .unity-scroller .unity-repeat-button:hover {
+    background-color: #ffdf8f;
+}

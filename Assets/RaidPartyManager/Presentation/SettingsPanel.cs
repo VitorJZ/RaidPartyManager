@@ -15,7 +15,7 @@ namespace RaidPartyManager.Presentation
         private const string ArtRoot = "Settings/";
         private const float UnrollSeconds = .52f, RollUpSeconds = .26f;
         // Brocade borders of the mounting, in texture pixels, kept unstretched by 9-slicing.
-        private const int SliceTop = 206, SliceBottom = 186, SliceSide = 30, ScrollArtWidth = 988;
+        private const int SliceTop = 206, SliceBottom = 186, ScrollArtWidth = 988;
         private const float RollerAspect = 107f / 1200f;
 
         private static readonly Color Ink = new Color32(34, 26, 22, 255);
@@ -31,6 +31,7 @@ namespace RaidPartyManager.Presentation
         private readonly VisualElement scroll, sheet, content;
         private readonly ScrollView options;
         private readonly Button close;
+        private readonly Toggle mode, retro;
         private readonly Action dismissed;
         private readonly List<(Button button, VisualElement word, VisualElement underline)> actions = new();
         private bool closing;
@@ -57,16 +58,8 @@ namespace RaidPartyManager.Presentation
             sheet.style.marginLeft = sheet.style.marginRight = Length.Percent(4.5f);
             sheet.style.height = 0;
             sheet.style.flexShrink = 0;
-            var paper = Art("Scroll");
-            if (paper.value.texture != null)
-            {
-                sheet.style.backgroundImage = paper;
-                sheet.style.unitySliceTop = SliceTop;
-                sheet.style.unitySliceBottom = SliceBottom;
-                sheet.style.unitySliceLeft = sheet.style.unitySliceRight = SliceSide;
-            }
-            else
-                sheet.style.backgroundColor = (Color)new Color32(226, 212, 184, 255);
+            sheet.AddToClassList("settings-parchment");
+            sheet.AddToClassList("toy-paper");
             scroll.Add(sheet);
             scroll.Add(Roller("settings-roller-bottom"));
 
@@ -78,18 +71,23 @@ namespace RaidPartyManager.Presentation
             content.style.alignItems = Align.Stretch;
             sheet.Add(content);
 
-            var title = Word("设置", 46, Ink, PrototypeStyle.Accent);
-            title.style.alignSelf = Align.Center;
-            title.style.marginBottom = 4;
-            content.Add(title);
+            var header = PrototypeStyle.Row();
+            header.style.alignSelf = Align.Center;
+            header.style.alignItems = Align.Center;
+            header.style.marginBottom = 4;
+            var cog = new VisualElement { pickingMode = PickingMode.Ignore };
+            cog.AddToClassList("settings-cog");
+            header.Add(cog);
+            header.Add(Word("设置", 46, Ink));
+            content.Add(header);
             var rule = Art("Underline");
-            if (rule.value.texture != null)
+            if (rule != null)
             {
                 var stroke = new VisualElement { pickingMode = PickingMode.Ignore };
                 stroke.style.alignSelf = Align.Center;
                 stroke.style.width = 120;
                 stroke.style.height = 20;
-                stroke.style.backgroundImage = rule;
+                ChildrenInterface.Paint(stroke, rule);
                 stroke.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
                 stroke.style.unityBackgroundImageTintColor = new Color(Cinnabar.r, Cinnabar.g, Cinnabar.b, .8f);
                 stroke.style.marginBottom = 12;
@@ -104,6 +102,16 @@ namespace RaidPartyManager.Presentation
             AddVolume("主音量", "master-volume", VolumeChannel.Master);
             AddVolume("背景声", "ambience-volume", VolumeChannel.Ambience);
             AddVolume("音效", "effects-volume", VolumeChannel.Effects);
+            mode = AddMode("儿童模式", "settings-children-mode", "切换迷你世界场景画风", ChildrenMode.Enabled,
+                on => { if (on) RetroMode.Enabled = false; ChildrenMode.Enabled = on; });
+            retro = AddMode("复古模式", "settings-retro-mode", "256×240 像素画面 · 方向键选择，Z 确认，X 返回",
+                RetroMode.Enabled, on => RetroMode.Enabled = on);
+            var styles = PrototypeStyle.Row("art-modes");
+            styles.style.flexShrink = 0;
+            styles.style.justifyContent = Justify.SpaceAround;
+            styles.Add(mode);
+            styles.Add(retro);
+            options.Add(styles);
             #if UNITY_STANDALONE || UNITY_EDITOR
             if (!ImmersiveRoom.InteractiveActive)
                 AddOption("沉浸模式", "settings-immersive", () => ImmersiveRoom.Pair(this));
@@ -131,6 +139,13 @@ namespace RaidPartyManager.Presentation
             content.Add(close);
 
             schedule.Execute(Roll).Every(16);
+            RegisterCallback<AttachToPanelEvent>(evt =>
+            {
+                if (evt.target != this) return;
+                ChildrenMode.Changed += RefreshStyle;
+                RetroMode.Changed += RefreshStyle;
+                RefreshStyle();
+            });
             scroll.RegisterCallback<GeometryChangedEvent>(_ => FitMounting());
             RegisterCallback<GeometryChangedEvent>(_ => FitToScreen());
             RegisterCallback<KeyDownEvent>(evt =>
@@ -141,16 +156,52 @@ namespace RaidPartyManager.Presentation
             });
             RegisterCallback<DetachFromPanelEvent>(evt =>
             {
-                if (evt.target == this) GameAudio.SaveVolumes();
+                if (evt.target != this) return;
+                ChildrenMode.Changed -= RefreshStyle;
+                RetroMode.Changed -= RefreshStyle;
+                GameAudio.SaveVolumes();
             });
+        }
+
+        private Toggle AddMode(string label, string id, string hint, bool current, Action<bool> change)
+        {
+            var toggle = new Toggle
+            {
+                name = id, text = label, tooltip = hint, value = current
+            };
+            toggle.style.alignSelf = Align.Center;
+            toggle.style.minHeight = 35;
+            toggle.AddToClassList("settings-art-mode");
+            toggle.AddToClassList("toy-gold");
+            var caption = toggle.Q<Label>();
+            caption.style.color = Ink;
+            caption.style.fontSize = 17;
+            caption.style.unityFontStyleAndWeight = FontStyle.Bold;
+            var check = toggle.Q(className: Toggle.checkmarkUssClassName);
+            check.style.width = check.style.height = 20;
+            check.style.marginRight = 6;
+            check.AddToClassList("settings-mode-check");
+            toggle.RegisterValueChangedCallback(evt => change(evt.newValue));
+            return toggle;
+        }
+
+        private void RefreshStyle()
+        {
+            mode.SetValueWithoutNotify(ChildrenMode.Enabled && !RetroMode.Enabled);
+            retro.SetValueWithoutNotify(RetroMode.Enabled);
+            foreach (var (button, word, underline) in actions)
+                Letter(button, word, underline, button.ClassListContains("settings-lit"));
+            FitMounting();
+            FitToScreen();
         }
 
         private void AddVolume(string label, string id, VolumeChannel channel)
         {
             var row = PrototypeStyle.Row();
+            row.AddToClassList("settings-volume-row");
             row.style.alignItems = Align.Center;
             row.style.minHeight = 46;
-            row.Add(Word(label, 26, Ink, Ink, 84));
+            row.Add(Word(label, 26, Ink, 84));
 
             var slider = new SliderInt(0, 100) { name = id, value = GameAudio.Volume(channel) };
             slider.style.flexGrow = 1;
@@ -199,9 +250,9 @@ namespace RaidPartyManager.Presentation
             track.style.borderTopWidth = track.style.borderBottomWidth = track.style.borderLeftWidth = track.style.borderRightWidth = 0;
             track.style.height = 10;
             track.style.marginTop = -5;
-            if (stroke.value.texture != null)
+            if (stroke != null)
             {
-                track.style.backgroundImage = stroke;
+                ChildrenInterface.Paint(track, stroke);
                 track.style.unityBackgroundImageTintColor = InkSoft;
             }
             else
@@ -214,9 +265,9 @@ namespace RaidPartyManager.Presentation
             var wash = new VisualElement { pickingMode = PickingMode.Ignore };
             wash.style.position = Position.Absolute;
             wash.style.left = wash.style.top = 0;
-            if (stroke.value.texture != null)
+            if (stroke != null)
             {
-                wash.style.backgroundImage = stroke;
+                ChildrenInterface.Paint(wash, stroke);
                 wash.style.unityBackgroundImageTintColor = Cinnabar;
             }
             else
@@ -231,7 +282,7 @@ namespace RaidPartyManager.Presentation
             dragger.style.backgroundColor = Color.clear;
             dragger.style.borderTopWidth = dragger.style.borderBottomWidth = dragger.style.borderLeftWidth = dragger.style.borderRightWidth = 0;
             var coin = Art("Coin");
-            if (coin.value.texture != null) dragger.style.backgroundImage = coin;
+            if (coin != null) ChildrenInterface.Paint(dragger, coin);
             else
             {
                 dragger.style.backgroundColor = (Color)new Color32(150, 110, 52, 255);
@@ -280,9 +331,11 @@ namespace RaidPartyManager.Presentation
         internal static void MarkDanger(Button button)
         {
             button.AddToClassList("settings-danger");
+            button.RemoveFromClassList("toy-button");
+            button.AddToClassList("toy-coral");
             button.userData = Cinnabar;
             var word = button.Q("settings-lettering");
-            if (word != null) word.style.unityBackgroundImageTintColor = Cinnabar;
+            if (word != null) SetInk(word, ChildrenMode.Enabled ? Color.white : Cinnabar);
         }
 
         internal void AddFeedback(Label message)
@@ -349,9 +402,10 @@ namespace RaidPartyManager.Presentation
             float width = scroll.layout.width;
             if (float.IsNaN(width) || width <= 0) return;
             float sheetWidth = width * .91f, scale = sheetWidth / ScrollArtWidth;
-            sheet.style.unitySliceScale = scale;
-            content.style.paddingTop = SliceTop * scale + 16;
-            content.style.paddingBottom = SliceBottom * scale + 14;
+            bool miniature = ChildrenMode.Enabled;
+            sheet.style.unitySliceScale = miniature ? StyleKeyword.Null : scale;
+            content.style.paddingTop = miniature ? 26 : SliceTop * scale + 16;
+            content.style.paddingBottom = miniature ? 24 : SliceBottom * scale + 14;
             content.style.paddingLeft = content.style.paddingRight = Mathf.Max(24, sheetWidth * .09f);
             foreach (var roller in scroll.Query(className: "settings-roller").ToList())
                 roller.style.height = width * RollerAspect;
@@ -362,12 +416,13 @@ namespace RaidPartyManager.Presentation
         {
             float available = layout.height;
             if (float.IsNaN(available) || available <= 0) return;
-            options.style.maxHeight = Mathf.Max(120, available - 400);
+            options.style.maxHeight = ChildrenMode.Enabled ? Mathf.Max(72, available - 228) : Mathf.Max(120, available - 400);
         }
 
         private Button Entry(string text, string id, Action action, float letteringHeight)
         {
             var button = new Button(action) { name = id, text = text };
+            button.AddToClassList(id == "close-settings" ? "toy-gold" : "toy-button");
             var style = button.style;
             style.backgroundColor = Color.clear;
             style.color = Color.clear;
@@ -383,7 +438,7 @@ namespace RaidPartyManager.Presentation
             underline.style.right = Length.Percent(18);
             underline.style.bottom = -2;
             underline.style.height = letteringHeight * .55f;
-            underline.style.backgroundImage = Art("Underline");
+            ChildrenInterface.Paint(underline, Art("Underline"));
             underline.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
             underline.style.unityBackgroundImageTintColor = new Color(Ink.r, Ink.g, Ink.b, .55f);
             underline.style.opacity = 0;
@@ -392,7 +447,7 @@ namespace RaidPartyManager.Presentation
             Animate(underline, 200, "opacity", "scale");
             button.Add(underline);
 
-            var word = Word(text, letteringHeight, Ink, Cinnabar);
+            var word = Word(text, letteringHeight, Ink);
             word.name = "settings-lettering";
             word.style.position = Position.Absolute;
             word.style.left = word.style.right = 0;
@@ -409,26 +464,35 @@ namespace RaidPartyManager.Presentation
 
             void Light(bool lit)
             {
-                var rest = button.userData is Color danger ? danger : Ink;
-                underline.style.opacity = lit ? 1 : 0;
-                underline.style.scale = new Scale(new Vector2(lit ? 1 : .4f, 1));
-                underline.style.unityBackgroundImageTintColor = lit && button.userData is Color
-                    ? new Color(Cinnabar.r, Cinnabar.g, Cinnabar.b, .6f) : new Color(Ink.r, Ink.g, Ink.b, .55f);
-                SetInk(word, lit ? Cinnabar : rest);
+                button.EnableInClassList("settings-lit", lit);
+                Letter(button, word, underline, lit);
             }
         }
 
-        /// <summary>Brush lettering for <paramref name="text"/>, falling back to a label when no artwork exists.</summary>
-        private static VisualElement Word(string text, float height, Color ink, Color litInk, float width = 0)
+        private static void Letter(Button button, VisualElement word, VisualElement underline, bool lit)
+        {
+            bool miniature = ChildrenMode.Enabled;
+            underline.style.opacity = lit && !miniature ? 1 : 0;
+            underline.style.scale = new Scale(new Vector2(lit ? 1 : .4f, 1));
+            underline.style.unityBackgroundImageTintColor = lit && button.userData is Color
+                ? new Color(Cinnabar.r, Cinnabar.g, Cinnabar.b, .6f) : new Color(Ink.r, Ink.g, Ink.b, .55f);
+            if (miniature)
+                SetInk(word, button.ClassListContains("toy-gold") ? Ink : Color.white);
+            else
+                SetInk(word, lit || button.userData is Color ? Cinnabar : Ink);
+        }
+
+        /// <summary>Keep the ink brush in the original scroll. The toy theatre uses printed labels throughout.</summary>
+        private static VisualElement Word(string text, float height, Color ink, float width = 0)
         {
             var art = Lettering.TryGetValue(text, out string file) ? Resources.Load<Texture2D>(ArtRoot + file) : null;
+            var label = PrototypeStyle.Text(text, Mathf.RoundToInt(height * .62f), ink);
+            label.pickingMode = PickingMode.Ignore;
+            label.style.unityTextAlign = TextAnchor.MiddleCenter;
+            label.style.unityFontStyleAndWeight = FontStyle.Bold;
+            label.style.height = height;
             if (art == null)
             {
-                var label = PrototypeStyle.Text(text, Mathf.RoundToInt(height * .62f), ink);
-                label.pickingMode = PickingMode.Ignore;
-                label.style.unityTextAlign = TextAnchor.MiddleCenter;
-                label.style.unityFontStyleAndWeight = FontStyle.Bold;
-                label.style.height = height;
                 if (width > 0) label.style.width = width;
                 return label;
             }
@@ -436,17 +500,28 @@ namespace RaidPartyManager.Presentation
             word.style.height = height;
             word.style.width = width > 0 ? width : height * art.width / art.height;
             word.style.flexShrink = 0;
-            word.style.backgroundImage = art;
-            word.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
-            word.style.unityBackgroundImageTintColor = ink;
-            Animate(word, 180, "-unity-background-image-tint-color");
+            var brush = new VisualElement { pickingMode = PickingMode.Ignore };
+            brush.AddToClassList("settings-brush");
+            PrototypeStyle.Fill(brush);
+            brush.style.backgroundImage = art;
+            brush.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+            brush.style.unityBackgroundImageTintColor = ink;
+            Animate(brush, 180, "-unity-background-image-tint-color");
+            word.Add(brush);
+            label.AddToClassList("settings-print");
+            word.Add(label);
             return word;
         }
 
         private static void SetInk(VisualElement word, Color ink)
         {
             if (word is Label label) label.style.color = ink;
-            else word.style.unityBackgroundImageTintColor = ink;
+            else
+            {
+                foreach (var layer in word.Children())
+                    if (layer is Label) layer.style.color = ink;
+                    else layer.style.unityBackgroundImageTintColor = ink;
+            }
         }
 
         private static VisualElement Roller(string id)
@@ -456,9 +531,9 @@ namespace RaidPartyManager.Presentation
             roller.style.height = 30;
             roller.style.flexShrink = 0;
             var art = Art("Roller");
-            if (art.value.texture != null)
+            if (art != null)
             {
-                roller.style.backgroundImage = art;
+                ChildrenInterface.Paint(roller, art);
                 roller.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
             }
             else
@@ -469,8 +544,7 @@ namespace RaidPartyManager.Presentation
             return roller;
         }
 
-        private static StyleBackground Art(string file) =>
-            new(Resources.Load<Texture2D>(ArtRoot + file));
+        private static Texture2D Art(string file) => Resources.Load<Texture2D>(ArtRoot + file);
 
         private static void Animate(VisualElement element, int milliseconds, params string[] properties)
         {

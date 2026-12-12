@@ -85,6 +85,7 @@ namespace RaidPartyManager.Presentation
             recruitmentWindow.Add(recruitmentControls);
 
             spinButton = PrototypeStyle.Button("转动转盘", "shop-recruit-draw", DrawRecruit);
+            spinButton.AddToClassList("toy-coral");
             spinButton.style.minHeight = 29;
             spinButton.style.minWidth = 112;
             spinButton.style.marginBottom = 3;
@@ -104,6 +105,8 @@ namespace RaidPartyManager.Presentation
             }
             var hint = PrototypeStyle.Text(RecruitHoldHint, 15, PrototypeStyle.Accent);
             hint.name = "wheel-contract-hint";
+            hint.AddToClassList("toy-inset");
+            hint.AddToClassList("company-chip");
             hint.style.position = Position.Absolute;
             hint.style.left = 18;
             hint.style.top = RunTopBar.Height + (isWheelEvent ? 41 : 10);

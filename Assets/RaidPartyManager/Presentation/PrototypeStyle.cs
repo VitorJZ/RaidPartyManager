@@ -21,11 +21,11 @@ namespace RaidPartyManager.Presentation
         public static readonly Color Trait = new Color32(242, 197, 117, 255);
         public static readonly Color Personality = new Color32(209, 175, 238, 255);
         public static readonly Color Edge = new Color32(65, 62, 61, 255);
-        private static readonly Color ButtonColor = new Color32(48, 45, 43, 255);
 
         public static void ApplySystemFont(VisualElement root, out Font font, out FontAsset fontAsset)
         {
             InterfaceSounds.Bind(root);
+            ChildrenInterface.Bind(root);
             string fontName = Array.Find(Font.GetOSInstalledFontNames(), name => name == "Microsoft YaHei" ||
                 name == "Microsoft YaHei UI" || name == "Noto Sans CJK SC" || name == "PingFang SC");
             font = fontName == null ? null : Font.CreateDynamicFontFromOSFont(fontName, 16);
@@ -39,6 +39,7 @@ namespace RaidPartyManager.Presentation
             if (root != null)
             {
                 InterfaceSounds.Unbind(root);
+                ChildrenInterface.Unbind(root);
                 root.Clear();
                 root.style.unityFontDefinition = StyleKeyword.Null;
             }
@@ -58,11 +59,10 @@ namespace RaidPartyManager.Presentation
         public static VisualElement Panel()
         {
             var panel = new VisualElement();
-            panel.style.backgroundColor = PanelColor;
+            panel.AddToClassList("rpm-panel");
             panel.style.paddingTop = panel.style.paddingBottom = 10;
             panel.style.paddingLeft = panel.style.paddingRight = 11;
             panel.style.marginTop = 10;
-            Outline(panel, Edge, 5);
             return panel;
         }
 
@@ -98,9 +98,9 @@ namespace RaidPartyManager.Presentation
             button.style.minHeight = 26;
             button.style.whiteSpace = WhiteSpace.Normal;
             button.style.marginTop = button.style.marginBottom = 2;
-            button.style.color = emphasized ? Background : Ink;
-            button.style.backgroundColor = emphasized ? Accent : ButtonColor;
-            Outline(button, emphasized ? Accent : Edge, 3);
+            button.AddToClassList("rpm-action");
+            if (emphasized) button.AddToClassList("rpm-primary");
+            button.RegisterCallback<AttachToPanelEvent>(ChildrenInterface.FitButton);
             return button;
         }
 

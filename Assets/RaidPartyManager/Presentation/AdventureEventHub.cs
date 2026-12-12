@@ -224,6 +224,7 @@ namespace RaidPartyManager.Presentation
                         ? "没有队员能履约到明天。请在编队中右击队员续约。" :
                         "请先在队伍编辑中为在场队员安排站位。", 16, PrototypeStyle.Accent);
                     warning.name = "route-entry-message";
+                    warning.AddToClassList("toy-inset");
                     screen.Add(warning);
                 }
                 return false;
@@ -301,7 +302,7 @@ namespace RaidPartyManager.Presentation
         {
             eventWindow.style.display = DisplayStyle.None;
             root.SetEnabled(false);
-            for (float t = 0; t < 1; t += Time.unscaledDeltaTime/.72f)
+            for (float t = 0; t < 1 && !RetroMode.Enabled; t += Time.unscaledDeltaTime/.72f)
             {
                 stage.TellerExit(t);
                 yield return null;
@@ -350,6 +351,7 @@ namespace RaidPartyManager.Presentation
         private static Button Card(VisualElement parent, string title, string description, string name, Texture2D art, Action action, bool strip = false)
         {
             var button = PrototypeStyle.Button("", name, action);
+            button.AddToClassList("toy-button");
             button.style.width = Length.Percent(18.7f); button.style.minWidth = 150;
             button.style.height = 136; button.style.marginLeft = button.style.marginRight = 5;
             button.style.marginBottom = 9; button.style.paddingLeft = button.style.paddingRight = 7;

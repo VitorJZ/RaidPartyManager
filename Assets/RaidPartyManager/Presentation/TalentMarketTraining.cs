@@ -20,7 +20,9 @@ namespace RaidPartyManager.Presentation
             trainerButton.style.justifyContent = Justify.FlexEnd;
             var label = PrototypeStyle.Text("终极训练装置", 14, PrototypeStyle.Accent);
             label.pickingMode = PickingMode.Ignore;
-            label.style.backgroundColor = PrototypeStyle.PanelColor;
+            label.AddToClassList("rpm-caption");
+            label.AddToClassList("toy-inset");
+            label.AddToClassList("company-chip");
             label.style.unityTextAlign = TextAnchor.MiddleCenter;
             trainerButton.Add(label);
             stagePanel.Insert(0, trainerButton);
@@ -38,10 +40,18 @@ namespace RaidPartyManager.Presentation
             paper.Add(body);
             ChoosePair();
 
+            void TrainingNote(string text, int size)
+            {
+                var note = ContractPanel.Text(text, size);
+                note.AddToClassList("toy-paper");
+                note.AddToClassList("company-slip");
+                body.Add(note);
+            }
+
             void ChoosePair()
             {
                 body.Clear();
-                body.Add(ContractPanel.Text("将两名相同的终阶队员合为一名超级队员。每次训练花费50金币。", 16));
+                TrainingNote("将两名相同的终阶队员合为一名超级队员。每次训练花费50金币。", 16);
                 var members = run.Party.Members.ToArray();
                 int pairs = 0;
                 for (int i = 0; i < members.Length; i++)
@@ -66,7 +76,7 @@ namespace RaidPartyManager.Presentation
                 var product = SuperTraining.Form(first.Character, first.Character.BaseStats);
                 var token = SuperAura.Preview(first.Character.Id);
                 if (token != null) body.Add(token);
-                body.Add(ContractPanel.Text($"{product.Name}　Ⅲ阶　装备栏 4　技能栏 2　基础能量 {product.BaseEnergyCapacity}", 18));
+                TrainingNote($"{product.Name}　Ⅲ阶　装备栏 4　技能栏 2　基础能量 {product.BaseEnergyCapacity}", 18);
                 body.Add(ContractPanel.Text($"{first.TraitDescription}　＋　{second.TraitDescription}", 14));
                 body.Add(ContractPanel.Text(product.TraitText, 14));
                 body.Add(ContractPanel.Text(first.Id == second.Id ? "消耗双生契印，按自身面板的两份素材升阶。" : "两人的永久面板相加，员工属性逐项取较高值。第二名队员的装备将回到背包。", 14));
@@ -83,6 +93,8 @@ namespace RaidPartyManager.Presentation
                         continue;
                     }
                     var toggle = new Toggle(book.Name) { name = "keep-" + book.Id, tooltip = book.Description };
+                    toggle.AddToClassList("toy-paper");
+                    toggle.AddToClassList("company-chip");
                     toggle.RegisterValueChangedCallback(evt =>
                     {
                         if (evt.newValue && keep.Count == 2) { toggle.SetValueWithoutNotify(false); return; }

@@ -28,13 +28,19 @@ namespace RaidPartyManager.Presentation
             Add(portrait);
             portrait.schedule.Execute(Pose).Every(40);
             var options = new VisualElement { name = "broker-options" };
+            options.AddToClassList("toy-panel");
             account = PrototypeStyle.Text("", 14, PrototypeStyle.Accent);
+            account.AddToClassList("toy-inset");
+            account.AddToClassList("company-chip");
             options.Add(account);
             choices = new ScrollView();
             options.Add(choices);
             Add(options);
             var speech = new VisualElement { name = "broker-speech" };
-            speech.Add(PrototypeStyle.Text("说书人", 21, PrototypeStyle.Accent));
+            speech.AddToClassList("toy-panel");
+            var speaker = PrototypeStyle.Text("说书人", 21, PrototypeStyle.Accent);
+            speaker.AddToClassList("company-heading");
+            speech.Add(speaker);
             line = PrototypeStyle.Text("", 18, new Color32(255, 241, 220, 255));
             line.name = "broker-line";
             speech.Add(line);
@@ -90,6 +96,7 @@ namespace RaidPartyManager.Presentation
             var member = run.Party.Members.Single(m => m.Id == id);
             long exitCost = run.Party.TransferExitCostFor(id);
             var field = new IntegerField { name = "broker-asking", value = suggested, isDelayed = false };
+            field.AddToClassList("toy-paper");
             choices.Add(PrototypeStyle.Text("我的报价（金币）", 14, PrototypeStyle.Ink));
             choices.Add(field);
             int counter = run.Current.BrokerCounter;

@@ -162,7 +162,7 @@ namespace RaidPartyManager.Presentation
             hasBookArt = cover != null;
             if (hasBookArt)
             {
-                book.style.backgroundImage = cover;
+                ChildrenInterface.Paint(book, cover);
                 book.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
                 book.style.borderTopLeftRadius = book.style.borderTopRightRadius =
                     book.style.borderBottomLeftRadius = book.style.borderBottomRightRadius = 8;
@@ -170,7 +170,7 @@ namespace RaidPartyManager.Presentation
             else
             {
                 book.style.backgroundColor = Leather;
-                book.style.backgroundImage = paper;
+                ChildrenInterface.Paint(book, paper);
                 book.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
                 PrototypeStyle.Outline(book, new Color32(152, 108, 63, 255), 12);
             }
@@ -399,7 +399,7 @@ namespace RaidPartyManager.Presentation
             }
             else if (hasBookArt)
             {
-                book.style.backgroundImage = bookCover;
+                ChildrenInterface.Paint(book, bookCover);
                 book.style.backgroundColor = Color.clear;
                 book.style.borderTopWidth = book.style.borderRightWidth =
                     book.style.borderBottomWidth = book.style.borderLeftWidth = 0;
@@ -409,7 +409,7 @@ namespace RaidPartyManager.Presentation
             else
             {
                 book.style.backgroundColor = Leather;
-                book.style.backgroundImage = paper;
+                ChildrenInterface.Paint(book, paper);
                 book.style.borderTopLeftRadius = book.style.borderTopRightRadius =
                     book.style.borderBottomLeftRadius = book.style.borderBottomRightRadius = 12;
             }
@@ -427,7 +427,8 @@ namespace RaidPartyManager.Presentation
         private void ApplyLeafBackground(ScrollView leaf)
         {
             bool painted = !narrow && hasBookArt;
-            leaf.style.backgroundImage = painted ? StyleKeyword.None : paper;
+            if (painted) leaf.style.backgroundImage = StyleKeyword.None;
+            else ChildrenInterface.Paint(leaf, paper);
             if (painted)
             {
                 leaf.style.backgroundColor = Color.clear;
@@ -493,10 +494,12 @@ namespace RaidPartyManager.Presentation
             searchRow.style.marginTop = 4;
             searchRow.style.marginBottom = 10;
             right.Add(searchRow);
+            searchRow.Add(new VisualElement { name = "company-ledger", pickingMode = PickingMode.Ignore });
             var searchLabel = Write(searchRow, "检索", 13, Brown, serif: true);
             searchLabel.style.marginBottom = 0;
             searchLabel.style.marginRight = 8;
             var searchField = new TextField { name = "codex-search", value = search };
+            searchField.AddToClassList("toy-paper");
             searchField.style.flexGrow = 1;
             searchField.style.minWidth = 0;
             searchField.style.height = 28;
@@ -595,6 +598,7 @@ namespace RaidPartyManager.Presentation
             kicker.style.letterSpacing = 4;
             var title = Write(left, entry.Name, 30, Ink, bold: true, serif: true);
             title.name = "codex-name";
+            if (entry.Character is {} figure) title.userData = figure.Character.Id;
             title.style.letterSpacing = 2;
             title.style.marginTop = 2;
             var stroke = Flourish(120);
@@ -651,6 +655,7 @@ namespace RaidPartyManager.Presentation
             void Stat(string name, string id, int value)
             {
                 var tile = new VisualElement { name = "codex-stat-tile-" + id };
+                tile.AddToClassList("toy-paper");
                 tile.style.flexGrow = 1;
                 tile.style.flexBasis = 0;
                 tile.style.minWidth = 0;
@@ -695,6 +700,8 @@ namespace RaidPartyManager.Presentation
             var head = PrototypeStyle.Row();
             head.style.alignItems = Align.Center;
             head.style.marginTop = 4;
+            head.AddToClassList("toy-paper");
+            head.AddToClassList("company-section");
             var seal = new VisualElement { pickingMode = PickingMode.Ignore };
             seal.style.width = 3;
             seal.style.height = 12;
@@ -808,6 +815,7 @@ namespace RaidPartyManager.Presentation
 
             var wash = new VisualElement { pickingMode = PickingMode.Ignore };
             PrototypeStyle.Fill(wash);
+            wash.AddToClassList("toy-paper");
             wash.style.backgroundColor = Wash;
             wash.style.opacity = selected ? 1 : 0;
             Animate(wash, 140, "opacity");
@@ -836,7 +844,7 @@ namespace RaidPartyManager.Presentation
                 var tinted = new VisualElement { pickingMode = PickingMode.Ignore };
                 tinted.style.width = tinted.style.height = 24;
                 tinted.style.marginRight = 11;
-                tinted.style.backgroundImage = iconTexture;
+                ChildrenInterface.Paint(tinted, iconTexture);
                 tinted.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
                 CenterImage(tinted);
                 tinted.style.unityBackgroundImageTintColor = selected ? Cinnabar : Brown;
@@ -946,7 +954,7 @@ namespace RaidPartyManager.Presentation
                 glyph.style.position = Position.Absolute;
                 glyph.style.left = glyph.style.right = Length.Percent(30);
                 glyph.style.top = glyph.style.bottom = Length.Percent(30);
-                glyph.style.backgroundImage = Art(Icons[(int)entry.Chapter]);
+                ChildrenInterface.Paint(glyph, Art(Icons[(int)entry.Chapter]));
                 glyph.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
                 CenterImage(glyph);
                 glyph.style.unityBackgroundImageTintColor = new Color(Brown.r, Brown.g, Brown.b, .45f);
@@ -954,6 +962,7 @@ namespace RaidPartyManager.Presentation
             }
 
             var plate = new VisualElement { pickingMode = PickingMode.Ignore };
+            plate.AddToClassList("toy-inset");
             plate.style.position = Position.Absolute;
             plate.style.left = plate.style.right = Length.Percent(12);
             plate.style.bottom = Length.Percent(12);
@@ -988,6 +997,7 @@ namespace RaidPartyManager.Presentation
             if (entry.Character is { } numbered) numbers.TryGetValue(numbered.Character.Id, out stable);
             else if (entry.Item is { } numberedItem) numbers.TryGetValue("item:" + numberedItem.Item.Id, out stable);
             var badge = PrototypeStyle.Text(stable > 0 ? "No." + stable.ToString("00") : "", 10, new Color(1f, .93f, .8f));
+            if (stable > 0) badge.AddToClassList("toy-coral");
             badge.pickingMode = PickingMode.Ignore;
             badge.style.position = Position.Absolute;
             badge.style.left = Length.Percent(15);
@@ -1004,7 +1014,7 @@ namespace RaidPartyManager.Presentation
             var frameArt = Art("CodexFrame");
             if (frameArt != null)
             {
-                frame.style.backgroundImage = frameArt;
+                ChildrenInterface.Paint(frame, frameArt);
                 int slice = Mathf.RoundToInt(frameArt.width * FrameSliceFraction);
                 frame.style.unitySliceLeft = frame.style.unitySliceRight = slice;
                 frame.style.unitySliceTop = frame.style.unitySliceBottom = slice;
@@ -1090,7 +1100,7 @@ namespace RaidPartyManager.Presentation
                 var mark = new VisualElement { pickingMode = PickingMode.Ignore };
                 mark.style.width = mark.style.height = 92;
                 mark.style.marginBottom = 12;
-                mark.style.backgroundImage = iconTexture;
+                ChildrenInterface.Paint(mark, iconTexture);
                 mark.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
                 CenterImage(mark);
                 mark.style.unityBackgroundImageTintColor = new Color(Brown.r, Brown.g, Brown.b, .14f);
@@ -1115,7 +1125,7 @@ namespace RaidPartyManager.Presentation
             var frameArt = Art("CodexFrame");
             if (frameArt != null)
             {
-                frame.style.backgroundImage = frameArt;
+                ChildrenInterface.Paint(frame, frameArt);
                 int slice = Mathf.RoundToInt(frameArt.width * FrameSliceFraction);
                 frame.style.unitySliceLeft = frame.style.unitySliceRight = slice;
                 frame.style.unitySliceTop = frame.style.unitySliceBottom = slice;
@@ -1125,6 +1135,7 @@ namespace RaidPartyManager.Presentation
             else
             {
                 frame.style.backgroundColor = new Color(Brown.r, Brown.g, Brown.b, .10f);
+                frame.AddToClassList("toy-paper");
                 PrototypeStyle.Outline(frame, new Color32(103, 65, 43, 90), 4);
             }
             var matte = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -1153,7 +1164,7 @@ namespace RaidPartyManager.Presentation
                 layer.style.position = Position.Absolute;
                 if (titleTexture != null)
                 {
-                    layer.style.backgroundImage = titleTexture;
+                    ChildrenInterface.Paint(layer, titleTexture);
                     layer.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
                     CenterImage(layer);
                 }
@@ -1199,7 +1210,7 @@ namespace RaidPartyManager.Presentation
 
             var shadow = new VisualElement { name = "codex-ribbon-shadow", pickingMode = PickingMode.Ignore };
             shadow.style.position = Position.Absolute;
-            shadow.style.backgroundImage = ribbonTexture;
+            ChildrenInterface.Paint(shadow, ribbonTexture);
             shadow.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
             CenterImage(shadow);
             shadow.style.unityBackgroundImageTintColor = new Color(0f, 0f, 0f, .38f);
@@ -1211,13 +1222,16 @@ namespace RaidPartyManager.Presentation
             silk.style.position = Position.Absolute;
             if (ribbonTexture != null)
             {
-                silk.style.backgroundImage = ribbonTexture;
+                ChildrenInterface.Paint(silk, ribbonTexture);
                 silk.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
                 silk.style.unityBackgroundImageTintColor = new Color(.92f, .9f, .88f);
                 CenterImage(silk);
             }
             else
+            {
+                ChildrenInterface.RedrawOnChange(silk);
                 silk.generateVisualContent += context => DrawRibbon(context, silk);
+            }
             button.Add(silk);
 
             var label = PrototypeStyle.Text(text, 16, new Color(1f, .94f, .82f));
@@ -1282,7 +1296,7 @@ namespace RaidPartyManager.Presentation
             if (rect.width <= 0 || rect.height <= 0) return;
             float width = rect.width, height = rect.height, notch = Mathf.Max(6, height * .09f);
             var pen = context.painter2D;
-            pen.fillColor = ribbonColor;
+            pen.fillColor = ChildrenMode.Enabled ? (Color)new Color32(184, 67, 60, 255) : ribbonColor;
             pen.BeginPath();
             pen.MoveTo(new Vector2(0, 0));
             pen.LineTo(new Vector2(width, 0));
@@ -1342,7 +1356,7 @@ namespace RaidPartyManager.Presentation
             var texture = Art("CodexFlourish");
             if (texture != null)
             {
-                flourish.style.backgroundImage = texture;
+                ChildrenInterface.Paint(flourish, texture);
                 flourish.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
                 CenterImage(flourish);
                 flourish.style.unityBackgroundImageTintColor = tint ?? new Color(Brown.r, Brown.g, Brown.b, .55f);
@@ -1370,7 +1384,7 @@ namespace RaidPartyManager.Presentation
             leaf.style.backgroundColor = Color.clear;
             if (paper != null)
             {
-                leaf.style.backgroundImage = paper;
+                ChildrenInterface.Paint(leaf, paper);
                 leaf.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
             }
             leaf.horizontalScrollerVisibility = ScrollerVisibility.Hidden;

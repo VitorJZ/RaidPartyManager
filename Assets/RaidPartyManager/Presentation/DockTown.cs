@@ -62,8 +62,9 @@ namespace RaidPartyManager.Presentation
             header.style.position = Position.Absolute; header.style.top = RunTopBar.Height + 7; header.style.left = header.style.right = 22;
             header.style.alignItems = Align.Center;
             header.pickingMode = PickingMode.Ignore;
-            var title = PrototypeStyle.Text($"{run.RegionName} · 城镇", 26, PrototypeStyle.Accent);
-            title.style.marginLeft = 16; title.style.flexGrow = 1; header.Add(title);
+            var title = AdventureWidgets.PlaceHeading($"{run.RegionName} · 城镇", 26, "adventure-map");
+            title.style.marginLeft = 16;
+            header.Add(title);
             town.Add(header);
             AdventureFlow.AddServiceNavigation(town, topBar);
             var services = new VisualElement { name = "town-services", pickingMode = PickingMode.Ignore };
@@ -84,9 +85,10 @@ namespace RaidPartyManager.Presentation
             var notice = PrototypeStyle.Text(run.Current.Message, 17, PrototypeStyle.Accent);
             notice.pickingMode = PickingMode.Ignore;
             notice.name = "town-message"; notice.style.position = Position.Absolute;
+            notice.AddToClassList("toy-inset");
             notice.style.left = notice.style.right = 28; notice.style.bottom = Length.Percent(AudienceForeground.ClearancePercent);
             PrototypeStyle.Middle(notice);
-            notice.style.backgroundColor = new Color(0.07f, 0.08f, 0.09f, 0.88f);
+            notice.AddToClassList("adventure-town-note");
             notice.style.paddingLeft = notice.style.paddingRight = 12; notice.style.paddingTop = notice.style.paddingBottom = 9;
             town.Add(notice);
         }

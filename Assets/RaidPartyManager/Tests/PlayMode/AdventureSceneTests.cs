@@ -219,18 +219,36 @@ namespace RaidPartyManager.Tests
             var root = Root<PrototypeSceneMenu>();
             var codex = root.Q<Button>("open-codex");
             var settings = root.Q<Button>("open-settings");
-            var mount = root.Q("menu-board-tag-mounts").worldBound;
-            Assert.That(mount.y, Is.LessThan(root.Q("menu-board").worldBound.yMax));
-            Assert.That(mount.yMax, Is.GreaterThan(root.Q("menu-board-tag-hook").worldBound.y));
+            var route = root.Q<Button>("open-route");
+            Assert.That(route.Q<Image>("open-route-icon").image, Is.Not.Null);
+            Assert.That(codex.Q<Image>("open-codex-icon").image, Is.Not.Null);
+            Assert.That(settings.Q<Image>("open-settings-icon").image, Is.Not.Null);
 
-            bool staggered = false;
-            for (int i = 0; i < 4; i++)
+            bool staggered = false, routeFirst = false, settingsLast = false;
+            float deadline = Time.realtimeSinceStartup + 5;
+            while (Time.realtimeSinceStartup < deadline)
             {
-                yield return new WaitForSecondsRealtime(.12f);
+                yield return null;
                 float difference = Mathf.Abs(codex.style.rotate.value.angle.value - settings.style.rotate.value.angle.value);
                 if (difference > .15f) staggered = true;
+                var first = route.parent.style.opacity.value;
+                var book = codex.parent.style.opacity.value;
+                var last = settings.parent.style.opacity.value;
+                Assert.That(first, Is.GreaterThanOrEqualTo(book));
+                Assert.That(book, Is.GreaterThanOrEqualTo(last));
+                routeFirst |= first > 0 && book == 0;
+                settingsLast |= book > 0 && last == 0;
+                if (last >= 1 && settings.parent.style.scale.value.value.x == 1) break;
             }
             Assert.That(staggered, Is.True);
+            Assert.That(routeFirst && settingsLast, Is.True);
+            Assert.That(route.parent.style.opacity.value, Is.EqualTo(1));
+            Assert.That(settings.parent.style.opacity.value, Is.EqualTo(1));
+            Assert.That(settings.pickingMode, Is.EqualTo(PickingMode.Position));
+            Assert.That(codex.worldBound.xMax, Is.LessThan(settings.worldBound.xMin));
+            Assert.That(settings.worldBound.xMax, Is.LessThanOrEqualTo(root.worldBound.xMax));
+            if (root.layout.width >= root.layout.height)
+                Assert.That(route.worldBound.xMax, Is.LessThan(codex.worldBound.xMin));
 
             codex.Focus();
             Assert.That(codex.style.scale.value.value.x, Is.EqualTo(1.06f).Within(.001f));

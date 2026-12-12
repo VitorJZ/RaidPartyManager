@@ -254,7 +254,7 @@ namespace RaidPartyManager.Presentation
             {
                 var layer = new VisualElement { name = name, pickingMode = PickingMode.Ignore };
                 layer.style.position = Position.Absolute;
-                layer.style.backgroundImage = art;
+                ChildrenInterface.Paint(layer, art);
                 layer.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
                 return layer;
             }

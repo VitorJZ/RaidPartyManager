@@ -133,7 +133,8 @@ namespace RaidPartyManager.Presentation
         {
             FrameCamera();
             if (wideAspect != camera.aspect) CaptureWide();
-            amount = Mathf.MoveTowards(amount, selected.HasValue ? 1 : 0, dt / .65f);
+            float target = selected.HasValue ? 1 : 0;
+            amount = RetroMode.Enabled ? target : Mathf.MoveTowards(amount, target, dt / .65f);
             float t = Mathf.SmoothStep(0, 1, amount);
             float x = TableX[table];
             float distance = Mathf.Max(0, 1.4f - camera.aspect) * 4.8f;

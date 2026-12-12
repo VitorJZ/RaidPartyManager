@@ -109,6 +109,22 @@ namespace RaidPartyManager.Presentation
         internal void Tick(VisualElement panel, float elapsed)
         {
             if (live == null || panel == null) return;
+            // A mode change can happen part way through a normal transition.
+            // Release the travelling copies, then dispatch only a pending hand-off.
+            if (RetroMode.Enabled && (FirstEntrance || cue != Cue.Live))
+            {
+                EndFirstEntrance();
+                if (cue == Cue.Live) return;
+                var pending = move;
+                Clear();
+                SetLive(true);
+                venue.SetMoonVisible(live.Moon);
+                venue.HoistMoon(0);
+                venue.LightTimber(live.Lighting);
+                Mask(panel, false);
+                pending?.Invoke();
+                return;
+            }
             oldSet?.AnimateBackdrop();
             newSet?.AnimateBackdrop();
             if (openingCast != null)

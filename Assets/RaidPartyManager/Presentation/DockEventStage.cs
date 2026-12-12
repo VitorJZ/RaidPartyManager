@@ -188,7 +188,7 @@ namespace RaidPartyManager.Presentation
             chestOpening = Resources.Load<Texture2D>("StoryEvents/ChestOpening");
             openedChest = assets.ChestOpen;
             chestOpen = opened;
-            chest = Flat(Cemetery ? "Graveyard treasure chest" : "Harbour treasure chest",ChestMark,2.64f,2.64f,opened ? assets.ChestOpen : assets.ChestClosed);
+            chest = Flat(Cemetery ? "Graveyard treasure chest" : "Harbour treasure chest",ChestMark,2.64f,2.64f,opened ? assets.ChestOpen : assets.ChestClosed, Surface.PaperProp);
             Shadow(new Vector3(ChestMark.x,0,ChestMark.z),2.48f,1.15f);
             treasureLight = new GameObject("Light from chest").AddComponent<Light>();
             treasureLight.transform.SetParent(stage,false);
@@ -343,7 +343,7 @@ namespace RaidPartyManager.Presentation
                     var markOnTable = foot + Vector3.up * (1.04f * (CaseBaseline[kindIndex] - .5f));
                     caseShadows[i] = Shadow(foot, .97f, .48f, .46f);
                     Dressing.Hinges[caseShadows[i]] = new Vector2(Table.x, Table.z);
-                    cases[i] = Flat("Auction case " + i, markOnTable, 1.04f, 1.04f, strip);
+                    cases[i] = Flat("Auction case " + i, markOnTable, 1.04f, 1.04f, strip, Surface.PaperProp);
                     caseStrips[i] = strip;
                     SetFrame(cases[i], strip, AnimationCels.Count, run.AuctionInspected == i ? AnimationCels.Count - 1 : 0);
                     Dressing.Hinges[cases[i]] = new Vector2(Table.x, Table.z);
@@ -373,7 +373,7 @@ namespace RaidPartyManager.Presentation
                     float greenhouseWidth = greenhouseHeight * greenhouse.width / greenhouse.height;
                     var foot = new Vector3(-1.05f, 0, -2.55f);
                     Shadow(foot, greenhouseWidth * .91f, 1.2f);
-                    Flat("Cemetery greenhouse", foot + Vector3.up * (greenhouseHeight / 2), greenhouseWidth, greenhouseHeight, greenhouse);
+                    Flat("Cemetery greenhouse", foot + Vector3.up * (greenhouseHeight / 2), greenhouseWidth, greenhouseHeight, greenhouse, Surface.PaperProp);
                 }
                 return;
             }
@@ -385,7 +385,7 @@ namespace RaidPartyManager.Presentation
             float x = atTable ? -2.05f : .23f, y = 0, z = atTable ? Table.z+.95f : -2.45f;
             if (lab) { width = .60f; height = width*propArt.height/propArt.width; x = Table.x-1.47f; y = Table.y+.03f; z = Table.z+.15f; }
             if (kind == AdventureEventKind.AscensionTrial) y = .24f;
-            var prop = Flat("Event prop " + kind,new Vector3(x,y+height*.5f,z),width,height,propArt);
+            var prop = Flat("Event prop " + kind,new Vector3(x,y+height*.5f,z),width,height,propArt, Surface.PaperProp);
             if (y == 0) Shadow(new Vector3(x,0,z),width*.91f,.52f);
             if (cemetery)
             {
@@ -507,7 +507,7 @@ namespace RaidPartyManager.Presentation
             var hinge = new Vector2(Table.x,Table.z);
             for (int i = 0; i < hats.Length; i++)
             {
-                hats[i] = Flat("Trick hat " + i, Table, 1f, .64f, hatArt);
+                hats[i] = Flat("Trick hat " + i, Table, 1f, .64f, hatArt, Surface.PaperProp);
                 // Trim the transparent margin so the painted brim touches the felt.
                 hats[i].GetPropertyBlock(properties);
                 properties.SetVector("_MainTex_ST", new Vector4(.95f,.61f,.025f,.195f));
@@ -585,7 +585,8 @@ namespace RaidPartyManager.Presentation
             if (DockPlayhouse.Moving) return;
             if (revealUntil >= 0 && Time.unscaledTime >= revealUntil) returningWide = true;
             // Complete the reverse shot before the outgoing props fold onto the turntable.
-            zoom = Mathf.MoveTowards(zoom, returningWide ? 0 : 1, Time.unscaledDeltaTime / .82f);
+            float targetZoom = returningWide ? 0 : 1;
+            zoom = RetroMode.Enabled ? targetZoom : Mathf.MoveTowards(zoom, targetZoom, Time.unscaledDeltaTime / .82f);
             if (zoom == 0 && returningWide)
             {
                 camera.transform.SetPositionAndRotation(wideEye,wideRotation);
