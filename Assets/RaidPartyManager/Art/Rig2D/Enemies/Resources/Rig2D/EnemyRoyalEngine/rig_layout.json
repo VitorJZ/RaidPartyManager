@@ -118,7 +118,7 @@
         "prepare": -0.042,
         "cast": 0.012,
         "specialPrepare": -0.043,
-        "specialCast": 0.032,
+        "specialCast": 0.019,
         "stagger": -0.164,
         "recover": -0.023,
         "secondary": 0.14,
@@ -163,12 +163,13 @@
         "walk": 0.018,
         "lead": 1.55,
         "prepare": 0.095,
-        "cast": 0.063,
-        "specialCast": -0.075,
+        "cast": 0.073,
+        "specialCast": -0.25,
         "stagger": -0.146,
         "secondary": 0.54,
         "sink": 0.18,
-        "fall": 0.16
+        "fall": 0.16,
+        "specialPrepare": 0.061
       },
       {
         "id": "trim",
@@ -185,7 +186,7 @@
         "secondary": 0.8,
         "sink": 0.14,
         "fall": 0.047,
-        "specialCast": 0.038
+        "specialCast": 0.17
       },
       {
         "id": "chimney",
@@ -198,7 +199,8 @@
         "lead": 0.62,
         "stagger": -0.027,
         "secondary": 0.72,
-        "cast": -0.01
+        "cast": -0.01,
+        "specialCast": -0.041
       },
       {
         "id": "wh1",

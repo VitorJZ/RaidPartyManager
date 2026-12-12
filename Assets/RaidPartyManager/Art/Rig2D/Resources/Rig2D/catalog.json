@@ -82,6 +82,8 @@
     "EnemyForkFisher",
     "EnemyLanternMoth",
     "EnemyMudEel",
+    "EnemyOathlineGuard",
+    "EnemyRearHunter",
     "EnemyBoneHyena",
     "EnemyBoneLantern",
     "EnemyBoneNun",
@@ -93,6 +95,7 @@
     "EnemyFrostRevenant",
     "EnemyFuneralDrummer",
     "EnemyGraveDigger",
+    "EnemyGraveFern",
     "EnemyGraveShoveler",
     "EnemyMistWraith",
     "EnemyPhosphorWisp",
@@ -102,12 +105,18 @@
     "EnemySplitCoffin",
     "EnemyStitchServant",
     "EnemyTombShield",
+    "EnemyVigilCrossbow",
+    "EnemyWaxAttendant",
     "EnemyBogieHound",
     "EnemyCabinetMaw",
+    "EnemyCivicNurse",
+    "EnemyCokeBoar",
     "EnemyInkScribe",
     "EnemyKilnTender",
     "EnemyLensSurveyor",
     "EnemyLuggageCrane",
-    "EnemyPhonoHerald"
+    "EnemyMailSphere",
+    "EnemyPhonoHerald",
+    "EnemyPorcelainConductor"
   ]
 }

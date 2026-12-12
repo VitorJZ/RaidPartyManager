@@ -20,6 +20,7 @@
   "skeleton": {
     "feet": [
       {
+        "arched": false,
         "thigh": "hip_lf",
         "boot": "lf",
         "hx": 848,
@@ -53,9 +54,12 @@
           1703,
           516,
           1716
-        ]
+        ],
+        "raise": 0.062,
+        "reach": 0.017
       },
       {
+        "arched": false,
         "thigh": "hip_rf",
         "boot": "rf",
         "hx": 1024,
@@ -89,9 +93,12 @@
           1711,
           793,
           1721
-        ]
+        ],
+        "raise": 0.141,
+        "reach": 0.106
       },
       {
+        "arched": false,
         "thigh": "hip_lh",
         "boot": "lh",
         "hx": 1464,
@@ -128,6 +135,7 @@
         ]
       },
       {
+        "arched": false,
         "thigh": "hip_rh",
         "boot": "rh",
         "hx": 1556,
@@ -182,9 +190,9 @@
         "walk": 0.022,
         "lead": 0.26,
         "prepare": -0.072,
-        "cast": 0.105,
-        "specialPrepare": -0.043,
-        "specialCast": 0.032,
+        "cast": 0.134,
+        "specialPrepare": 0.14,
+        "specialCast": -0.196,
         "stagger": -0.164,
         "recover": -0.023,
         "secondary": 0.14,
@@ -257,12 +265,13 @@
         "walk": 0.018,
         "lead": 1.55,
         "prepare": -0.2,
-        "cast": 0.125,
-        "specialCast": -0.075,
-        "stagger": -0.146,
+        "cast": 0.167,
+        "specialCast": -0.655,
+        "stagger": -0.156,
         "secondary": 0.54,
         "sink": 0.18,
-        "fall": 0.31
+        "fall": 0.31,
+        "specialPrepare": 0.37
       },
       {
         "id": "tail",
@@ -279,7 +288,7 @@
         "secondary": 0.8,
         "sink": 0.14,
         "fall": -0.12,
-        "specialCast": 0.038
+        "specialCast": 0.39
       },
       {
         "id": "crown",
@@ -292,7 +301,8 @@
         "lead": 0.62,
         "stagger": -0.12,
         "secondary": 0.72,
-        "cast": -0.01
+        "cast": -0.01,
+        "specialCast": 0.001
       },
       {
         "id": "mane",
@@ -309,7 +319,7 @@
         "secondary": 0.8,
         "sink": 0.14,
         "fall": 0.047,
-        "specialCast": 0.038
+        "specialCast": 0.071
       }
     ],
     "positionX": 1164,

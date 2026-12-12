@@ -54,7 +54,9 @@
           1681,
           170,
           1681
-        ]
+        ],
+        "raise": 0.147,
+        "reach": 0.033
       },
       {
         "arched": true,
@@ -239,7 +241,9 @@
           1654,
           789,
           1711
-        ]
+        ],
+        "raise": 0.096,
+        "reach": 0.027
       },
       {
         "arched": true,
@@ -336,7 +340,7 @@
         "prepare": -0.072,
         "cast": 0.048,
         "specialPrepare": -0.043,
-        "specialCast": 0.032,
+        "specialCast": -0.09,
         "stagger": -0.164,
         "recover": -0.023,
         "secondary": 0.14,
@@ -456,23 +460,6 @@
         "inherit": 1
       },
       {
-        "id": "head",
-        "parent": "chest",
-        "x": 980,
-        "y": 370,
-        "inherit": 1,
-        "idle": 0.017,
-        "walk": 0.018,
-        "lead": 1.55,
-        "prepare": 0.095,
-        "cast": 0.073,
-        "specialCast": -0.075,
-        "stagger": -0.146,
-        "secondary": 0.54,
-        "sink": 0.18,
-        "fall": 0.32
-      },
-      {
         "id": "torso",
         "parent": "chest",
         "x": 1009,
@@ -481,11 +468,30 @@
         "idle": 0.008,
         "walk": 0.015,
         "prepare": -0.091,
-        "cast": 0.067,
-        "specialCast": 0.031,
+        "cast": 0.073,
+        "specialCast": -0.217,
         "stagger": -0.11,
         "sink": 0.12,
-        "fall": 0.4
+        "fall": 0.33,
+        "specialPrepare": 0.102
+      },
+      {
+        "id": "head",
+        "parent": "torso",
+        "x": 980,
+        "y": 370,
+        "inherit": 1,
+        "idle": 0.017,
+        "walk": 0.018,
+        "lead": 1.55,
+        "prepare": 0.056,
+        "cast": -0.117,
+        "specialCast": 0.189,
+        "stagger": -0.146,
+        "secondary": 0.54,
+        "sink": 0.18,
+        "fall": 0.17,
+        "specialPrepare": 0.08
       },
       {
         "id": "fore",
@@ -497,12 +503,12 @@
         "walk": 0.06,
         "lead": 0.77,
         "prepare": -0.14,
-        "cast": 0.26,
+        "cast": 0.308,
         "stagger": -0.14,
         "secondary": 0.45,
         "sink": 0.14,
         "fall": 0.3,
-        "specialCast": 0.22,
+        "specialCast": -0.74,
         "recover": -0.05,
         "specialPrepare": -0.18
       },
@@ -516,12 +522,12 @@
         "walk": -0.09,
         "lead": 0.77,
         "prepare": 0.21,
-        "cast": -0.21,
+        "cast": -0.13,
         "stagger": -0.14,
         "secondary": 0.45,
         "sink": 0.14,
         "fall": -0.33,
-        "specialCast": 0.07
+        "specialCast": 0.36
       },
       {
         "id": "hair",
@@ -1517,7 +1523,7 @@
       "scaleX": 1,
       "scaleY": 1,
       "strength": 1,
-      "parent": "body",
+      "parent": "torso",
       "atlasX": 2389,
       "atlasY": 1911,
       "atlasW": 319,
