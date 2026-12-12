@@ -25,6 +25,7 @@ namespace RaidPartyManager.Presentation
         public float x = 0, y = 0, inherit = 1, lead = 0, idle = 0, walk = 0;
         public float prepare = 0, cast = 0, flick = 0, stagger = 0, sink = 0, fall = 0;
         public float specialPrepare = 0, specialCast = 0, recover = 0, secondary = 0;
+        public bool keepAboveFloor = false, planted = false;
         [NonSerialized] internal int parentIndex;
     }
 
@@ -132,6 +133,11 @@ namespace RaidPartyManager.Presentation
             }
             foreach (var b in data.layers)
             {
+                b.hingeIndex = -1;
+                if (!string.IsNullOrEmpty(b.hinge) &&
+                    (!names.TryGetValue(b.hinge, out b.hingeIndex) || r.joints[b.hingeIndex].parentIndex < 0 ||
+                     !(b.hingeRadius > 0 && b.hingeRadius <= data.span &&
+                       Math.Abs(b.hingeX) <= 1.01f && Math.Abs(b.hingeY) <= 1.01f))) return false;
                 if (string.IsNullOrEmpty(b.joint) || !names.TryGetValue(b.joint, out b.jointIndex) ||
                     !(Math.Abs(b.flow) <= 2.0f && Math.Abs(b.tipX) <= data.width * 2 && Math.Abs(b.tipY) <= data.height * 2))
                     return false;
@@ -269,7 +275,7 @@ namespace RaidPartyManager.Presentation
                 float deepest = float.MinValue;
                 foreach (var b in layout.layers)
                 {
-                    if (b.contactHull == null || b.flow != 0 || b.role == RigRole.Lids || b.jointIndex == skeleton.propIndex) continue;
+                    if (b.contactHull == null || b.flow != 0 || b.role == RigRole.Lids || b.visibility == 4 || skeleton.joints[b.jointIndex].planted || b.jointIndex == skeleton.propIndex || skeleton.joints[b.jointIndex].keepAboveFloor) continue;
                     var h = b.contactHull;
                     for (int n = 0; n + 1 < h.Length; n += 2)
                     {
@@ -279,6 +285,74 @@ namespace RaidPartyManager.Presentation
                 }
                 if (deepest > float.MinValue) collapse.Offset.Y += layout.ground - deepest;
             }
+            for (int i = 0; i < frames.Length; i++)
+                if (skeleton.joints[i].keepAboveFloor) SettleProp(i);
+        }
+
+        // A grounded pole and the gripping hand are one rigid transform, never
+        // an independent tip clamp. Use the elbow if a rotation alone is insufficient.
+        private void SettleProp(int index)
+        {
+            var wrist = skeleton.joints[index];
+            V pivot = new V(wrist.x, wrist.y);
+            var frame = frames[index];
+            V at = frame.Apply(pivot);
+            for (int pass = 0; pass < 2; pass++)
+            {
+                V centre = collapse.Apply(at);
+                float angle = frame.Angle + collapse.Angle;
+                float Depth(float change)
+                {
+                    float c = C(angle + change), s = S(angle + change), result = 0;
+                    foreach (var layer in layout.layers)
+                    {
+                        if (layer.jointIndex != index || layer.contactHull == null) continue;
+                        var hull = layer.contactHull;
+                        for (int j = 0; j < hull.Length; j += 2)
+                            result = Math.Max(result, centre.Y + (hull[j] - pivot.X) * s +
+                                (hull[j + 1] - pivot.Y) * c - layout.ground);
+                    }
+                    return result;
+                }
+                float best = Depth(0);
+                if (best < .5f) break;
+                float delta = 0, limit = .16f + .95f * Ease(.08f, .65f, folded);
+                for (int j = 1; j <= 20; j++)
+                {
+                    float offset = limit * j / 20;
+                    float pos = Depth(offset), neg = Depth(-offset);
+                    float value = Math.Min(pos, neg);
+                    if (value >= best) continue;
+                    best = value;
+                    delta = pos < neg ? offset : -offset;
+                    if (value < .5f) break;
+                }
+                if (delta != 0 && best < .5f)
+                {
+                    // Refine to subpixel accuracy, avoiding angular steps in slow playback.
+                    float lo = 0, hi = delta;
+                    for (int n = 0; n < 8; n++)
+                    {
+                        float mid = (lo + hi) * .5f;
+                        if (Depth(mid) > .25f) lo = mid; else hi = mid;
+                    }
+                    delta = hi;
+                }
+                frame = Frame.Around(pivot, at, frame.Angle + delta);
+                if (best < .5f || pass != 0 || wrist.parentIndex < 0) break;
+                int fore = wrist.parentIndex;
+                var elbow = skeleton.joints[fore];
+                V ep = new V(elbow.x, elbow.y), worldElbow = frames[fore].Apply(ep);
+                V arm = centre - collapse.Apply(worldElbow);
+                float rotation = Math.Min(.73f, best / Math.Max(.04f * height, Math.Abs(arm.X)));
+                if (arm.X > 0) rotation = -rotation;
+                var raised = Frame.Around(ep, worldElbow, frames[fore].Angle + rotation);
+                if (collapse.Apply(raised.Apply(pivot)).Y >= centre.Y) break;
+                frames[fore] = raised;
+                at = raised.Apply(pivot);
+                frame = Frame.Around(pivot, at, frame.Angle);
+            }
+            frames[index] = frame;
         }
 
         private V Point(int i, V p)
@@ -288,7 +362,7 @@ namespace RaidPartyManager.Presentation
             if (leg < 0) return steps[-leg - 1].FootPoint(p);
             return frames[i].Apply(p);
         }
-        internal V Joint(int i, V point) => collapse.Apply(Point(i, point));
+        internal V Joint(int i, V point) => skeleton.joints[i].planted ? point : collapse.Apply(Point(i, point));
         internal V Prop(V p) => skeleton.propIndex < 0 ? p : Joint(skeleton.propIndex, p);
         internal V Contact(int n, bool heel)
         {
@@ -317,7 +391,17 @@ namespace RaidPartyManager.Presentation
             if ((b.visibility == 1 && Blink >= .5f) || (b.visibility == 2 && Blink < .5f) ||
                 (b.visibility == 3 && walking) || (b.visibility == 4 && !walking))
                 return new V(layout.rootX, layout.ground);
+            if (skeleton.joints[b.jointIndex].planted) return p;
             V q = Point(b.jointIndex, p);
+            if (b.hingeIndex >= 0)
+            {
+                // Use one continuous field across the independently painted overlap.
+                // This keeps a large cuff or elbow guard from making a second arm.
+                var elbow = skeleton.joints[b.hingeIndex];
+                float along = (p.X - elbow.x) * b.hingeX + (p.Y - elbow.y) * b.hingeY;
+                float mix = Ease(-b.hingeRadius, b.hingeRadius, along);
+                q = V.Lerp(Point(elbow.parentIndex, p), Point(b.hingeIndex, p), mix);
+            }
             // The proximal tab is tucked into the sleeve. Only that hidden side
             // follows the forearm; the palm and fingers share the rigid prop frame.
             if (b.wristTab > 0)
@@ -350,6 +434,13 @@ namespace RaidPartyManager.Presentation
                 }
             }
             q = collapse.Apply(q);
+            if (b.role == RigRole.Chain && b.pin > 0)
+            {
+                // The opposite end is anchored to the grounded carriage.
+                V axis = new V(b.tipX - b.px, b.tipY - b.py);
+                float t = U(V.Dot(p - new V(b.px, b.py), axis) / Math.Max(1, axis.LengthSquared()));
+                q = V.Lerp(q, p, Ease(.04f, b.pin, t));
+            }
             if (folded > 0 && b.flow != 0)
             {
                 float edge = layout.ground - height * .056f;

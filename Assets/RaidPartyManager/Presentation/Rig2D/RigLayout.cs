@@ -93,7 +93,10 @@ namespace RaidPartyManager.Presentation
         public string file = "", parent = "", bone = "", joint = "";
         public float flow = 0, tipX = 0, tipY = 0, wristTab = 0;
         public int visibility = 0;
-        [NonSerialized] internal int jointIndex;
+        // Both overlapping sleeve cels can use the same soft elbow band.
+        public string hinge = "";
+        public float hingeX = 0, hingeY = 0, hingeRadius = 0;
+        [NonSerialized] internal int jointIndex, hingeIndex;
         public int order = 0, x = 0, y = 0, w = 0, h = 0;
         public int atlasX = 0, atlasY = 0, atlasW = 0, atlasH = 0;
         public int cols = 0, rows = 0;
