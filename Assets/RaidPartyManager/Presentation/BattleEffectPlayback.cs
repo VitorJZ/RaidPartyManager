@@ -10,6 +10,8 @@ namespace RaidPartyManager.Presentation
         private readonly VisualElement view;
         private readonly bool fullBody;
         private readonly bool rebirth;
+        private readonly bool warCry;
+        private readonly float lift;
         private readonly Image itemIcon;
         private readonly int equipmentLane;
         private readonly AttackSignatureImage signatureImage;
@@ -21,6 +23,8 @@ namespace RaidPartyManager.Presentation
         public string TargetId { get; }
         public string SkillBookId { get; }
         public EquipmentEffect Equipment { get; }
+        internal string Reaction { get; }
+        internal bool IsFeedback => Reaction != null;
 
         public BattleEffectPlayback(string targetId, Texture2D atlas, double now, float scale, string skillBookId = null, bool charm = false,
             EquipmentEffect equipment = EquipmentEffect.None, Texture2D icon = null, int equipmentLane = 0, bool rebirth = false)
@@ -34,6 +38,20 @@ namespace RaidPartyManager.Presentation
             bool isEquipment = equipment != EquipmentEffect.None;
             bool isSkill = skillBookId != null;
             fullBody = isSkill || charm || isEquipment;
+            if (isSkill)
+            {
+                // Telegraphs sit above the actor. The later lightning strike still
+                // lands at the victim's body, even though it uses the same book.
+                string book = EquipmentDefinition.ArtworkId(skillBookId);
+                warCry = book == "skill-book-01";
+                lift = book switch
+                {
+                    "skill-book-15" => .54f,
+                    "skill-book-17" => .12f,
+                    "skill-book-30" when atlas.name == "ThunderGathering" => .58f,
+                    _ => 0
+                };
+            }
             frameCount = isSkill ? Mathf.Max(1, atlas.width / atlas.height) : AnimationCels.Count;
             celWidth = atlas.width / frameCount;
             startedAt = now;
@@ -63,12 +81,15 @@ namespace RaidPartyManager.Presentation
             view.style.position = Position.Absolute;
         }
 
-        internal BattleEffectPlayback(string targetId, Texture2D signature, bool facesLeft, double now, float scale)
+        internal BattleEffectPlayback(string targetId, Texture2D signature, bool facesLeft, double now, float scale,
+            string reaction = null)
         {
             TargetId = targetId;
+            Reaction = reaction;
             startedAt = now;
             endsAt = now + .40f * scale;
-            signatureImage = new AttackSignatureImage("battle-signature-impact", signature, inFlight: false);
+            signatureImage = new AttackSignatureImage(IsFeedback ? "battle-reaction-effect" : "battle-signature-impact",
+                signature, inFlight: false);
             view = signatureImage;
             if (facesLeft) view.style.scale = new Scale(new Vector3(-1f, 1f, 1f));
         }
@@ -92,10 +113,11 @@ namespace RaidPartyManager.Presentation
             }
             var bounds = layer.WorldToLocal(body);
             float size = rebirth ? bounds.width * 1.4f
-                : EquipmentDefinition.ArtworkId(SkillBookId) == "skill-book-01" ? Mathf.Clamp(bounds.width * 1.78f, 64f, 186f)
+                : warCry ? Mathf.Clamp(bounds.width * 1.78f, 64f, 186f)
                 : fullBody ? Mathf.Clamp(bounds.width * 1.45f, 52f, 168f)
                 : signatureImage != null ? Mathf.Clamp(bounds.width * 1.10f, 49f, 124f)
                 : Mathf.Clamp(bounds.width * 0.87f, 36f, 112f);
+            if (lift >= .5f) size *= .76f;
             float progress = Mathf.Clamp01((float)((now - startedAt) / (endsAt - startedAt)));
             if (signatureImage != null)
                 signatureImage.ShowFrame(progress);
@@ -119,8 +141,11 @@ namespace RaidPartyManager.Presentation
             }
             float offset = equipmentLane == 0 ? 0 : (equipmentLane % 2 == 0 ? -1 : 1) * size * .16f;
             view.style.left = bounds.center.x - size * 0.5f + offset;
+            float centerY = bounds.center.y;
+            if (lift > 0f)
+                centerY -= Mathf.Min(lift * bounds.height, Mathf.Max(0, centerY - size * (lift >= .5f ? .33f : .5f)));
             view.style.top = rebirth ? bounds.yMax - size * .90f :
-                bounds.center.y - size * 0.5f - (equipmentLane / 3) * size * .18f;
+                centerY - size * 0.5f - (equipmentLane / 3) * size * .18f;
             view.style.width = view.style.height = size;
             if (view.parent != layer)
             {

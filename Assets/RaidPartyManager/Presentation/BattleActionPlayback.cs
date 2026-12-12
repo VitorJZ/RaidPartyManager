@@ -29,6 +29,7 @@ namespace RaidPartyManager.Presentation
         private readonly StageActorImage movingImage;
         private readonly StageActorImage standingPose;
         private readonly MeteorPlayback meteor;
+        private readonly FlightEmitter emitter;
         private readonly PiercingArrowPlayback piercingArrow;
 
         private SoundCue releaseSound;
@@ -67,8 +68,13 @@ namespace RaidPartyManager.Presentation
             float poseScale = scale * PosePace;
             poseStart = now + travel;
             bool hasProjectile = projectile != null || signatureProjectile != null;
+            if (!isArrow && signatureProjectile != null)
+                emitter = FlightEmitter.Bind(sprite?.Figure.ActiveRig, signatureProjectile);
+            else if (!hasProjectile && !hasImpactEffect && kind == ActionKind.Heal && action.ActionKind == ActionKind.Heal &&
+                action.Amount > 0 && action.SkillBookId == null && action.VisualCue == BattleVisualCue.None)
+                emitter = FlightEmitter.BindRecovery(sprite?.Figure.ActiveRig);
             float windup = sprite?.PlayAction(kind, poseStart, poseScale,
-                hasProjectile || walkSheet != null || hasImpactEffect, special,
+                hasProjectile || walkSheet != null || hasImpactEffect || emitter != null, special,
                 fullPose: DockEnemyEffectPlayback.Supports(action.VisualCue))
                 ?? 0.20f * scale;
             releaseAt = poseStart + windup;
@@ -107,6 +113,7 @@ namespace RaidPartyManager.Presentation
 
         public void HandleImpact()
         {
+            emitter?.Clear();
             foreach (var flight in flights)
                 flight.View.RemoveFromHierarchy();
         }
@@ -145,6 +152,13 @@ namespace RaidPartyManager.Presentation
                 DrawStandingPose(now, poseLayer, poseBounds);
             }
             piercingArrow?.Draw(now, layer, source, cards);
+            if (emitter != null && now < ImpactAt)
+            {
+                // Registered feet are stable even when the old attack rectangle squashes.
+                var body = sprite.Figure.ActiveRig?.Registered == true
+                    ? layer.WorldToLocal(actor.RestingBodyBounds) : source;
+                emitter.Prepare(layer, body, Fraction(now, poseStart, releaseAt));
+            }
             if (flights.Length > 0 && now >= releaseAt && now < ImpactAt)
             {
                 float progress = Fraction(now, releaseAt, ImpactAt);
@@ -210,6 +224,11 @@ namespace RaidPartyManager.Presentation
             if (isArrow)
                 end -= direction * width * 0.43f;
             var center = Vector2.Lerp(start, end, progress);
+            if (emitter != null)
+            {
+                emitter.Aim(ref center, ref direction, ref width, end, progress);
+                height = width;
+            }
             if (signature != null)
                 signature.ShowFrame(progress);
             else
@@ -217,8 +236,9 @@ namespace RaidPartyManager.Presentation
                 SetImage(view, projectile, AnimationCels.RectFor(projectile, AnimationCels.At(progress)));
                 view.tintColor = critical ? new Color(1f, 0.34f, 0.28f) : Color.white;
             }
-            bool followsPath = signature != null || isArrow;
-            view.style.rotate = new Rotate(new Angle(followsPath ? Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg : 0f));
+            // All travelling plates, including the generic orb, have a painted
+            // tail on their left. Aim the leading edge along either team's path.
+            view.style.rotate = new Rotate(new Angle(Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg));
             SetBounds(view, new Rect(center - new Vector2(width, height) * 0.5f, new Vector2(width, height)));
         }
 

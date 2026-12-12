@@ -1498,7 +1498,7 @@ namespace RaidPartyManager.Tests
             }
             Assert.That(warCry, Is.Not.Null, "War Cry should display its own effect on the battlefield.");
             Assert.That(warCry.image.name, Is.EqualTo("01-WarCry"));
-            Assert.That(warCry.sourceRect.size, Is.EqualTo(new Vector2(128f, 128f)));
+            Assert.That(warCry.sourceRect.size, Is.EqualTo(new Vector2(256f, 256f)));
             float firstFrame = warCry.sourceRect.x;
             while (warCry.panel != null && warCry.sourceRect.x == firstFrame &&
                 Time.realtimeSinceStartup < effectDeadline)
@@ -2629,7 +2629,9 @@ namespace RaidPartyManager.Tests
                     {
                         flying = projectile.image.name;
                         Assert.That(flying, Is.EqualTo("StarMage").Or.EqualTo("SilverArcher"));
-                        Assert.That(projectile.sourceRect.size, Is.EqualTo(new Vector2(128, 128)));
+                        Assert.That(projectile.sourceRect.size, Is.EqualTo(new Vector2(192, 192)));
+                        Assert.That(projectile.image.width, Is.EqualTo(3 * projectile.sourceRect.width));
+                        Assert.That(projectile.image.height, Is.EqualTo(3 * projectile.sourceRect.height));
                         healthBeforeFlight = enemyHealth;
                         flightStart = flightEnd;
                         flightStartedAt = Time.unscaledTimeAsDouble;

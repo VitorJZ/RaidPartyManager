@@ -715,6 +715,8 @@ namespace RaidPartyManager.Presentation
                     ApplyLoadout(entry.Loadout);
                 if (entry.Kind != BattleEventKind.Defeated)
                 {
+                    var reaction = BattleFeedback.Select(entry, shields.GetValueOrDefault(entry.TargetId),
+                        statuses.GetValueOrDefault(entry.TargetId));
                     int absorbed = Math.Max(0, shields.GetValueOrDefault(entry.TargetId) - entry.TargetShield);
                     if (entry.Kind == BattleEventKind.Retreated && battleSprites.TryGetValue(entry.TargetId, out var departing))
                         departing.PlayRetreat(now, content.BattleWalkFor(appearances[entry.TargetId].Character.Id));
@@ -788,6 +790,13 @@ namespace RaidPartyManager.Presentation
                                 }
                             }
                         }
+                    }
+                    if (reaction != null && !impactEffects.Any(fx => fx.IsFeedback && fx.TargetId == entry.TargetId &&
+                        fx.Reaction == reaction && fx.ActiveAt(now)))
+                    {
+                        var flash = Resources.Load<Texture2D>("ReactionEffects/" + reaction);
+                        if (flash != null)
+                            impactEffects.Add(new BattleEffectPlayback(entry.TargetId, flash, false, now, AnimationScale, reaction));
                     }
                     if (entry.CharmTriggered)
                     {
@@ -933,7 +942,7 @@ namespace RaidPartyManager.Presentation
         }
 
         private bool HasActiveAnimation(double now, bool allowSignatureOverlap = false) => actionPlayback != null ||
-            impactEffects.Any(effect => (!allowSignatureOverlap || effect.BlocksNextAction) && effect.ActiveAt(now)) ||
+            impactEffects.Any(effect => !effect.IsFeedback && (!allowSignatureOverlap || effect.BlocksNextAction) && effect.ActiveAt(now)) ||
             dockEffects.Any(effect => effect.ActiveAt(now)) ||
             roundEffects.Any(effect => !effect.AtRoundStart && effect.ActiveAt(now)) ||
             battleSprites.Values.Any(sprite => sprite.panel != null && sprite.IsReactingAt(now));
