@@ -77,6 +77,16 @@
     "EnemyCorpseCrossbowman",
     "EnemyCrackedPotter",
     "EnemyDeckSailor",
-    "EnemyFogSignalGunner"
+    "EnemyFogSignalGunner",
+    "EnemyBoneHyena",
+    "EnemyBoneLantern",
+    "EnemyBoneNun",
+    "EnemyBonePeddler",
+    "EnemyCarrionRaven",
+    "EnemyDirgeAcolyte",
+    "EnemyFrostRevenant",
+    "EnemyRustSpear",
+    "EnemyShroudWeaver",
+    "EnemyKilnTender"
   ]
 }
