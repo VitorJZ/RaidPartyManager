@@ -37,7 +37,10 @@ namespace RaidPartyManager.Tests
             var items = codex.Items(ids).ToArray();
             Assert.That(items.Select(entry => entry.Item.Id), Is.EquivalentTo(ids));
             foreach (var entry in items)
+            {
                 Assert.That(entry.Icon, Is.Not.Null, entry.Item.Id);
+                Assert.That(entry.Biography, Is.Not.Null.And.Not.Empty, entry.Item.Id);
+            }
         }
 
         [Test]

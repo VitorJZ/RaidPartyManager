@@ -686,6 +686,7 @@ namespace RaidPartyManager.Presentation
                 Section("codex-skill-rules", "学习条件与费用", EquipmentTooltip.SkillRules(book));
             if (item.BossExclusive)
                 Section("codex-item-source", "来源", "首领专属掉落");
+            Section("codex-item-biography", "来历", entry.Biography);
         }
 
         private void Section(string id, string heading, string text)

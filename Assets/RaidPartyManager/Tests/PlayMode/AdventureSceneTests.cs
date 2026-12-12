@@ -180,10 +180,12 @@ namespace RaidPartyManager.Tests
                 Press(codex, "codex-entry-" + gear.Id);
                 Assert.That(codex.Q<Image>("codex-item-art").image, Is.Not.Null);
                 Assert.That(codex.Q<Label>("codex-item-effect").text, Is.EqualTo(gear.Description));
+                Assert.That(codex.Q<Label>("codex-item-biography")?.text, Is.Not.Null.And.Not.Empty);
                 Press(codex, "codex-contents");
                 Press(codex, "codex-chapter-skills");
                 Press(codex, "codex-entry-" + book.Id);
                 Assert.That(codex.Q<Label>("codex-skill-rules").text, Does.Contain("能量"));
+                Assert.That(codex.Q<Label>("codex-item-biography")?.text, Is.Not.Null.And.Not.Empty);
                 var pages = (ICollection)codex.GetType().GetField("leaves", Private).GetValue(codex);
                 codex.GetType().GetMethod("ShowPage", Private).Invoke(codex, new object[] { pages.Count - 1 });
                 Assert.That(codex.Q<Button>("codex-next-page").style.display.value, Is.EqualTo(DisplayStyle.None));
