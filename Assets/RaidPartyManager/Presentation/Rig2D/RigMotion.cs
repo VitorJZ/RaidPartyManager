@@ -117,10 +117,16 @@ namespace RaidPartyManager.Presentation
         private float beat, air, walk, breath, coil, strike, impact, special, flinch, lag, fall, drop, crouch, flutter;
         private float arm, off, implement, rootAngle, settle;
         private Bone root, collapse;
+        internal RegisteredPose Complete { get; }
         public float Blink { get; private set; }
         public RigMotion(RigLayout data)
         {
             layout = data;
+            if (data.schema == 2)
+            {
+                Complete = new RegisteredPose(data);
+                return;
+            }
             bones = new Bone[data.layers.Length];
             legs = new Leg[data.layers.Length];
             landed = new Bone[data.layers.Length];
@@ -140,6 +146,12 @@ namespace RaidPartyManager.Presentation
 
         public void Set(RigSample sample)
         {
+            if (Complete != null)
+            {
+                Complete.Set(sample);
+                Blink = Complete.Blink;
+                return;
+            }
             float t = sample.Phase, seconds = sample.Seconds;
             bool death = sample.Action == RigAction.Death, hit = sample.Action == RigAction.Hit;
             bool active = sample.Action == RigAction.Attack || sample.Action == RigAction.Special;
@@ -390,6 +402,7 @@ namespace RaidPartyManager.Presentation
 
         public V Skin(int i, V rest)
         {
+            if (Complete != null) return Complete.Skin(i, rest);
             RigLayer b = layout.layers[i];
             if (b.role == RigRole.Lids && Blink < .46f)
                 return new V(layout.rootX, layout.ground); // zero-area triangles

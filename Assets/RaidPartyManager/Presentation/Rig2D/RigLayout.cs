@@ -15,12 +15,13 @@ namespace RaidPartyManager.Presentation
         public float rootX = 0, ground = 0, span = 0, pivotX = 0, pivotY = 0;
         public float unitsPerPixel = 0, footInset = 0, walkPeriod = 1.2f;
         public RigLayer[] layers = null;
+        public RegisteredSkeleton skeleton = null;
 
         // Rig assets are only accepted as a whole. A bad parent, truncated atlas or
         // unsupported schema leaves the existing sprite playback completely intact.
         public bool Bind(string expectedId)
         {
-            if (schema != 1 || id != expectedId || string.IsNullOrEmpty(id) ||
+            if ((schema != 1 && schema != 2) || id != expectedId || string.IsNullOrEmpty(id) ||
                 width < 1 || height < 1 || Math.Abs(facing) != 1 || atlasWidth < 1 || atlasHeight < 1 ||
                 atlasWidth > 4096 || atlasHeight > 4096 || cellWidth < 1 || cellHeight < 1 ||
                 !(span > 0 && span <= height * 1.5f && unitsPerPixel > 0 && unitsPerPixel < 10 &&
@@ -73,7 +74,7 @@ namespace RaidPartyManager.Presentation
             for (int i = 0; i < layers.Length; ++i)
                 if (!Visit(i)) return false;
             solveOrder = traversal.ToArray();
-            return true;
+            return schema == 1 || RegisteredPose.Bind(this);
         }
 
         [NonSerialized] internal int[] solveOrder;
@@ -89,7 +90,10 @@ namespace RaidPartyManager.Presentation
     [Serializable]
     internal sealed class RigLayer
     {
-        public string file = "", parent = "", bone = "";
+        public string file = "", parent = "", bone = "", joint = "";
+        public float flow = 0, tipX = 0, tipY = 0, wristTab = 0;
+        public int visibility = 0;
+        [NonSerialized] internal int jointIndex;
         public int order = 0, x = 0, y = 0, w = 0, h = 0;
         public int atlasX = 0, atlasY = 0, atlasW = 0, atlasH = 0;
         public int cols = 0, rows = 0;

@@ -31,7 +31,7 @@ namespace RaidPartyManager.Presentation
                 var size = sourceRect.size;
                 if (size.x <= 0 || size.y <= 0)
                     size = new Vector2(art.Layout.cellWidth, art.Layout.cellHeight);
-                view.Paint(context, contentRect, size, Ink);
+                view.Paint(context, view.DisplayRect(this, contentRect), size, Ink);
             };
         }
 

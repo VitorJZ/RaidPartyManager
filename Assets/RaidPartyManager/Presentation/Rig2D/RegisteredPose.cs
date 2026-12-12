@@ -1,0 +1,366 @@
+using System;
+using System.Collections.Generic;
+using V = System.Numerics.Vector2;
+
+namespace RaidPartyManager.Presentation
+{
+    // Full-coordinate layers can share one transform. A paint layer is not a joint.
+    // In particular the palm, staff and fingers all use the same grasp matrix.
+    [Serializable]
+    internal sealed class RegisteredSkeleton
+    {
+        public JointSpec[] joints = null;
+        public ContactSpec[] feet = null;
+        public float dropAngle = 0, dropX = 0, positionX = 0, positionY = 0;
+        public float stride = 0;
+        public string propJoint = "";
+        public float gripX = 0, gripY = 0, emitterX = 0, emitterY = 0;
+        [NonSerialized] internal int propIndex = -1;
+    }
+
+    [Serializable]
+    internal sealed class JointSpec
+    {
+        public string id = "", parent = "";
+        public float x = 0, y = 0, inherit = 1, lead = 0, idle = 0, walk = 0;
+        public float prepare = 0, cast = 0, flick = 0, stagger = 0, sink = 0, fall = 0;
+        public float specialPrepare = 0, specialCast = 0, recover = 0, secondary = 0;
+        [NonSerialized] internal int parentIndex;
+    }
+
+    [Serializable]
+    internal sealed class ContactSpec
+    {
+        public string thigh = "", boot = "";
+        public float hx = 0, hy = 0, kx = 0, ky = 0, ax = 0, ay = 0;
+        public float heel = 0, toe = 0, floor = 0, centre = 0, phase = 0;
+        public float heelY = 0, toeY = 0, stepHeel = 0, stepHeelY = 0, stepToe = 0, stepToeY = 0;
+        public float shadowWidth = 0, shadowWalkWidth = 0, shadowDepth = 0, shade = 1;
+        internal V Heel(bool walk) => walk && stepHeelY > 0 ? new V(stepHeel, stepHeelY) : new V(heel, heelY > 0 ? heelY : floor);
+        internal V Ball(bool walk) => walk && stepToeY > 0 ? new V(stepToe, stepToeY) : new V(toe, toeY > 0 ? toeY : floor);
+        public float collapseX = 0, collapseY = 0, bend = 1, travel = 1, rise = 1;
+        public float[] support = null;
+        [NonSerialized] internal int thighIndex, bootIndex;
+    }
+
+    // Independent of the Unity player. Every action is seekable on the caller's
+    // timeline, including its impact hold. Standing never runs a step oscillator.
+    internal sealed class RegisteredPose
+    {
+        private const float Tau = 6.28318530718f;
+        private static float S(float a) => (float)Math.Sin(a);
+        private static float C(float a) => (float)Math.Cos(a);
+        private static float L(float x, float y, float t) => x + t * (y - x);
+        private static float U(float x) => Math.Max(0, Math.Min(1, x));
+        private static float Ease(float a, float b, float x)
+        {
+            float t = U((x - a) / (b - a));
+            return t * t * (3 - 2 * t);
+        }
+        private static float BlinkAt(float t) => Ease(0, .033f, t) * (1 - Ease(.093f, .152f, t));
+        internal struct Frame
+        {
+            internal V X, Y, Offset;
+            internal float Angle;
+            internal V Apply(V p) => Offset + X * p.X + Y * p.Y;
+            internal static Frame Around(V pivot, V target, float angle)
+            {
+                V x = new V(C(angle), S(angle)), y = new V(-x.Y, x.X);
+                return new Frame { Angle = angle, X = x, Y = y, Offset = target - x * pivot.X - y * pivot.Y };
+            }
+            internal static Frame Link(V p, V q, V a, V b)
+            {
+                V r = q - p, d = b - a;
+                float k = 1 / Math.Max(.001f, r.LengthSquared());
+                V y = new V((r.Y * d.X - r.X * d.Y) * k, V.Dot(r, d) * k);
+                V x = new V(y.Y, -y.X) / Math.Max(.001f, y.Length());
+                return new Frame { X = x, Y = y, Offset = a - x * p.X - y * p.Y, Angle = (float)Math.Atan2(x.Y, x.X) };
+            }
+        }
+        private struct Step
+        {
+            internal Frame Upper, Lower, Sole;
+            internal float AnkleY, KneeY, Joint;
+            internal V UpperPoint(V p) => V.Lerp(Upper.Apply(p), Lower.Apply(p),
+                Ease(KneeY - Joint, KneeY + Joint * .7f, p.Y));
+            internal V FootPoint(V p)
+            {
+                V leg = UpperPoint(p);
+                return V.Lerp(leg, Sole.Apply(p), Ease(AnkleY - Joint, AnkleY + .43f * Joint, p.Y));
+            }
+        }
+
+        private readonly RigLayout layout;
+        private readonly RegisteredSkeleton skeleton;
+        private readonly Frame[] frames;
+        private readonly Step[] steps;
+        private readonly int[] legNumber;
+        private readonly float d, height;
+        private Frame collapse;
+        private float folded, wind, seconds, wave, concentration, thrust, lag, rest, physics;
+        private bool walking;
+        internal float Blink { get; private set; }
+        internal float Fall => folded;
+        internal int Supports => steps.Length;
+
+        internal static bool Bind(RigLayout data)
+        {
+            var r = data.skeleton;
+            if (r == null || r.joints == null || r.joints.Length == 0 || r.joints.Length > 64 ||
+                r.feet == null || r.feet.Length > 12 || !(Math.Abs(r.dropAngle) <= 3.15f)) return false;
+            var names = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (int i = 0; i < r.joints.Length; i++)
+            {
+                JointSpec j = r.joints[i];
+                if (j == null || string.IsNullOrWhiteSpace(j.id) || names.ContainsKey(j.id) ||
+                    !(Math.Abs(j.x) < data.width * 2 && Math.Abs(j.y) < data.height * 2 &&
+                      Math.Abs(j.inherit) <= 2 && Math.Abs(j.walk) <= Tau && Math.Abs(j.cast) <= Tau)) return false;
+                j.parentIndex = -1;
+                if (!string.IsNullOrEmpty(j.parent) && !names.TryGetValue(j.parent, out j.parentIndex)) return false;
+                names.Add(j.id, i);
+            }
+            if (!string.IsNullOrEmpty(r.propJoint) && !names.TryGetValue(r.propJoint, out r.propIndex)) return false;
+            var used = new HashSet<int>();
+            foreach (var foot in r.feet)
+            {
+                if (foot == null || string.IsNullOrEmpty(foot.thigh) || string.IsNullOrEmpty(foot.boot) ||
+                    !names.TryGetValue(foot.thigh, out foot.thighIndex) || !names.TryGetValue(foot.boot, out foot.bootIndex) ||
+                    !used.Add(foot.thighIndex) || !used.Add(foot.bootIndex) ||
+                    !(foot.hy < foot.ky && foot.ky < foot.ay && foot.ay < foot.floor && foot.toe != foot.heel) ||
+                    foot.support == null || foot.support.Length < 4 || foot.support.Length > 128 || foot.support.Length % 2 != 0)
+                    return false;
+            }
+            foreach (var b in data.layers)
+            {
+                if (string.IsNullOrEmpty(b.joint) || !names.TryGetValue(b.joint, out b.jointIndex) ||
+                    !(Math.Abs(b.flow) <= 2.0f && Math.Abs(b.tipX) <= data.width * 2 && Math.Abs(b.tipY) <= data.height * 2))
+                    return false;
+            }
+            return true;
+        }
+
+        internal RegisteredPose(RigLayout data)
+        {
+            layout = data; skeleton = data.skeleton;
+            frames = new Frame[skeleton.joints.Length]; steps = new Step[skeleton.feet.Length];
+            legNumber = new int[frames.Length];
+            for (int i = 0; i < steps.Length; i++)
+            {
+                legNumber[skeleton.feet[i].thighIndex] = i + 1;
+                legNumber[skeleton.feet[i].bootIndex] = -i - 1;
+            }
+            d = data.facing; height = data.span;
+        }
+
+        private void Foot(int i, float cycle, float stride, V pelvisDelta, float crouch)
+        {
+            ContactSpec f = skeleton.feet[i];
+            V hip = new V(f.hx, f.hy), knee = new V(f.kx, f.ky), ankle = new V(f.ax, f.ay);
+            V heel = f.Heel(walking), ball = f.Ball(walking);
+            V baseFoot = (heel + ball) * .5f;
+            V support = baseFoot;
+            float angle = 0;
+            if (walking)
+            {
+                const float stance = .58f;
+                float p = (cycle + f.phase) % 1;
+                float travel = stride * f.travel, dx, lift = 0;
+                if (p < stance)
+                {
+                    dx = travel * (.5f * stance - p);
+                    angle = -.078f * (1 - Ease(0, .095f, p)) + .135f * Ease(.43f, stance, p);
+                }
+                else
+                {
+                    float u = (p - stance) / (1 - stance), step = S(.5f * Tau * u);
+                    dx = travel * (stance * (Ease(0, 1, u) - .5f) - (1 - stance) * u * (1 - u) * (1 - 2 * u));
+                    lift = .042f * height * step * step * f.rise;
+                    angle = .135f - .213f * Ease(.09f, .94f, u) + .044f * step;
+                }
+                angle *= d;
+                // Contact errors are relative to each painted contact's own projected
+                // floor. A heel behind a toe is not on the toe's screen scanline.
+                V lever = ball - baseFoot;
+                float rollHeight = Math.Abs(lever.X * S(angle) + lever.Y * (C(angle) - 1));
+                support = new V(f.centre + d * dx, baseFoot.Y - lift - rollHeight);
+            }
+            else if (folded > 0)
+            {
+                support += new V(f.collapseX, f.collapseY) * folded;
+                angle = d * .18f * folded;
+            }
+            var boot = Frame.Around(baseFoot, support, angle);
+            V foot = boot.Apply(ankle), start = hip + pelvisDelta;
+            V joint = knee;
+            if (walking || crouch > 0 || folded > 0)
+            {
+                V delta = foot - start;
+                float length = Math.Max(1, delta.Length());
+                float upper = (knee - hip).Length(), lower = (ankle - knee).Length();
+                V u = delta / length;
+                float along = (length * length + upper * upper - lower * lower) / (2 * length);
+                float side = (float)Math.Sqrt(Math.Max(0, upper * upper - along * along));
+                // Don't let a very short thigh invert under a floor-length coat.
+                along = Math.Min(length * .84f, Math.Max(length * .15f, along));
+                side = Math.Min(side, Math.Min(upper, lower) * .72f);
+                V ik = start + along * u + new V(u.Y, -u.X) * (d * side * f.bend);
+                joint = V.Lerp(knee, ik, walking ? 1 : Math.Min(1, crouch + folded));
+            }
+            var leg = new Step { Upper = Frame.Link(hip, knee, start, joint), Lower = Frame.Link(knee, ankle, joint, foot), Sole = boot,
+                AnkleY = ankle.Y, KneeY = knee.Y, Joint = Math.Min(.033f * height, (ankle.Y - knee.Y) * .26f) };
+            steps[i] = leg;
+            frames[f.thighIndex] = leg.Upper;
+            frames[f.bootIndex] = leg.Lower;
+        }
+
+        internal void Set(RigSample s, float spring = 1)
+        {
+            physics = spring;
+            float t = s.Phase;
+            walking = s.Action == RigAction.Walk;
+            bool cast = s.Action == RigAction.Attack || s.Action == RigAction.Special;
+            bool special = s.Action == RigAction.Special, hit = s.Action == RigAction.Hit, down = s.Action == RigAction.Death;
+            seconds = down ? t : s.Seconds;
+            float a = t < s.Contact ? t / s.Contact : 1 + (t - s.Contact) / (1 - s.Contact);
+            concentration = cast ? Ease(.015f, .60f, a) * (1 - Ease(.60f, 1, a)) : 0;
+            thrust = cast ? Ease(.60f, 1, a) * (1 - Ease(1.19f, 2, a)) : 0;
+            float snap = cast ? Ease(.76f, 1, a) * (1 - Ease(1, 1.46f, a)) : 0;
+            float recovery = cast ? Ease(1.08f, 1.38f, a) * (1 - Ease(1.40f, 1.97f, a)) : 0;
+            float pain = hit ? Ease(0, .085f, t) * (1 - Ease(.23f, .81f, t)) -
+                .092f * Ease(.48f, .78f, t) * (1 - Ease(.78f, 1, t)) : 0;
+            lag = hit ? Ease(.01f, .185f, t) * (1 - Ease(.31f, .94f, t)) : 0;
+            float crouch = down ? Ease(0, .29f, t) * (1 - Ease(.32f, .8f, t)) : 0;
+            float collapseTime = Ease(.2f, .65f, t);
+            folded = down ? collapseTime - .021f * Ease(.65f, .72f, t) * (1 - Ease(.72f, .87f, t)) : 0;
+            float drop = down ? Ease(.085f, .70f, t) : 0;
+            rest = 1 - drop;
+            wave = (walking ? t : seconds / 3.1f) * Tau;
+            wind = (walking ? 1 : 0) + .66f * thrust - .25f * concentration + lag * .42f + .45f * crouch;
+            float blinkTime = seconds % 8.42f;
+            Blink = Math.Max(BlinkAt(blinkTime - 1.02f), Math.Max(BlinkAt(blinkTime - 4.37f), BlinkAt(blinkTime - 4.65f)));
+            if (hit) Blink = Math.Max(Blink, Ease(0, .067f, t) * (1 - Ease(.31f, .64f, t)));
+            if (down) Blink = Math.Max(Blink, Ease(.09f, .27f, t));
+
+            V pelvisDelta = new V(-d * .036f * height, .081f * height) * crouch;
+            if (walking) pelvisDelta += new V(d * S(wave) * .004f, -.0065f * (.5f - .5f * C(2 * wave))) * height;
+            float stride = s.Stride > 0 ? Math.Min(s.Stride, .32f * height) : skeleton.stride * height;
+            for (int i = 0; i < steps.Length; i++) Foot(i, t, stride, pelvisDelta, crouch);
+            for (int i = 0; i < frames.Length; i++)
+            {
+                if (legNumber[i] != 0) continue;
+                var j = skeleton.joints[i];
+                V joint = new V(j.x, j.y);
+                V at = j.parentIndex < 0 ? joint + pelvisDelta : frames[j.parentIndex].Apply(joint);
+                float parentAngle = j.parentIndex < 0 ? 0 : frames[j.parentIndex].Angle * j.inherit;
+                float idle = j.idle * S(seconds * Tau / 3.1f - j.lead) * rest;
+                float motion = idle + (walking ? j.walk * C(wave - j.lead) : 0);
+                motion += j.prepare * concentration + j.cast * thrust + j.flick * snap + j.recover * recovery;
+                if (special) motion += j.specialPrepare * concentration + j.specialCast * thrust;
+                motion += j.stagger * L(pain, lag, j.secondary) + j.sink * crouch + j.fall * drop;
+                frames[i] = Frame.Around(joint, at, parentAngle + d * motion);
+            }
+            V origin = new V(skeleton.positionX, skeleton.positionY);
+            collapse = Frame.Around(origin, origin + new V(skeleton.dropX,
+                layout.ground - skeleton.positionY - height * .137f) * folded, d * skeleton.dropAngle * folded);
+            if (folded > 0)
+            {
+                // Rotate all solid pieces in the same frame before resolving contacts.
+                // No screen-space scaling, skew or squashing of the actor.
+                float deepest = float.MinValue;
+                foreach (var b in layout.layers)
+                {
+                    if (b.contactHull == null || b.flow != 0 || b.role == RigRole.Lids || b.jointIndex == skeleton.propIndex) continue;
+                    var h = b.contactHull;
+                    for (int n = 0; n + 1 < h.Length; n += 2)
+                    {
+                        V world = Point(b.jointIndex, new V(h[n], h[n + 1]));
+                        deepest = Math.Max(deepest, collapse.Apply(world).Y);
+                    }
+                }
+                if (deepest > float.MinValue) collapse.Offset.Y += layout.ground - deepest;
+            }
+        }
+
+        private V Point(int i, V p)
+        {
+            int leg = legNumber[i];
+            if (leg > 0) return steps[leg - 1].UpperPoint(p);
+            if (leg < 0) return steps[-leg - 1].FootPoint(p);
+            return frames[i].Apply(p);
+        }
+        internal V Joint(int i, V point) => collapse.Apply(Point(i, point));
+        internal V Prop(V p) => skeleton.propIndex < 0 ? p : Joint(skeleton.propIndex, p);
+        internal V Contact(int n, bool heel)
+        {
+            var f = skeleton.feet[n];
+            return collapse.Apply(steps[n].Sole.Apply(heel ? f.Heel(walking) : f.Ball(walking)));
+        }
+        internal V Shadow(int n, out float width, out float depth, out float strength)
+        {
+            var f = skeleton.feet[n];
+            V heel = Contact(n, true), ball = Contact(n, false);
+            float liftH = Math.Max(0, f.Heel(walking).Y - heel.Y);
+            float liftB = Math.Max(0, f.Ball(walking).Y - ball.Y);
+            float lift = Math.Min(liftH, liftB);
+            float p = U(.56f + (liftH - liftB) / (height * .058f));
+            float air = U(lift / (height * .058f));
+            V place = V.Lerp(heel, ball, p);
+            place.Y = L(f.Heel(walking).Y, f.Ball(walking).Y, p);
+            width = (walking && f.shadowWalkWidth > 0 ? f.shadowWalkWidth : f.shadowWidth) * (1 - .17f * air);
+            depth = f.shadowDepth * (1 - .15f * air);
+            strength = f.shade * (1 - .70f * air) * (1 - Ease(.18f, .68f, folded));
+            return place;
+        }
+        internal V Skin(int i, V p)
+        {
+            var b = layout.layers[i];
+            if ((b.visibility == 1 && Blink >= .5f) || (b.visibility == 2 && Blink < .5f) ||
+                (b.visibility == 3 && walking) || (b.visibility == 4 && !walking))
+                return new V(layout.rootX, layout.ground);
+            V q = Point(b.jointIndex, p);
+            // The proximal tab is tucked into the sleeve. Only that hidden side
+            // follows the forearm; the palm and fingers share the rigid prop frame.
+            if (b.wristTab > 0)
+            {
+                var wrist = skeleton.joints[b.jointIndex];
+                if (wrist.parentIndex >= 0)
+                {
+                    float intoCuff = d * (wrist.x - p.X);
+                    q = V.Lerp(q, Point(wrist.parentIndex, p), Ease(0, b.wristTab, intoCuff));
+                }
+            }
+            if (b.flow != 0)
+            {
+                V origin = new V(b.px, b.py), axis = new V(b.tipX, b.tipY) - origin;
+                float u = U(V.Dot(p - origin, axis) / Math.Max(1, axis.LengthSquared()));
+                float gain = b.flow * physics * rest;
+                // Three serial bends with delayed response. The last segment
+                // continues past the attachment's turnaround, then settles.
+                for (int j = 0; j < 3; j++)
+                {
+                    float start = j * .295f;
+                    if (u <= start) continue;
+                    float phase = wave - b.delay - j * .64f;
+                    float amplitude = walking ? .62f : .34f;
+                    float angle = d * gain * (.018f * amplitude * S(phase) + .006f * S(seconds * 2.43f - j * .8f) +
+                        .033f * wind * (1 + j * .16f)) * Ease(start, start + .31f, u);
+                    V anchor = Point(b.jointIndex, origin + axis * start);
+                    V v = q - anchor;
+                    q = anchor + new V(v.X * C(angle) - v.Y * S(angle), v.X * S(angle) + v.Y * C(angle));
+                }
+            }
+            q = collapse.Apply(q);
+            if (folded > 0 && b.flow != 0)
+            {
+                float edge = layout.ground - height * .056f;
+                if (q.Y > edge)
+                {
+                    float k = (q.Y - edge) / (height * .056f);
+                    q.Y = L(q.Y, edge + height * .056f * (1 - (float)Math.Exp(-k)), Ease(0, .16f, folded));
+                    q.X -= d * height * .014f * Math.Max(0, k - 1) * folded;
+                }
+            }
+            return q;
+        }
+    }
+}

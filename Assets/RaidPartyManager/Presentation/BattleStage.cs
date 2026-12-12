@@ -96,7 +96,8 @@ namespace RaidPartyManager.Presentation
             public MeshRenderer body, shadow, castShadow;
             public RidingWave wave;
             public RigStageMesh rig;
-            public MeshFilter bodyFilter, castFilter;
+            public MeshFilter bodyFilter, castFilter, groundFilter;
+            public RigGround contacts;
         }
 
         public BattleStage(Transform owner, Camera sceneCamera, VisualElement panel, BattleStageArt art,
@@ -489,6 +490,8 @@ namespace RaidPartyManager.Presentation
             var mesh = image.Walk.z != 0 ? walkMesh : quad;
             actor.bodyFilter ??= actor.body.GetComponent<MeshFilter>();
             actor.bodyFilter.sharedMesh = mesh;
+            actor.groundFilter ??= actor.shadow.GetComponent<MeshFilter>();
+            actor.groundFilter.sharedMesh = quad;
             SuperAura.Set(actor.body, image.AuraId);
             if (house != null)
             {
@@ -513,6 +516,8 @@ namespace RaidPartyManager.Presentation
             actor.body.enabled = actor.shadow.enabled = false;
             if (actor.castShadow != null) actor.castShadow.enabled = false;
             RidingWave.Hide(actor.wave);
+            actor.contacts?.Release();
+            actor.contacts = null;
             spare.Push(actor);
         }
 
@@ -596,6 +601,8 @@ namespace RaidPartyManager.Presentation
                     var size = source.size * factor;
                     rect = new Rect(rect.center - size * .5f, size);
                 }
+                if (image.ActiveRig is { Registered: true } active)
+                    rect = active.DisplayRect(image, rect);
                 var bottomLeft = Project(image.LocalToWorld(new Vector2(rect.xMin, rect.yMax)), screen);
                 var bottomRight = Project(image.LocalToWorld(rect.max), screen);
                 var topLeft = Project(image.LocalToWorld(rect.min), screen);
@@ -637,6 +644,16 @@ namespace RaidPartyManager.Presentation
                     actor.castShadow.bounds = house.DeckBounds;
                     Shape(actor.castShadow, ink, frameUV, tint, gait, surface: Surface.CastShadow);
                 }
+                if (rig?.Ground != null)
+                {
+                    actor.contacts = rig.Ground;
+                    actor.groundFilter.sharedMesh = rig.Ground.Project(source.width, source.height);
+                    var tr = actor.body.transform;
+                    actor.shadow.transform.SetPositionAndRotation(foot + Vector3.forward * .002f, tr.rotation);
+                    actor.shadow.transform.localScale = tr.localScale;
+                    continue;
+                }
+                if (actor.groundFilter.sharedMesh != quad) actor.groundFilter.sharedMesh = quad;
                 actor.shadow.transform.position = new Vector3(foot.x, house != null ? .004f : 0, foot.z - .43f);
                 actor.shadow.transform.localRotation = Quaternion.Euler(90, 0, 0);
                 actor.shadow.transform.localScale = new Vector3(width * .56f, .9f, 1);
@@ -711,7 +728,11 @@ namespace RaidPartyManager.Presentation
             Object.Destroy(walkMesh);
             if (hazeMesh != null) Object.Destroy(hazeMesh);
             Object.Destroy(paper);
-            foreach (var actor in actors.Values) actor.rig?.Dispose();
+            foreach (var actor in actors.Values)
+            {
+                actor.contacts?.Release();
+                actor.rig?.Dispose();
+            }
             foreach (var actor in spare) actor.rig?.Dispose();
             actors.Clear();
             spare.Clear();

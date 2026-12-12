@@ -8,6 +8,7 @@ namespace RaidPartyManager.Presentation
     {
         private readonly RigView view;
         private readonly bool lead;
+        internal bool HasFootContacts => view.Registered;
         private float pixelsPerUnit;
         private float ground;
 
@@ -58,7 +59,9 @@ namespace RaidPartyManager.Presentation
         {
             if (!(pixelsPerUnit > 0 && layout.width > 0)) return;
             float x = lead ? view.Art.Layout.rootX * pixelsPerUnit : layout.width * .5f;
-            if (lead)
+            if (view.Registered)
+                view.Ground.Paint(context, x, ground, Vector2.one * pixelsPerUnit);
+            else if (lead)
             {
                 const int sides = 24;
                 var shadow = context.Allocate(sides + 1, sides * 3);

@@ -68,6 +68,28 @@ namespace RaidPartyManager.Presentation
     internal sealed class RigView
     {
         public readonly RigArt Art;
+        internal readonly RigGround Ground;
+        internal bool Registered => Ground != null;
+
+        // Invert the cosmetic sprite squash in rendering space only. Neither the
+        // card bounds nor the virtual pose used by VFX, camera and hit logic change.
+        internal Rect DisplayRect(StageActorImage actor, Rect rect)
+        {
+            if (!Registered || Sample.Action == RigAction.Walk) return rect;
+            Vector3 scale = actor.resolvedStyle.scale.value;
+            var translate = actor.resolvedStyle.translate;
+            float sx = Mathf.Abs(scale.x), sy = Mathf.Abs(scale.y);
+            if (!(sx > 0 && sy > 0)) return rect;
+            bool surrogate = actor.InMotion && (actor.name == "battle-attack-pose" || actor.name == "battle-moving-character");
+            float nx = actor.name == "battle-attack-pose" ? 2 : 1;
+            float ny = surrogate ? 2 : 1;
+            // Surrogates inherit their first scale from the original actor's worldBound.
+            float w = rect.width / (surrogate ? sx * sx : sx);
+            float h = rect.height / (surrogate ? sy * sy : sy);
+            float dx = scale.x > 0 ? sx : -sx;
+            return new Rect(rect.center.x - w * .5f - nx * translate.x / dx,
+                rect.yMax - h - ny * translate.y / sy, w, h);
+        }
         private readonly RigMotion motion;
         private Vertex[] ui;
         internal RigSample Sample { get; private set; }
@@ -76,6 +98,7 @@ namespace RaidPartyManager.Presentation
         {
             Art = art;
             motion = new RigMotion(art.Layout);
+            if (motion.Complete != null) Ground = new RigGround(motion.Complete, art.Layout);
             Set(new RigSample(RigAction.Idle, 0, 0));
         }
 
@@ -90,6 +113,7 @@ namespace RaidPartyManager.Presentation
             var data = Art.Layout;
             if (rect.width <= 0 || rect.height <= 0 || source.x <= 0 || source.y <= 0) return;
             Vector2 scale = new Vector2(rect.width / source.x, rect.height / source.y);
+            Ground?.Paint(context, rect.center.x, rect.yMax - scale.y * data.footInset, scale * data.unitsPerPixel);
             Draw(context, rect.center.x, rect.yMax - scale.y * data.footInset, scale * data.unitsPerPixel, tint);
         }
 

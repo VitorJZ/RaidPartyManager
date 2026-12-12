@@ -11,7 +11,7 @@ namespace RaidPartyManager.Presentation
         private const float RoadLevel = .824f;
         private const double MarchSpeed = .70;
         private const float RoadDrift = .046f;
-        private const string ShowcaseId = "DawnHealer";
+        private const string ShowcaseId = "StarMage";
         private readonly MenuRig lead;
         private readonly Texture2D backdrop;
         private readonly VisualElement strip = new() { name = "menu-promenade-strip", pickingMode = PickingMode.Ignore };
@@ -112,6 +112,7 @@ namespace RaidPartyManager.Presentation
             shadow.style.backgroundColor = new Color(.035f, .045f, .06f, .58f);
             shadow.style.borderTopLeftRadius = shadow.style.borderTopRightRadius =
                 shadow.style.borderBottomLeftRadius = shadow.style.borderBottomRightRadius = Length.Percent(50);
+            if (rig?.HasFootContacts == true) shadow.style.display = DisplayStyle.None;
             Add(shadow);
             Add(figure);
             walkers.Add(new Walker {
