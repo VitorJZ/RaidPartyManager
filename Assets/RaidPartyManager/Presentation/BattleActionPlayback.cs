@@ -68,8 +68,8 @@ namespace RaidPartyManager.Presentation
             float poseScale = scale * PosePace;
             poseStart = now + travel;
             bool hasProjectile = projectile != null || signatureProjectile != null;
-            if (!isArrow && signatureProjectile != null)
-                emitter = FlightEmitter.Bind(sprite?.Figure.ActiveRig, signatureProjectile);
+            if (signatureProjectile != null)
+                emitter = FlightEmitter.Bind(sprite?.Figure.ActiveRig, signatureProjectile, isArrow);
             else if (!hasProjectile && !hasImpactEffect && kind == ActionKind.Heal && action.ActionKind == ActionKind.Heal &&
                 action.Amount > 0 && action.SkillBookId == null && action.VisualCue == BattleVisualCue.None)
                 emitter = FlightEmitter.BindRecovery(sprite?.Figure.ActiveRig);
@@ -221,7 +221,7 @@ namespace RaidPartyManager.Presentation
             var signature = view as AttackSignatureImage;
             float width = signature != null ? isArrow ? 76f : 66f : broadside ? 56f : isArrow ? 50f : 32f;
             float height = signature != null ? width : width * projectile.height / projectile.width;
-            if (isArrow)
+            if (isArrow && emitter == null)
                 end -= direction * width * 0.43f;
             var center = Vector2.Lerp(start, end, progress);
             if (emitter != null)

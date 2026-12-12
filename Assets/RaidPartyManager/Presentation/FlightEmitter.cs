@@ -14,6 +14,7 @@ namespace RaidPartyManager.Presentation
         private readonly int index;
         private readonly Point marker;
         private readonly Image light;
+        private readonly bool straight;
         private Vector2? launch;
         private float releaseSide;
 
@@ -38,11 +39,13 @@ namespace RaidPartyManager.Presentation
             return (-1, default);
         }
 
-        internal static FlightEmitter Bind(RigView rig, Texture2D signature)
+        internal static FlightEmitter Bind(RigView rig, Texture2D signature, bool arrow = false)
         {
             if (rig == null || signature == null || rig.Art.Layout.id != signature.name) return null;
-            var (layer, point) = Find(rig.Art.Layout);
-            return layer < 0 ? null : new FlightEmitter(rig, layer, point, signature);
+            var layout = rig.Art.Layout;
+            if (arrow && (layout.template != "bow" || layout.skeleton == null)) return null;
+            var (layer, point) = Find(layout);
+            return layer < 0 ? null : new FlightEmitter(rig, layer, point, signature, straight: arrow);
         }
 
         internal static FlightEmitter BindRecovery(RigView rig)
@@ -55,11 +58,12 @@ namespace RaidPartyManager.Presentation
             return bloom != null ? new FlightEmitter(rig, layer, point, bloom, 7) : null;
         }
 
-        private FlightEmitter(RigView rig, int index, Point marker, Texture2D signature, int cel = 0)
+        private FlightEmitter(RigView rig, int index, Point marker, Texture2D signature, int cel = 0, bool straight = false)
         {
             this.rig = rig;
             this.index = index;
             this.marker = marker;
+            this.straight = straight;
             motion = new RigMotion(rig.Art.Layout);
             light = new Image { name = "battle-cast-light", pickingMode = PickingMode.Ignore,
                 image = signature, scaleMode = ScaleMode.StretchToFill, sourceRect = AnimationCels.RectFor(signature, cel) };
@@ -83,8 +87,9 @@ namespace RaidPartyManager.Presentation
                 Clear();
                 return;
             }
-            float gain = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.12f, .98f, progress));
+            float gain = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(straight ? .68f : .12f, .98f, progress));
             float size = Mathf.Clamp(body.width * .4f, 26f, 58f) * (.38f + .62f * gain);
+            if (straight) size *= .5f;
             light.style.left = origin.x - size * .5f;
             light.style.top = origin.y - size * .5f;
             light.style.width = light.style.height = size;
@@ -98,7 +103,7 @@ namespace RaidPartyManager.Presentation
             var start = launch.Value;
             float distance = Vector2.Distance(start, end);
             if (distance < 1f) return;
-            float lift = Mathf.Min(distance * .06f, 22f);
+            float lift = straight ? 0f : Mathf.Min(distance * .06f, 22f);
             var path = end - start;
             // On the far shoulder the first part of the path crosses the caster.
             // Dip past the collar so a travelling core cannot rise into the eyes.
@@ -107,7 +112,7 @@ namespace RaidPartyManager.Presentation
             direction = (path - Vector2.up * (lift * Mathf.PI * Mathf.Cos(progress * Mathf.PI))).normalized;
             width *= .26f + .74f * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(progress / .18f));
             var head = Vector2.Lerp(start, end, progress) - Vector2.up * (lift * Mathf.Sin(progress * Mathf.PI));
-            float pivot = rig.Art.Layout.id == "StarMage" ? .786f : .68f;
+            float pivot = straight ? .86f : rig.Art.Layout.id == "StarMage" ? .786f : .68f;
             center = head - direction * ((pivot - .5f) * width);
         }
 
