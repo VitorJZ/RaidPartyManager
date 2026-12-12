@@ -69,6 +69,14 @@
     "EnemyArsonExaminer",
     "EnemyFilingJustice",
     "EnemyPressureBishop",
-    "EnemySwitchMarshal"
+    "EnemySwitchMarshal",
+    "EnemyTurbineKnight",
+    "EnemyBloodMoonEnvoy",
+    "EnemyAshLanternAdept",
+    "EnemyBrassQuack",
+    "EnemyCorpseCrossbowman",
+    "EnemyCrackedPotter",
+    "EnemyDeckSailor",
+    "EnemyFogSignalGunner"
   ]
 }
