@@ -142,6 +142,7 @@ namespace RaidPartyManager.Presentation
             {
                 var poseLayer = meteor != null && meteorLayer != null ? meteorLayer : layer;
                 var poseBounds = poseLayer == layer ? source : poseLayer.WorldToLocal(actor.BodyBounds);
+                standingPose.BattleScale = actor.RigScale;
                 DrawStandingPose(now, poseLayer, poseBounds);
             }
             piercingArrow?.Draw(now, layer, source, cards);
@@ -172,7 +173,8 @@ namespace RaidPartyManager.Presentation
                 sprite.SetBodyVisible(true);
                 return;
             }
-            DrawMelee(now, source, meleeTarget);
+            movingImage.BattleScale = actor.RigScale;
+            DrawMelee(now, source, meleeTarget, defender.RigScale);
             Attach(layer, movingImage);
             sprite.SetBodyVisible(false);
         }
@@ -222,10 +224,12 @@ namespace RaidPartyManager.Presentation
             SetBounds(view, new Rect(center - new Vector2(width, height) * 0.5f, new Vector2(width, height)));
         }
 
-        private void DrawMelee(double now, Rect source, Rect destination)
+        private void DrawMelee(double now, Rect source, Rect destination, float targetScale)
         {
             float direction = Mathf.Sign(destination.center.x - source.center.x);
-            float stoppingDistance = destination.width * 0.30f + source.width * 0.20f;
+            float stoppingDistance = destination.width * .30f * targetScale + source.width * .20f * movingImage.BattleScale;
+            if (targetScale != 1f || movingImage.BattleScale != 1f)
+                stoppingDistance = Mathf.Min(stoppingDistance, Mathf.Abs(destination.center.x - source.center.x));
             float destinationX = destination.center.x - direction * stoppingDistance;
             float approaching = Fraction(now, startedAt, poseStart);
             float retreating = Fraction(now, returnAt, FinishAt);

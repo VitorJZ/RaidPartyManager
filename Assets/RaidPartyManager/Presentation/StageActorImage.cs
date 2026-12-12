@@ -10,6 +10,7 @@ namespace RaidPartyManager.Presentation
         public Color Ink { get; private set; } = Color.white;
         public Vector4 Walk { get; set; }
         internal float RideHeight { get; set; }
+        internal float BattleScale { get; set; } = 1f;
         internal DockSet.Player Performer { get; set; }
         internal string AuraId { get; set; }
         public bool InMotion { get; }

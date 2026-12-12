@@ -21,6 +21,7 @@ namespace RaidPartyManager.Presentation
         // These values identify the painted surface in PrintedScenery.shader.
         private enum Surface { Unlit, Sky, Boards, Paper, Haze, CastShadow }
         private static readonly int PaintedSurface = Shader.PropertyToID("_PaintedSurface");
+        private static readonly int IsRigActor = Shader.PropertyToID("_IsRigActor");
         private static readonly int InkTexelSize = Shader.PropertyToID("_InkTexelSize");
         private static readonly int MoonWorld = Shader.PropertyToID("_MoonWorld");
         private static readonly int MoonLanding = Shader.PropertyToID("_MoonLanding");
@@ -465,7 +466,7 @@ namespace RaidPartyManager.Presentation
         }
 
         private void Shape(MeshRenderer view, Texture texture, Vector4 uv, Color color, Vector4 walk = default,
-            bool shadow = false, Surface surface = Surface.Unlit, bool scenic = false)
+            bool shadow = false, Surface surface = Surface.Unlit, bool scenic = false, bool isRigActor = false)
         {
             block.Clear();
             block.SetTexture(Map, texture);
@@ -475,6 +476,7 @@ namespace RaidPartyManager.Presentation
             block.SetFloat(Contact, shadow ? 1f : 0f);
             block.SetFloat("_ScenicFlat", scenic ? 1f : 0f);
             block.SetFloat(PaintedSurface, (float)surface);
+            block.SetFloat(IsRigActor, isRigActor ? 1f : 0f);
             if (moonlit && (surface == Surface.Sky || surface == Surface.Paper))
                 block.SetVector(InkTexelSize, new Vector4(1f / texture.width, 1f / texture.height, texture.width, texture.height));
             view.SetPropertyBlock(block);
@@ -602,7 +604,14 @@ namespace RaidPartyManager.Presentation
                     rect = new Rect(rect.center - size * .5f, size);
                 }
                 if (image.ActiveRig is { Registered: true } active)
+                {
                     rect = active.DisplayRect(image, rect);
+                    // Scale in render space about the rig's ground line. The contact
+                    // mesh shares this transform and the logical UI bounds stay put.
+                    float inset = rect.height * active.Art.Layout.footInset / source.height;
+                    var pivot = new Vector2(rect.center.x, rect.yMax - inset);
+                    rect = new Rect(pivot + (rect.min - pivot) * image.BattleScale, rect.size * image.BattleScale);
+                }
                 var bottomLeft = Project(image.LocalToWorld(new Vector2(rect.xMin, rect.yMax)), screen);
                 var bottomRight = Project(image.LocalToWorld(rect.max), screen);
                 var topLeft = Project(image.LocalToWorld(rect.min), screen);
@@ -637,8 +646,16 @@ namespace RaidPartyManager.Presentation
                 }
                 if (actor.bodyFilter.sharedMesh != pattern) actor.bodyFilter.sharedMesh = pattern;
                 if (actor.castFilter != null && actor.castFilter.sharedMesh != pattern) actor.castFilter.sharedMesh = pattern;
-                Shape(actor.body, ink, frameUV, tint, gait, surface: Surface.Paper);
+                // The separate wave copies the rider's block. Only mark the rider after that copy.
+                bool riding = rig != null && image.RideHeight > 0;
+                Shape(actor.body, ink, frameUV, tint, gait, surface: Surface.Paper, isRigActor: rig != null && !riding);
                 RidingWave.Place(ref actor.wave, actor.body, texture, image.RideHeight, rig != null ? quad : null, originalUV);
+                if (riding)
+                {
+                    actor.body.GetPropertyBlock(block);
+                    block.SetFloat(IsRigActor, 1f);
+                    actor.body.SetPropertyBlock(block);
+                }
                 if (actor.castShadow != null)
                 {
                     actor.castShadow.bounds = house.DeckBounds;
