@@ -294,8 +294,8 @@
     "propJoint": "hand_l",
     "gripX": 397,
     "gripY": 1405,
-    "emitterX": 340,
-    "emitterY": 1108
+    "emitterX": 150,
+    "emitterY": 1600
   },
   "layers": [
     {
