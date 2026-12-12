@@ -185,13 +185,13 @@
         "walk": 0.104,
         "lead": 0.18,
         "prepare": 0.07,
-        "cast": -0.18,
+        "cast": -0.49,
         "flick": -0.035,
-        "specialCast": -0.0288,
+        "specialCast": -0.22,
         "stagger": 0.094,
         "secondary": 0.26,
         "sink": -0.085,
-        "fall": 0.21
+        "fall": 0.91129446
       },
       {
         "id": "fore_l",
@@ -203,13 +203,13 @@
         "walk": 0.039,
         "lead": 0.67,
         "prepare": 0.052,
-        "cast": -0.092,
+        "cast": -0.12,
         "specialPrepare": 0.0156,
         "specialCast": -0.01656,
         "stagger": -0.063,
         "secondary": 0.59,
         "sink": -0.44,
-        "fall": 0.24
+        "fall": 0.9658604
       },
       {
         "id": "hand_l",
@@ -228,7 +228,7 @@
         "stagger": -0.08,
         "secondary": 0.62,
         "sink": -0.32,
-        "fall": 0.27
+        "fall": 0.7254084
       },
       {
         "id": "upper_r",
@@ -239,14 +239,14 @@
         "idle": -0.00847,
         "walk": -0.08008,
         "lead": 0.18,
-        "prepare": -0.48,
-        "cast": -0.61,
+        "prepare": 0.22,
+        "cast": -0.37,
         "flick": -0.035,
         "specialCast": -0.0976,
         "stagger": 0.094,
         "secondary": 0.26,
-        "sink": -0.085,
-        "fall": 0.7
+        "sink": 0.15,
+        "fall": -0.308743924
       },
       {
         "id": "fore_r",
@@ -257,14 +257,14 @@
         "idle": 0.01078,
         "walk": -0.03003,
         "lead": 0.67,
-        "prepare": -0.47,
-        "cast": -0.51,
+        "prepare": 0.38,
+        "cast": -0.12,
         "specialPrepare": -0.141,
         "specialCast": -0.09179999999999999,
         "stagger": -0.063,
         "secondary": 0.59,
-        "sink": -0.44,
-        "fall": 0.24
+        "sink": 0.12,
+        "fall": 0.313641757
       },
       {
         "id": "hand_r",
@@ -276,14 +276,14 @@
         "idle": -0.0061600000000000005,
         "walk": -0.02079,
         "lead": 0.84,
-        "prepare": -1.15,
-        "cast": -0.32,
+        "prepare": 0.52,
+        "cast": 0.31,
         "specialCast": -0.0384,
         "recover": -0.037,
         "stagger": -0.08,
         "secondary": 0.62,
-        "sink": -0.32,
-        "fall": 0.13
+        "sink": 0.19,
+        "fall": 0.135333061
       },
       {
         "id": "rotor",
@@ -300,14 +300,18 @@
     ],
     "positionX": 948,
     "positionY": 1148,
-    "dropAngle": -1.572,
+    "dropAngle": 1.41898465,
     "dropX": 28.566,
     "stride": 0.222,
     "propJoint": "hand_r",
     "gripX": 1284,
     "gripY": 1188,
     "emitterX": 1895,
-    "emitterY": 1916
+    "emitterY": 1916,
+    "coordinatedFall": true,
+    "settleTurn": 0,
+    "settleX": 0,
+    "settleY": 0
   },
   "layers": [
     {

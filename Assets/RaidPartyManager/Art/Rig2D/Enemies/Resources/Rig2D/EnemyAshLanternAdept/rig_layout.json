@@ -191,7 +191,7 @@
         "stagger": 0.094,
         "secondary": 0.26,
         "sink": -0.085,
-        "fall": 0.73
+        "fall": 1.21
       },
       {
         "id": "fore_l",
@@ -209,7 +209,7 @@
         "stagger": -0.063,
         "secondary": 0.59,
         "sink": -0.44,
-        "fall": 0.24
+        "fall": -0.0198579058
       },
       {
         "id": "hand_l",
@@ -228,7 +228,7 @@
         "stagger": -0.08,
         "secondary": 0.62,
         "sink": -0.32,
-        "fall": 0.18
+        "fall": 0.0022107698
       },
       {
         "id": "upper_r",
@@ -288,14 +288,18 @@
     ],
     "positionX": 924,
     "positionY": 1283,
-    "dropAngle": -1.572,
+    "dropAngle": -1.39510274,
     "dropX": 36.809999999999995,
     "stride": 0.222,
     "propJoint": "hand_l",
     "gripX": 484,
     "gripY": 731,
     "emitterX": 226,
-    "emitterY": 564
+    "emitterY": 564,
+    "coordinatedFall": true,
+    "settleTurn": 0,
+    "settleX": 0,
+    "settleY": 0
   },
   "layers": [
     {

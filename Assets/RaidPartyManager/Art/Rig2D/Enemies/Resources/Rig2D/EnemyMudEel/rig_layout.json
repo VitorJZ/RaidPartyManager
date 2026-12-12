@@ -164,7 +164,7 @@
         "stagger": -0.146,
         "secondary": 0.54,
         "sink": 0.18,
-        "fall": 0.27
+        "fall": 0.19
       },
       {
         "id": "tail",
@@ -210,7 +210,8 @@
     "gripX": 730,
     "gripY": 1288,
     "emitterX": 798,
-    "emitterY": 1043
+    "emitterY": 1043,
+    "coordinatedFall": true
   },
   "layers": [
     {
