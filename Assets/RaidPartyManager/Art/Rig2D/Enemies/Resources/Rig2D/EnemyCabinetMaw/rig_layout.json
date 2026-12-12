@@ -175,13 +175,16 @@
         "idle": 0.018,
         "walk": 0.033,
         "lead": 0.77,
-        "prepare": -0.38,
-        "cast": 0.067,
-        "stagger": -0.23,
+        "prepare": 0,
+        "cast": 0,
+        "stagger": 0,
         "secondary": 0.45,
         "sink": 0.14,
         "fall": -0.28,
-        "specialCast": 0.07
+        "specialCast": 0,
+        "specialPrepare": 0,
+        "flick": 0,
+        "recover": 0
       }
     ],
     "positionX": 1005,
@@ -193,12 +196,29 @@
     "gripX": 689,
     "gripY": 781,
     "emitterX": 753,
-    "emitterY": 613
+    "emitterY": 613,
+    "acting": {
+      "load": 0.042,
+      "drive": 0.056,
+      "sink": 0.012,
+      "lean": 0.012,
+      "shock": 0.018,
+      "snap": 0.768,
+      "flutter": 0.7,
+      "version": 1,
+      "chant": false,
+      "predator": true,
+      "recoil": 0,
+      "breath": 0.003,
+      "jaw": "jaw",
+      "closed": 0.195,
+      "open": -0.328
+    }
   },
   "layers": [
     {
       "file": "lf",
-      "source": "cel_lf",
+      "source": "lf",
       "registeredFrom": "lf",
       "label": "远侧前足",
       "bone": "Leg",
@@ -279,7 +299,7 @@
     },
     {
       "file": "body",
-      "source": "cel_body",
+      "source": "body",
       "registeredFrom": "body",
       "label": "身体",
       "bone": "Body",
@@ -380,7 +400,7 @@
     },
     {
       "file": "rf",
-      "source": "cel_rf",
+      "source": "rf",
       "registeredFrom": "rf",
       "label": "近侧前足",
       "bone": "Leg",
@@ -497,7 +517,7 @@
     },
     {
       "file": "head",
-      "source": "cel_head",
+      "source": "head",
       "registeredFrom": "head",
       "label": "头部",
       "bone": "Head",
@@ -582,7 +602,7 @@
     },
     {
       "file": "jaw",
-      "source": "cel_jaw",
+      "source": "jaw",
       "registeredFrom": "jaw",
       "label": "下颚",
       "bone": "Jaw",
