@@ -5,7 +5,7 @@ using V = System.Numerics.Vector2;
 namespace RaidPartyManager.Presentation
 {
     // Shadow ellipses live in the same projected frame as each support, not the
-    // bottom of the UI card. The warm foreground and cooler rear boot are independent.
+    // bottom of the UI card. Separate contacts cover footwear, wheels and grounded accessories.
     internal sealed class RigGround
     {
         private const int Sides = 24;
@@ -22,16 +22,16 @@ namespace RaidPartyManager.Presentation
 
         private V Contact(int index, out float w, out float h, out float opacity)
         {
-            if (index < pose.Supports) return pose.Shadow(index, out w, out h, out opacity);
-            w = data.span * (pose.Supports == 0 ? .56f : .98f);
+            if (index < pose.ShadowCount) return pose.Shadow(index, out w, out h, out opacity);
+            w = data.span * (pose.ShadowCount == 0 ? .56f : .98f);
             h = data.span * .048f;
-            opacity = pose.Supports == 0 ? .55f : pose.Fall * .81f;
+            opacity = pose.ShadowCount == 0 ? .55f : pose.Fall * .81f;
             return new V(data.rootX, data.ground - data.span * .009f);
         }
 
         internal void Paint(MeshGenerationContext context, float centre, float floor, Vector2 scale)
         {
-            for (int j = 0; j <= pose.Supports; j++)
+            for (int j = 0; j <= pose.ShadowCount; j++)
             {
                 var p = Contact(j, out float width, out float height, out float opacity);
                 if (opacity < .005f) continue;
@@ -60,7 +60,7 @@ namespace RaidPartyManager.Presentation
         {
             if (ground == null)
             {
-                int count = pose.Supports + 1;
+                int count = pose.ShadowCount + 1;
                 positions = new Vector3[(Sides + 1) * count];
                 uv = new Vector2[positions.Length];
                 var tris = new int[Sides * 3 * count];
@@ -79,7 +79,7 @@ namespace RaidPartyManager.Presentation
                 ground.triangles = tris;
             }
             float dx = data.unitsPerPixel / cellWidth, dy = data.unitsPerPixel / cellHeight;
-            for (int j = 0; j <= pose.Supports; ++j)
+            for (int j = 0; j <= pose.ShadowCount; ++j)
             {
                 var p = Contact(j, out float w, out float h, out float opacity);
                 var centre = new Vector3((p.X - data.rootX) * dx, data.footInset / cellHeight + (data.ground - p.Y) * dy, 0);

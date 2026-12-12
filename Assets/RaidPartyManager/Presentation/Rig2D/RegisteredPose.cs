@@ -17,7 +17,15 @@ namespace RaidPartyManager.Presentation
         public float gripX = 0, gripY = 0, emitterX = 0, emitterY = 0;
         public string pairedHand = "";
         public float hovering = 0;
+        public GroundPatch[] groundPatches = null;
         [NonSerialized] internal int propIndex = -1, pairedIndex = -1;
+    }
+
+    [Serializable]
+    internal sealed class GroundPatch
+    {
+        public float x = 0, y = 0, width = 0, height = 0, shade = 0;
+        public bool persistent = false;
     }
 
     [Serializable]
@@ -27,7 +35,7 @@ namespace RaidPartyManager.Presentation
         public float x = 0, y = 0, inherit = 1, lead = 0, idle = 0, walk = 0;
         public float prepare = 0, cast = 0, flick = 0, stagger = 0, sink = 0, fall = 0;
         public float specialPrepare = 0, specialCast = 0, recover = 0, secondary = 0;
-        public bool keepAboveFloor = false, planted = false;
+        public bool keepAboveFloor = false, planted = false, fixedMount = false;
         [NonSerialized] internal int parentIndex;
     }
 
@@ -43,6 +51,7 @@ namespace RaidPartyManager.Presentation
         internal V Ball(bool walk) => walk && stepToeY > 0 ? new V(stepToe, stepToeY) : new V(toe, toeY > 0 ? toeY : floor);
         public float collapseX = 0, collapseY = 0, bend = 1, travel = 1, rise = 1;
         public float raise = 0, reach = 0;
+        public bool arched = false;
         public float[] support = null;
         [NonSerialized] internal int thighIndex, bootIndex;
     }
@@ -85,8 +94,14 @@ namespace RaidPartyManager.Presentation
         {
             internal Frame Upper, Lower, Sole;
             internal float AnkleY, KneeY, Joint;
-            internal V UpperPoint(V p) => V.Lerp(Upper.Apply(p), Lower.Apply(p),
-                Ease(KneeY - Joint, KneeY + Joint * .7f, p.Y));
+            internal bool Arch;
+            internal V Hinge, Across;
+            internal V UpperPoint(V p)
+            {
+                float w = Arch ? Ease(-Joint, Joint * .7f, V.Dot(p - Hinge, Across)) :
+                    Ease(KneeY - Joint, KneeY + Joint * .7f, p.Y);
+                return V.Lerp(Upper.Apply(p), Lower.Apply(p), w);
+            }
             internal V FootPoint(V p)
             {
                 V leg = UpperPoint(p);
@@ -106,6 +121,7 @@ namespace RaidPartyManager.Presentation
         internal float Blink { get; private set; }
         internal float Fall => folded;
         internal int Supports => steps.Length;
+        internal int ShadowCount => Supports + (skeleton.groundPatches?.Length ?? 0);
 
         internal static bool Bind(RigLayout data)
         {
@@ -136,13 +152,21 @@ namespace RaidPartyManager.Presentation
                 }
             }
             if (!(Math.Abs(r.hovering) <= .12f)) return false;
+            if (r.groundPatches != null)
+            {
+                if (r.groundPatches.Length > 16) return false;
+                foreach (var patch in r.groundPatches)
+                    if (patch == null || !(patch.x >= 0 && patch.x <= data.width && patch.y > 0 && patch.y <= data.height &&
+                        patch.width > 0 && patch.width < 2 * data.width && patch.height > 0 && patch.height < data.height &&
+                        patch.shade >= 0 && patch.shade <= 1)) return false;
+            }
             var used = new HashSet<int>();
             foreach (var foot in r.feet)
             {
                 if (foot == null || string.IsNullOrEmpty(foot.thigh) || string.IsNullOrEmpty(foot.boot) ||
                     !names.TryGetValue(foot.thigh, out foot.thighIndex) || !names.TryGetValue(foot.boot, out foot.bootIndex) ||
                     !used.Add(foot.thighIndex) || !used.Add(foot.bootIndex) ||
-                    !(foot.hy < foot.ky && foot.ky < foot.ay && foot.ay < foot.floor && foot.toe != foot.heel) ||
+                    !((foot.hy < foot.ky || (foot.arched && foot.hy < foot.ay)) && foot.ky < foot.ay && foot.ay < foot.floor && foot.toe != foot.heel) ||
                     foot.support == null || foot.support.Length < 4 || foot.support.Length > 128 || foot.support.Length % 2 != 0)
                     return false;
             }
@@ -229,12 +253,22 @@ namespace RaidPartyManager.Presentation
                 float side = (float)Math.Sqrt(Math.Max(0, upper * upper - along * along));
                 // Don't let a very short thigh invert under a floor-length coat.
                 along = Math.Min(length * .84f, Math.Max(length * .15f, along));
-                side = Math.Min(side, Math.Min(upper, lower) * .72f);
+                if (!f.arched) side = Math.Min(side, Math.Min(upper, lower) * .72f);
                 V ik = start + along * u + new V(u.Y, -u.X) * (d * side * f.bend);
                 joint = V.Lerp(knee, ik, walking ? 1 : Math.Min(1, crouch + folded + (f.raise > 0 ? concentration : 0)));
             }
             var leg = new Step { Upper = Frame.Link(hip, knee, start, joint), Lower = Frame.Link(knee, ankle, joint, foot), Sole = boot,
                 AnkleY = ankle.Y, KneeY = knee.Y, Joint = Math.Min(.033f * height, (ankle.Y - knee.Y) * .26f) };
+            if (f.arched)
+            {
+                // The knee of an arthropod can lie above its hip. Blend across
+                // the angular bisector of the two illustrated segments.
+                V a = hip - knee, b = ankle - knee;
+                V axis = b / Math.Max(1, b.Length()) - a / Math.Max(1, a.Length());
+                leg.Arch = true;
+                leg.Hinge = knee;
+                leg.Across = axis / Math.Max(.001f, axis.Length());
+            }
             steps[i] = leg;
             frames[f.thighIndex] = leg.Upper;
             frames[f.bootIndex] = leg.Lower;
@@ -282,6 +316,11 @@ namespace RaidPartyManager.Presentation
                 if (legNumber[i] != 0) continue;
                 var j = skeleton.joints[i];
                 V joint = new V(j.x, j.y);
+                if (j.fixedMount)
+                {
+                    frames[i] = Frame.Around(joint, joint, 0);
+                    continue;
+                }
                 V at = j.parentIndex < 0 ? joint + pelvisDelta : frames[j.parentIndex].Apply(joint);
                 float parentAngle = j.parentIndex < 0 ? 0 : frames[j.parentIndex].Angle * j.inherit;
                 float idle = j.idle * S(seconds * Tau / 3.1f - j.lead) * rest;
@@ -461,6 +500,14 @@ namespace RaidPartyManager.Presentation
         }
         internal V Shadow(int n, out float width, out float depth, out float strength)
         {
+            if (n >= Supports)
+            {
+                var patch = skeleton.groundPatches[n - Supports];
+                width = patch.width;
+                depth = patch.height;
+                strength = patch.shade * (patch.persistent ? 1 : 1 - Ease(.05f, .62f, folded));
+                return new V(patch.x, patch.y);
+            }
             var f = skeleton.feet[n];
             V heel = Contact(n, true), ball = Contact(n, false);
             float liftH = Math.Max(0, f.Heel(walking).Y - heel.Y);
