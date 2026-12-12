@@ -285,7 +285,7 @@
         "fall": 0.3,
         "specialCast": 0.09,
         "recover": -0.05,
-        "specialPrepare": -0.18
+        "specialPrepare": 0.085
       },
       {
         "id": "winglow",
