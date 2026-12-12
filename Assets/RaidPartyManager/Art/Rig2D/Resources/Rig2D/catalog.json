@@ -26,6 +26,12 @@
     "DivinePriest",
     "FallenAcolyte",
     "GoldHunter",
-    "Apocalypse"
+    "RelicHunter",
+    "GildedMerchant",
+    "Apocalypse",
+    "Chant",
+    "IntelligenceOfficer",
+    "TianGong",
+    "DeepSeaWhisper"
   ]
 }
