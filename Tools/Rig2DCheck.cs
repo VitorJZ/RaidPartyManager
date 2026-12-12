@@ -1,0 +1,207 @@
+// Offline project audit. Compiles with the exact presentation solver and
+// has no UnityEngine, UnityEditor, project package or network dependencies.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Numerics;
+using System.Text.Json;
+using RaidPartyManager.Presentation;
+
+internal static class Rig2DCheck
+{
+    private static readonly JsonSerializerOptions Json = new() { IncludeFields = true, WriteIndented = true };
+
+    private sealed class Entry
+    {
+        public string id { get; set; } = "";
+        public string layout { get; set; } = "";
+        public bool enemy { get; set; }
+        public int profession { get; set; }
+    }
+
+    private static void Check(bool ok, string message)
+    {
+        if (!ok) throw new InvalidDataException(message);
+    }
+
+    // Mirrors the visual clock in BattleSpriteView. These samples do not advance a battle.
+    private static IEnumerable<RigSample> Samples(Entry entry, RigLayout rig)
+    {
+        float duration = entry.profession switch { 0 => .78f, 1 => .85f, 2 => .83f, _ => .88f };
+        float contact = entry.profession == 2 ? (entry.enemy ? .34f : .54f) : .42f;
+        const float hold = .05f;
+        foreach (RigAction action in Enum.GetValues<RigAction>())
+        {
+            bool strike = action == RigAction.Attack || action == RigAction.Special;
+            int count = action == RigAction.Walk ? 240 : action == RigAction.Idle ? 187 : 100;
+            for (int i = 0; i < count; i++)
+            {
+                float phase = (float)i / (action == RigAction.Walk ? count : count - 1);
+                float time = action switch {
+                    RigAction.Walk => phase * rig.walkPeriod,
+                    RigAction.Hit => phase * .40f,
+                    RigAction.Death => phase,
+                    RigAction.Idle => phase * 3.10f,
+                    _ => phase * duration * 1.65f
+                };
+                if (strike)
+                {
+                    float t = duration * phase;
+                    if (t >= contact)
+                    {
+                        float rest = duration - contact;
+                        t = contact + Math.Max(0, t - contact - hold) * rest / (rest - hold);
+                    }
+                    phase = t / duration;
+                }
+                yield return new RigSample(action, phase, time, contact / duration);
+            }
+            if (!strike) continue;
+            // Contact and hit stop are inclusive. A subsequent seek must restore the held layer.
+            foreach (float x in new[] { contact - .0001f, contact, contact, duration, 0 })
+                yield return new RigSample(action, x / duration, x * 1.65f, contact / duration);
+        }
+    }
+
+    private static object Verify(Entry entry)
+    {
+        string raw = File.ReadAllText(entry.layout);
+        RigLayout Parse() => JsonSerializer.Deserialize<RigLayout>(raw, Json);
+        RigLayout rig = Parse();
+        Check(rig != null && rig.schema == 2 && rig.Bind(entry.id), "invalid schema or hierarchy");
+        Check(!Parse().Bind("unknown/" + entry.id), "ID guard");
+        var broken = Parse();
+        broken.skeleton.joints[0].parent = broken.skeleton.joints[0].id;
+        Check(!broken.Bind(entry.id), "cyclic parent");
+        broken = Parse();
+        broken.layers[0].atlasX = broken.atlasWidth;
+        Check(!broken.Bind(entry.id), "out-of-range UV");
+        broken = Parse();
+        broken.layers[0].joint = "missing joint";
+        Check(!broken.Bind(entry.id), "unbound layer");
+
+        var grid = new RigGrid(rig);
+        Check(grid.Indices.Length % 3 == 0 && grid.Indices.All(i => i < grid.Rest.Length), "invalid indices");
+        Check(grid.UV.All(v => v.X >= 0 && v.X <= 1 && v.Y >= 0 && v.Y <= 1), "invalid UV");
+        var motion = new RigMotion(rig);
+        var pose = motion.Complete;
+        var data = rig.skeleton;
+        var joints = data.joints;
+        Vector2 Pivot(int j) => new(joints[j].x, joints[j].y);
+        Vector2 Joint(int j) => pose.Joint(j, Pivot(j));
+        int frames = 0, hidden = 0;
+        var actions = new HashSet<RigAction>();
+        float plant = 0, support = 0, grip = 0, length = 0, menu = 0;
+        var releases = rig.layers.Where(l => l.releaseOnContact).ToArray();
+        bool rigid = rig.layers.Any(l => l.jointIndex == data.propIndex &&
+            l.bone is "Weapon" or "Bow" or "Shield" or "Orb");
+        var handle = new Vector2(data.gripX, data.gripY);
+        var endpoint = new Vector2(data.emitterX, data.emitterY);
+        foreach (var sample in Samples(entry, rig))
+        {
+            motion.Set(sample);
+            frames++;
+            actions.Add(sample.Action);
+            bool walk = sample.Action == RigAction.Walk;
+            bool strike = sample.Action is RigAction.Attack or RigAction.Special;
+            float nearest = float.MaxValue;
+            for (int j = 0; j < pose.Supports; ++j)
+            {
+                var spec = data.feet[j];
+                var heel = pose.Contact(j, true);
+                var toe = pose.Contact(j, false);
+                var h = spec.Heel(walk);
+                var t = spec.Ball(walk);
+                nearest = Math.Min(nearest, Math.Min(h.Y - heel.Y, t.Y - toe.Y));
+                if (!walk && sample.Action != RigAction.Death && !(strike && spec.raise > 0))
+                    plant = Math.Max(plant, Math.Max(Vector2.Distance(h, heel), Vector2.Distance(t, toe)));
+            }
+            if (walk && pose.Supports > 0) support = Math.Max(support, Math.Abs(nearest));
+            for (int j = 0; j < pose.ShadowCount; ++j)
+            {
+                var pt = pose.Shadow(j, out float w, out float h, out float opacity);
+                Check(w > 0 && h > 0 && opacity >= 0 && opacity <= 1.001f &&
+                    float.IsFinite(pt.X) && float.IsFinite(pt.Y), "invalid ground contact");
+            }
+            if (rigid)
+                length = Math.Max(length, Math.Abs(Vector2.Distance(pose.Prop(handle), pose.Prop(endpoint))
+                    - Vector2.Distance(handle, endpoint)));
+            if (data.pairedIndex >= 0)
+            {
+                foreach (int hand in new[] { data.propIndex, data.pairedIndex })
+                {
+                    grip = Math.Max(grip, Vector2.Distance(Joint(hand), pose.Prop(Pivot(hand))));
+                    int elbow = joints[hand].parentIndex;
+                    int shoulder = joints[elbow].parentIndex;
+                    foreach (var (i,j) in new[] { (shoulder, elbow), (elbow, hand) })
+                        Check(Math.Abs(Vector2.Distance(Joint(i), Joint(j)) -
+                            Vector2.Distance(Pivot(i), Pivot(j))) < .05f, "arm length change");
+                }
+            }
+            foreach (var l in releases)
+            {
+                bool released = strike && sample.Phase >= sample.Contact;
+                var p = motion.Skin(l.order, new Vector2(l.x, l.y));
+                var q = motion.Skin(l.order, new Vector2(l.x + l.w, l.y + l.h));
+                Check((Vector2.Distance(p, q) < .01f) == released, "held-item visibility");
+                if (released) ++hidden;
+            }
+            for (int i = 0; i < grid.Rest.Length; ++i)
+            {
+                var p = motion.Skin(grid.Layer[i], grid.Rest[i]);
+                Check(float.IsFinite(p.X) && float.IsFinite(p.Y) &&
+                    Math.Abs(p.X) < 4 * rig.width && Math.Abs(p.Y) < 4 * rig.height, "bad vertex");
+            }
+        }
+        if (!entry.enemy && pose.Supports > 0)
+        {
+            foreach (float displayHeight in new[] { 82f, 156f, 380f })
+            {
+                var clock = new RigWalkClock();
+                float pixels = displayHeight * rig.unitsPerPixel / rig.cellHeight;
+                const float speed = 1080f * .046f * .70f;
+                var prior = new float[pose.Supports];
+                var last = new float[pose.Supports];
+                for (int i = 0; i <= 360; ++i)
+                {
+                    var sample = clock.Sample(rig, i / 120d, pixels, speed);
+                    motion.Set(sample);
+                    for (int j = 0; j < pose.Supports; ++j)
+                    {
+                        float phase = (sample.Phase + data.feet[j].phase) % 1;
+                        float centre = (pose.Contact(j, true).X + pose.Contact(j, false).X) * pixels * .5f;
+                        if (i > 0 && phase < .58f && phase >= last[j])
+                            menu = Math.Max(menu, Math.Abs(centre - prior[j] + speed / 120));
+                        prior[j] = centre;
+                        last[j] = phase;
+                    }
+                    if (i == 360)
+                        Check(clock.Sample(rig, 3, pixels / 2, speed).Phase == sample.Phase, "resize reset");
+                }
+            }
+        }
+        Check(plant < .01f && support < .01f && grip < .01f && length < .01f &&
+            menu < .002f && actions.Count == 6, "pose tolerance or incomplete actions");
+        return new { entry.id, frames, hidden, vertices = grid.Rest.Length, layers = rig.layers.Length,
+            plant, support, grip, length, menu };
+    }
+
+    public static int Main(string[] args)
+    {
+        var roster = JsonSerializer.Deserialize<Entry[]>(File.ReadAllText(args[0]), Json);
+        var report = new List<object>();
+        foreach (var entry in roster)
+        {
+            try { report.Add(Verify(entry)); }
+            catch (Exception e)
+            {
+                Console.Error.WriteLine(entry.id + ": " + e.Message);
+                return 1;
+            }
+        }
+        File.WriteAllText(args[1], JsonSerializer.Serialize(report, Json));
+        Console.WriteLine($"Checked {report.Count} rigs, six actions each.");
+        return 0;
+    }
+}
