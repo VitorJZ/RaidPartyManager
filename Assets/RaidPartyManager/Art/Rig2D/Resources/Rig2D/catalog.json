@@ -121,12 +121,22 @@
     "EnemyFareInspector",
     "EnemyFlueSweep",
     "EnemyGatePunch",
+    "EnemyGlassGardener",
     "EnemyInkScribe",
     "EnemyKilnTender",
     "EnemyLensSurveyor",
     "EnemyLuggageCrane",
     "EnemyMailSphere",
     "EnemyPhonoHerald",
-    "EnemyPorcelainConductor"
+    "EnemyPorcelainConductor",
+    "EnemyPostmaster",
+    "EnemyRivetMantis",
+    "EnemySeismoSpider",
+    "EnemyShearCentipede",
+    "EnemySignalBeacon",
+    "EnemyValveMedic",
+    "EnemyWalkingKiln",
+    "EnemyWeldFirefly",
+    "EnemyWireDispatch"
   ]
 }
