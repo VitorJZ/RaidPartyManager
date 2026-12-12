@@ -198,7 +198,8 @@
     "gripX": 0,
     "gripY": 0,
     "emitterX": 0,
-    "emitterY": 0
+    "emitterY": 0,
+    "coordinatedFall": true
   },
   "layers": [
     {

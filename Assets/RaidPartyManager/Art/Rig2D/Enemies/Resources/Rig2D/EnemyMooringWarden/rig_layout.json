@@ -288,7 +288,7 @@
     ],
     "positionX": 1040,
     "positionY": 1246,
-    "dropAngle": -1.48,
+    "dropAngle": -1.42126143,
     "dropX": 38.087999999999994,
     "stride": 0.222,
     "propJoint": "hand_l",
@@ -296,7 +296,11 @@
     "gripY": 1256,
     "emitterX": 1468,
     "emitterY": 413,
-    "pairedHand": "hand_r"
+    "pairedHand": "hand_r",
+    "coordinatedFall": true,
+    "settleTurn": -0.278816223,
+    "settleX": 124.37912,
+    "settleY": -76.89168
   },
   "layers": [
     {

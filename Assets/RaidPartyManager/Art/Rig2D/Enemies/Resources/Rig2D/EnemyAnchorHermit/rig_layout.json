@@ -223,13 +223,13 @@
         "idle": 0.013,
         "walk": 0.06,
         "lead": 0.77,
-        "prepare": -0.14,
-        "cast": 0.26,
+        "prepare": 0.033,
+        "cast": -0.086,
         "stagger": -0.14,
         "secondary": 0.45,
         "sink": 0.14,
         "fall": 0.3,
-        "specialCast": 0.22,
+        "specialCast": -0.131,
         "recover": -0.05,
         "specialPrepare": -0.18
       },
@@ -273,7 +273,8 @@
     "gripX": 577,
     "gripY": 1288,
     "emitterX": 845,
-    "emitterY": 1075
+    "emitterY": 1075,
+    "coordinatedFall": true
   },
   "layers": [
     {

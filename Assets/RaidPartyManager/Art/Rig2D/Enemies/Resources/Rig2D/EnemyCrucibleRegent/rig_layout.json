@@ -178,7 +178,7 @@
         "stagger": -0.14,
         "secondary": 0.45,
         "sink": 0.14,
-        "fall": -0.17,
+        "fall": 1.21,
         "specialCast": 0.22,
         "recover": -0.05,
         "specialPrepare": -0.18
@@ -196,8 +196,8 @@
         "cast": -0.21,
         "stagger": -0.14,
         "secondary": 0.45,
-        "sink": 0.14,
-        "fall": -0.83,
+        "sink": 0.037,
+        "fall": -1.03459239,
         "specialCast": 0.07
       },
       {
@@ -213,8 +213,8 @@
         "cast": 0.25,
         "stagger": -0.14,
         "secondary": 0.45,
-        "sink": 0.14,
-        "fall": -0.57,
+        "sink": 0.019,
+        "fall": 1.67,
         "specialCast": 0.07,
         "keepAboveFloor": true
       },
@@ -251,14 +251,18 @@
     ],
     "positionX": 1028,
     "positionY": 1002,
-    "dropAngle": -1.59,
+    "dropAngle": -1.845765,
     "dropX": 44.550000000000004,
     "stride": 0.196,
     "propJoint": "hand",
     "gripX": 1588,
     "gripY": 774,
     "emitterX": 1461,
-    "emitterY": 274
+    "emitterY": 274,
+    "coordinatedFall": true,
+    "settleTurn": 0,
+    "settleX": 0,
+    "settleY": 0
   },
   "layers": [
     {
