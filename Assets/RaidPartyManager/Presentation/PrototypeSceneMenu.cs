@@ -16,6 +16,7 @@ namespace RaidPartyManager.Presentation
         [SerializeField] private EncounterAsset menuEncounter;
 
         private static AsyncOperation loadingScene;
+        internal static bool Loading => loadingScene != null && !loadingScene.isDone;
         private VisualElement root;
         private Font localFont;
         private FontAsset localFontAsset;
@@ -27,7 +28,7 @@ namespace RaidPartyManager.Presentation
 
         internal static void OpenScene(string destination)
         {
-            if (loadingScene == null || loadingScene.isDone)
+            if (!Loading)
             {
                 ImmersiveRoom.PreviewScene(destination);
                 loadingScene = SceneManager.LoadSceneAsync(destination);
@@ -36,7 +37,7 @@ namespace RaidPartyManager.Presentation
 
         internal static void AfterSceneLoad(System.Action callback)
         {
-            if (loadingScene != null && !loadingScene.isDone)
+            if (Loading)
                 loadingScene.completed += _ => callback();
             else
                 callback();
@@ -84,24 +85,6 @@ namespace RaidPartyManager.Presentation
                 content?.Party.OrderBy(unit => unit.Position).Take(2).Select(unit => unit.Character.Id).ToArray();
             root.Add(new MainMenuMarch(menuBackdrop, content, cast ?? System.Array.Empty<string>(), company.Super));
 
-            var shade = new VisualElement { pickingMode = PickingMode.Ignore };
-            PrototypeStyle.Fill(shade);
-            shade.generateVisualContent += context =>
-            {
-                var mesh = context.Allocate(6, 12);
-                float width = shade.layout.width, height = shade.layout.height;
-                float fade = width / height > 1.25f ? width * .62f : width;
-                mesh.SetAllVertices(new[]
-                {
-                    ShadeVertex(0, 0, new Color32(9, 14, 23, 170)), ShadeVertex(0, height, new Color32(9, 14, 23, 120)),
-                    ShadeVertex(fade * .45f, 0, new Color32(9, 14, 23, 110)),
-                    ShadeVertex(fade * .45f, height, new Color32(9, 14, 23, 30)),
-                    ShadeVertex(fade, 0, new Color32(9, 14, 23, 0)),
-                    ShadeVertex(fade, height, new Color32(9, 14, 23, 0))
-                });
-                mesh.SetAllIndices(new ushort[] { 0, 2, 1, 2, 3, 1, 2, 4, 3, 4, 5, 3 });
-            };
-            root.Add(shade);
             root.Add(MenuVignette());
 
             var title = new MainMenuLogo();
@@ -121,15 +104,13 @@ namespace RaidPartyManager.Presentation
             if (noticeFontAsset != null)
                 panel.style.unityFontDefinition = FontDefinition.FromSDFFont(noticeFontAsset);
             bool resuming = AdventureFlow.HasSave || company.Day > 0;
-            panel.AddCommission(resuming ? "继续讨伐" : "开始讨伐", "open-route", AdventureFlow.OpenRoute, detail,
-                resuming ? "MenuWordContinue" : "MenuWordStart");
+            panel.AddOption(resuming ? "继续讨伐" : "开始讨伐", "open-route", "Ship", AdventureFlow.OpenRoute, detail);
             Button newRouteButton = null;
             if (resuming)
-                newRouteButton = panel.AddNotice("开始新讨伐", "new-route", ConfirmNewRoute, folded: false, null,
-                    showEventSelection ? .31f : .5f);
+                newRouteButton = panel.AddOption("开始新讨伐", "new-route", "Map", ConfirmNewRoute);
             if (showEventSelection)
-                panel.AddNotice("事件选择", "open-events", AdventureFlow.OpenHub, folded: true, "MenuWordEvents", .68f);
-            var codexButton = panel.AddTag("图鉴", "open-codex", null, "MenuWordCodex");
+                panel.AddOption("事件选择", "open-events", "Scroll", AdventureFlow.OpenHub);
+            var codexButton = panel.AddOption("图鉴", "open-codex", "Book");
             codexButton.clicked += () =>
             {
                 panel.SetEnabled(false);
@@ -139,7 +120,7 @@ namespace RaidPartyManager.Presentation
                     codexButton.Focus();
                 });
             };
-            var settingsButton = panel.AddTag("设置", "open-settings", null, "MenuWordSettings");
+            var settingsButton = panel.AddOption("设置", "open-settings", "Cog");
             settingsButton.clicked += OpenSettings;
             root.Add(panel);
             root.RegisterCallback<GeometryChangedEvent>(FitMenu);
@@ -148,12 +129,11 @@ namespace RaidPartyManager.Presentation
             void FitMenu(GeometryChangedEvent evt)
             {
                 float width = evt.newRect.width, height = evt.newRect.height;
-                bool wide = width / height >= 1.25f;
-                panel.Fit(width, height, wide);
-                float logoWidth = wide ? Mathf.Min(width * .46f, height * 1.1f) : width * .8f;
+                panel.Fit(width, height);
+                float logoWidth = Mathf.Min(width * .79f, height * .96f);
                 title.Fit(logoWidth);
-                title.style.left = wide ? width * .515f : (width - logoWidth) / 2;
-                title.style.top = height * (wide ? .075f : .04f);
+                title.style.left = (width - logoWidth) / 2;
+                title.style.top = height * (width < height ? .013f : .036f);
             }
 
             void OpenSettings()

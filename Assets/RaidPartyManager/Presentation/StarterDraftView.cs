@@ -16,6 +16,7 @@ namespace RaidPartyManager.Presentation
             Action<IReadOnlyList<CharacterDefinition>> depart)
         {
             name = "starter-draft";
+            styleSheets.Add(Resources.Load<StyleSheet>("StarterDraft"));
             style.flexGrow = 1;
             style.minHeight = 0;
 
@@ -35,12 +36,15 @@ namespace RaidPartyManager.Presentation
             var header = PrototypeStyle.Row();
             header.style.alignItems = Align.Center;
             header.style.marginBottom = 12;
+            var compass = new VisualElement { name = "draft-compass", pickingMode = PickingMode.Ignore };
+            header.Add(compass);
             var heading = PrototypeStyle.Text("选择起始队员", 27, PrototypeStyle.Accent);
             heading.style.unityFontStyleAndWeight = FontStyle.Bold;
             heading.style.flexGrow = 1;
             header.Add(heading);
             var count = PrototypeStyle.Text("", 14, PrototypeStyle.Ink);
             count.name = "starter-draft-count";
+            count.AddToClassList("toy-inset");
             header.Add(count);
             panel.Add(header);
 
@@ -77,7 +81,7 @@ namespace RaidPartyManager.Presentation
                 cards.Add(button);
             }
 
-            var footer = PrototypeStyle.Row();
+            var footer = PrototypeStyle.Row("draft-controls");
             footer.style.justifyContent = Justify.SpaceBetween;
             footer.style.marginTop = 13;
             footer.Add(PrototypeSceneMenu.ReturnButton());
@@ -94,8 +98,6 @@ namespace RaidPartyManager.Presentation
                     var card = buttons[index];
                     bool chosen = selected.Contains(candidates[index]);
                     card.EnableInClassList("starter-candidate-selected", chosen);
-                    card.style.backgroundColor = chosen ? new Color(0.25f, 0.20f, 0.15f) : PrototypeStyle.Inset;
-                    PrototypeStyle.Outline(card, chosen ? PrototypeStyle.Accent : PrototypeStyle.Edge, 5);
                     card.SetEnabled(chosen || selected.Count < SelectionLimit);
                 }
             }
@@ -104,6 +106,7 @@ namespace RaidPartyManager.Presentation
         private static Button Candidate(CharacterDefinition character, Texture2D artwork, Action toggle)
         {
             var card = PrototypeStyle.Button("", "starter-candidate-" + character.Id, toggle);
+            card.AddToClassList("toy-inset");
             card.userData = character;
             ImmersiveDesk.Illustrate(card, artwork);
             card.style.flexGrow = 1;
@@ -118,6 +121,10 @@ namespace RaidPartyManager.Presentation
             portrait.style.height = 258;
             portrait.style.flexShrink = 0;
             ProfessionFrame.AddFittedTo(portrait, character.Profession, artwork);
+            var stamp = new Label("已选") { pickingMode = PickingMode.Ignore };
+            stamp.AddToClassList("draft-stamp");
+            stamp.AddToClassList("toy-coral");
+            portrait.Add(stamp);
             card.Add(portrait);
 
             var name = PrototypeStyle.Text(character.Name, 17, PrototypeStyle.Ink);
@@ -126,12 +133,14 @@ namespace RaidPartyManager.Presentation
             PrototypeStyle.Middle(name);
             card.Add(name);
             var profession = PrototypeStyle.Text(AdventureFlow.ProfessionName(character.Profession), 12, PrototypeStyle.Accent);
+            profession.AddToClassList("draft-profession");
             PrototypeStyle.Middle(profession);
             card.Add(profession);
 
             var stats = character.BaseStats;
             var attributes = PrototypeStyle.Text($"攻击 {stats.Attack}  防御 {stats.Defense}  特防 {stats.SpecialDefense}  生命 {stats.Health}",
                 11, PrototypeStyle.Muted);
+            attributes.AddToClassList("draft-stats");
             attributes.style.marginTop = attributes.style.marginBottom = 5;
             PrototypeStyle.Middle(attributes);
             card.Add(attributes);

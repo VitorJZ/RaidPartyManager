@@ -5,36 +5,26 @@ using UnityEngine.UIElements;
 
 namespace RaidPartyManager.Presentation
 {
-    /// <summary>
-    /// The title screen's bounty board: an iron-bound oak notice board hanging into frame on two chains,
-    /// with the menu actions pinned to it as parchment notices and a wooden tag hung beneath.
-    /// </summary>
+    // Each plaque pops in on its own carrier. Hover/focus feedback on the button can
+    // therefore run independently of the entrance, even on the first few frames.
     internal sealed class MainMenuBoard : VisualElement
     {
-        // Anchor points measured on the cropped artwork, as fractions of each texture.
-        private static readonly Vector2[] ChainAnchors = { new(.186f, 0), new(.814f, 0) };
-        private const float BoardAspect = 1113f / 1100f;
-        private static readonly Color Ink = new Color32(38, 27, 18, 255);
-        private static readonly Color InkLit = new Color32(140, 24, 30, 255);
-
-        private readonly VisualElement board = new() { name = "menu-board", pickingMode = PickingMode.Ignore };
-        private readonly VisualElement tagMounts = new() { name = "menu-board-tag-mounts", pickingMode = PickingMode.Ignore };
-        private readonly VisualElement tagHook = new() { name = "menu-board-tag-hook", pickingMode = PickingMode.Ignore };
-        private readonly List<Notice> notices = new();
-        private readonly double started = Time.unscaledTimeAsDouble;
-        private float boardTop, boardWidth;
+        private const float Stagger = .135f;
+        private const float Bounce = .46f;
+        private const float Gap = .33f;
+        private readonly List<Plaque> options = new();
+        private double previous = -1;
+        private float size, elapsed;
         private bool settled;
 
-        private sealed class Notice
+        private sealed class Plaque
         {
-            public Button Button;
-            public VisualElement Shadow, Paper;
-            public Label Caption, Detail;
-            public VisualElement Word;
-            public float Tilt, Width;
-            public Vector2 Spot;
-            public bool Hovered, Focused, IsTag, Clicked;
-            public Color RestInk = Ink, LitInk = InkLit, Outline = Ink, LitOutline = InkLit;
+            internal VisualElement Carrier, Face, Shadow;
+            internal Button Button;
+            internal Label Caption, Detail;
+            internal Image Icon;
+            internal float Units;
+            internal bool Primary, Hovered, Focused, Clicked;
         }
 
         internal MainMenuBoard()
@@ -42,374 +32,221 @@ namespace RaidPartyManager.Presentation
             name = "main-menu";
             pickingMode = PickingMode.Ignore;
             style.position = Position.Absolute;
-            style.top = 0;
-            style.transformOrigin = new TransformOrigin(Length.Percent(50), 0);
-            generateVisualContent += DrawRopes;
-
-            board.style.position = Position.Absolute;
-            board.style.backgroundImage = Load("MenuBoard");
-            Add(board);
-
-            tagMounts.style.position = Position.Absolute;
-            tagMounts.generateVisualContent += DrawTagMounts;
-            Add(tagMounts);
-
-            tagHook.style.position = Position.Absolute;
-            Add(tagHook);
-
-            style.translate = new Translate(0, Length.Percent(-110));
-            schedule.Execute(Sway).Every(16);
+            RegisterCallback<AttachToPanelEvent>(_ => ChildrenMode.Changed += Repaint);
+            RegisterCallback<DetachFromPanelEvent>(_ => ChildrenMode.Changed -= Repaint);
+            schedule.Execute(Animate).Every(1);
         }
 
-        internal Button AddCommission(string caption, string id, Action action, string detail, string word) =>
-            Pin(caption, id, action, "MenuNoteCommission", 1000f / 756f, new Vector2(.5f, .29f), .56f, -1.4f, 34, detail,
-                word, string.IsNullOrEmpty(detail) ? new Vector4(15, 27, 19, 30) : new Vector4(15, 20, 19, 42));
+        internal static Texture2D Load(string texture) => Resources.Load<Texture2D>("MainMenu/" + texture);
 
-        internal Button AddNotice(string caption, string id, Action action, bool folded, string word, float centerX) => folded
-            ? Pin(caption, id, action, "MenuNoteFolded", 820f / 242f, new Vector2(centerX, .765f), .38f, -2.2f, 20, null,
-                word, new Vector4(11, 21, 13, 11))
-            : Pin(caption, id, action, "MenuNoteTorn", 820f / 276f, new Vector2(centerX, .745f), .35f, 2.6f, 20, null,
-                word, new Vector4(16, 17, 9, 13));
-
-        internal Button AddTag(string caption, string id, Action action, string word)
+        internal Button AddOption(string caption, string id, string icon, Action action = null, string detail = null)
         {
-            var notice = CreateNotice(caption, id, action, "MenuTag", 686f / 468f, Vector2.zero, 0, 18, null,
-                word, new Vector4(27, 52, 27, 15));
-            if (notice.Word != null)
+            var carrier = new VisualElement
             {
-                var shade = new VisualElement { pickingMode = PickingMode.Ignore };
-                shade.style.position = Position.Absolute;
-                shade.style.left = shade.style.right = shade.style.top = shade.style.bottom = 0;
-                shade.style.backgroundImage = notice.Word.style.backgroundImage;
-                shade.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
-                shade.style.unityBackgroundImageTintColor = new Color(.1f, .04f, .02f, .9f);
-                shade.style.translate = new Translate(1, 2);
-                notice.Word.Add(shade);
-                var face = new VisualElement { pickingMode = PickingMode.Ignore };
-                PrototypeStyle.Fill(face);
-                face.style.backgroundImage = notice.Word.style.backgroundImage;
-                face.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
-                notice.Word.style.backgroundImage = StyleKeyword.None;
-                notice.Word.Add(face);
-                notice.Word = face;
-                Animate(face, 180, "-unity-background-image-tint-color");
-            }
-            notice.IsTag = true;
-            Animate(notice.Button, 180, "scale");
-            notice.Button.clicked += () =>
-            {
-                notice.Clicked = true;
-                notice.Hovered = false;
-                Refresh(notice);
+                name = id + "-entrance", pickingMode = PickingMode.Ignore, usageHints = UsageHints.DynamicTransform
             };
-            notice.Button.RegisterCallback<PointerMoveEvent>(_ =>
+            carrier.style.position = Position.Absolute;
+            carrier.style.opacity = 0;
+            var button = new Button { name = id, text = caption, pickingMode = PickingMode.Ignore };
+            PrototypeStyle.Fill(button);
+            var css = button.style;
+            css.backgroundColor = css.color = Color.clear;
+            css.backgroundImage = StyleKeyword.None;
+            css.marginLeft = css.marginRight = css.marginTop = css.marginBottom = 0;
+            css.paddingLeft = css.paddingRight = css.paddingTop = css.paddingBottom = 0;
+            css.borderTopWidth = css.borderRightWidth = css.borderBottomWidth = css.borderLeftWidth = 0;
+            css.overflow = Overflow.Visible;
+            css.transitionProperty = new List<StylePropertyName> { new("scale") };
+            css.transitionDuration = new List<TimeValue> { new(145, TimeUnit.Millisecond) };
+            css.transitionTimingFunction = new List<EasingFunction> { new(EasingMode.EaseOutCubic) };
+
+            bool primary = id == "open-route";
+            var face = TextureFor(primary);
+            var option = new Plaque
             {
-                if (!notice.Clicked) return;
-                notice.Clicked = false;
-                Refresh(notice);
+                Carrier = carrier, Button = button, Primary = primary,
+                Units = primary ? 3.34f : 1.38f + caption.Length * .405f,
+                Shadow = Plate(button, face), Face = Plate(button, face),
+                Icon = new Image { image = ChildrenInterface.Art(icon), name = id + "-icon", pickingMode = PickingMode.Ignore },
+                Caption = Caption(id + "-caption", caption),
+                Detail = string.IsNullOrEmpty(detail) ? null : Caption("menu-run-progress", detail)
+            };
+            option.Icon.style.position = Position.Absolute;
+            option.Icon.scaleMode = ScaleMode.ScaleToFit;
+            button.Add(option.Icon);
+            button.Add(option.Caption);
+            if (option.Detail != null) button.Add(option.Detail);
+            button.RegisterCallback<PointerEnterEvent>(_ => { option.Hovered = true; Highlight(option); });
+            button.RegisterCallback<PointerLeaveEvent>(_ => { option.Hovered = false; Highlight(option); });
+            button.RegisterCallback<FocusInEvent>(_ => { option.Focused = true; Highlight(option); });
+            button.RegisterCallback<FocusOutEvent>(_ =>
+            {
+                if (!option.Focused) return;
+                option.Focused = false;
+                option.Clicked = false;
+                Highlight(option);
             });
-            notice.RestInk = new Color32(238, 214, 170, 255);
-            notice.LitInk = new Color32(255, 226, 150, 255);
-            notice.Outline = notice.LitOutline = new Color32(40, 18, 10, 255);
-            notice.Caption.style.unityTextOutlineWidth = .12f;
-            Refresh(notice);
-            notice.Caption.style.top = Length.Percent(41);
-            notice.Caption.style.textShadow = new TextShadow { color = new Color(0, 0, 0, .8f), offset = new Vector2(0, 1), blurRadius = 2 };
-            tagHook.Add(notice.Button);
-            return notice.Button;
-        }
-
-        private Button Pin(string caption, string id, Action action, string art, float aspect, Vector2 spot,
-            float width, float tilt, int size, string detail, string word, Vector4 wordInsets)
-        {
-            var notice = CreateNotice(caption, id, action, art, aspect, spot, width, size, detail, word, wordInsets);
-            notice.Tilt = tilt;
-            board.Add(notice.Button);
-            return notice.Button;
-        }
-
-        private Notice CreateNotice(string caption, string id, Action action, string art, float aspect, Vector2 spot,
-            float width, int size, string detail, string word, Vector4 wordInsets)
-        {
-            var button = new Button(action) { name = id, text = caption };
-            var style = button.style;
-            style.position = Position.Absolute;
-            style.backgroundColor = Color.clear;
-            style.color = Color.clear;
-            style.marginLeft = style.marginRight = style.marginTop = style.marginBottom = 0;
-            style.paddingLeft = style.paddingRight = style.paddingTop = style.paddingBottom = 0;
-            style.borderTopWidth = style.borderRightWidth = style.borderBottomWidth = style.borderLeftWidth = 0;
-            style.overflow = Overflow.Visible;
-            style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(6));
-            Animate(button, 180, "scale", "rotate");
-
-            var shadow = Layer(art);
-            shadow.style.unityBackgroundImageTintColor = new Color(0, 0, 0, .5f);
-            shadow.style.translate = new Translate(3, 5);
-            Animate(shadow, 180, "translate", "-unity-background-image-tint-color");
-            var paper = Layer(art);
-            paper.style.unityBackgroundImageTintColor = new Color(.9f, .88f, .85f);
-            Animate(paper, 180, "-unity-background-image-tint-color");
-            button.Add(shadow);
-            button.Add(paper);
-
-            var label = new Label(caption) { name = id + "-caption", pickingMode = PickingMode.Ignore };
-            label.style.position = Position.Absolute;
-            label.style.left = label.style.right = 0;
-            label.style.top = 0;
-            label.style.bottom = 0;
-            label.style.unityTextAlign = TextAnchor.MiddleCenter;
-            label.style.color = Ink;
-            label.style.fontSize = size;
-            label.style.unityFontStyleAndWeight = FontStyle.Bold;
-            label.style.marginTop = label.style.marginBottom = 0;
-            label.style.unityTextOutlineWidth = .24f;
-            label.style.unityTextOutlineColor = Ink;
-            Animate(label, 180, "color");
-            button.Add(label);
-
-            Label detailLabel = null;
-            if (!string.IsNullOrEmpty(detail))
+            button.RegisterCallback<PointerMoveEvent>(_ =>
             {
-                detailLabel = new Label(detail) { name = "menu-run-progress", pickingMode = PickingMode.Ignore };
-                detailLabel.style.position = Position.Absolute;
-                detailLabel.style.left = detailLabel.style.right = 0;
-                detailLabel.style.bottom = Length.Percent(17);
-                detailLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
-                detailLabel.style.color = (Color)new Color32(126, 40, 26, 255);
-                detailLabel.style.letterSpacing = 2;
-                button.Add(detailLabel);
-                label.style.bottom = Length.Percent(12);
-            }
-
-            VisualElement wordArt = null;
-            var wordTexture = string.IsNullOrEmpty(word) ? null : Resources.Load<Texture2D>("MainMenu/" + word);
-            if (wordTexture != null)
+                if (!option.Clicked) return;
+                option.Clicked = false;
+                Highlight(option);
+            });
+            button.clicked += () =>
             {
-                wordArt = new VisualElement { name = id + "-lettering", pickingMode = PickingMode.Ignore };
-                wordArt.style.position = Position.Absolute;
-                wordArt.style.left = Length.Percent(wordInsets.x);
-                wordArt.style.top = Length.Percent(wordInsets.y);
-                wordArt.style.right = Length.Percent(wordInsets.z);
-                wordArt.style.bottom = Length.Percent(wordInsets.w);
-                wordArt.style.backgroundImage = wordTexture;
-                wordArt.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
-                Animate(wordArt, 180, "-unity-background-image-tint-color");
-                button.Add(wordArt);
-                label.style.display = DisplayStyle.None;
-            }
-
-            var notice = new Notice
-            {
-                Word = wordArt,
-                Button = button, Shadow = shadow, Paper = paper, Caption = label, Detail = detailLabel,
-                Spot = spot, Width = width
+                option.Hovered = option.Focused = false;
+                option.Clicked = true;
+                Highlight(option);
             };
-            notice.Button.userData = aspect;
-            button.RegisterCallback<PointerEnterEvent>(_ => { notice.Hovered = true; Refresh(notice); });
-            button.RegisterCallback<PointerLeaveEvent>(_ => { notice.Hovered = false; Refresh(notice); });
-            button.RegisterCallback<FocusInEvent>(_ => { notice.Focused = true; Refresh(notice); });
-            button.RegisterCallback<FocusOutEvent>(_ => { notice.Focused = false; Refresh(notice); });
-            notices.Add(notice);
-            Refresh(notice);
-            return notice;
+            if (action != null) button.clicked += action;
+            carrier.Add(button);
+            Add(carrier);
+            options.Add(option);
+            Highlight(option);
+            return button;
+        }
 
-            VisualElement Layer(string texture)
+        private static VisualElement Plate(Button button, Texture2D art)
+        {
+            var layer = new VisualElement { pickingMode = PickingMode.Ignore };
+            PrototypeStyle.Fill(layer);
+            layer.style.backgroundImage = art;
+            layer.style.unitySliceLeft = layer.style.unitySliceRight = 92;
+            layer.style.unitySliceTop = layer.style.unitySliceBottom = 92;
+            button.Add(layer);
+            return layer;
+        }
+
+        private static Label Caption(string id, string text)
+        {
+            var label = new Label(text) { name = id, pickingMode = PickingMode.Ignore };
+            var css = label.style;
+            css.position = Position.Absolute;
+            css.unityTextAlign = TextAnchor.MiddleCenter;
+            css.unityFontStyleAndWeight = FontStyle.Bold;
+            css.whiteSpace = WhiteSpace.NoWrap;
+            css.marginLeft = css.marginRight = css.marginTop = css.marginBottom = 0;
+            css.paddingLeft = css.paddingRight = css.paddingTop = css.paddingBottom = 0;
+            return label;
+        }
+
+        private static Texture2D TextureFor(bool primary) => ChildrenMode.Enabled
+            ? ChildrenInterface.Art(primary ? "Gold" : "Button") : ChildrenInterface.Art(primary ? "Paper" : "Panel");
+
+        private void Repaint()
+        {
+            foreach (var option in options)
             {
-                var layer = new VisualElement { pickingMode = PickingMode.Ignore };
-                PrototypeStyle.Fill(layer);
-                layer.style.backgroundImage = Load(texture);
-                return layer;
+                option.Face.style.backgroundImage = option.Shadow.style.backgroundImage = TextureFor(option.Primary);
+                Highlight(option);
             }
         }
 
-        private static void Refresh(Notice notice)
+        private static void Highlight(Plaque p)
         {
-            bool lit = (notice.Hovered || notice.Focused) && !notice.Clicked;
-            notice.Button.style.scale = new Scale(Vector2.one * (lit ? 1.06f : 1f));
-            if (!notice.IsTag)
-                notice.Button.style.rotate = new Rotate(lit ? notice.Tilt * .25f : notice.Tilt);
-            notice.Shadow.style.translate = lit ? new Translate(7, 12) : new Translate(3, 5);
-            notice.Shadow.style.unityBackgroundImageTintColor = new Color(0, 0, 0, lit ? .38f : .5f);
-            notice.Paper.style.unityBackgroundImageTintColor = lit ? Color.white : new Color(.9f, .88f, .85f);
-            notice.Caption.style.color = lit ? notice.LitInk : notice.RestInk;
-            notice.Caption.style.unityTextOutlineColor = lit ? notice.LitOutline : notice.Outline;
-            if (notice.Word != null)
-                notice.Word.style.unityBackgroundImageTintColor = lit ? notice.LitInk : notice.RestInk;
+            bool lit = (p.Hovered || p.Focused) && !p.Clicked;
+            bool toy = ChildrenMode.Enabled;
+            p.Button.style.scale = new Scale(Vector2.one * (lit ? 1.06f : 1));
+            p.Shadow.style.translate = new Translate(0, Length.Percent(lit ? 9 : 5));
+            p.Shadow.style.unityBackgroundImageTintColor = (Color)new Color32(8, 17, 32, 171);
+            p.Face.style.unityBackgroundImageTintColor = lit ? Color.white :
+                toy ? (Color)new Color32(255, 244, 232, 255) : (Color)new Color32(221, 191, 155, 255);
+            p.Icon.tintColor = toy || lit ? Color.white : (Color)new Color32(236, 216, 189, 255);
+            p.Caption.style.color = p.Primary ? (Color)new Color32(80, 41, 17, 255) : (Color)new Color32(255, 251, 214, 255);
+            p.Caption.style.textShadow = new TextShadow
+            {
+                offset = new Vector2(0, 1), blurRadius = 1,
+                color = p.Primary ? (Color)new Color32(255, 252, 195, 195) : (Color)new Color32(10, 31, 62, 235)
+            };
+            if (p.Detail != null) p.Detail.style.color = (Color)new Color32(96, 47, 10, 255);
         }
 
-        /// <summary>Sizes the hanging board for the current screen and returns the space it covers.</summary>
-        internal Rect Fit(float width, float height, bool wide)
+        internal void Fit(float width, float height)
         {
-            boardWidth = Mathf.Min(height * (wide ? .74f : .56f), width * (wide ? .42f : .86f));
-            float boardHeight = boardWidth * BoardAspect;
-            boardTop = wide ? height * .085f : height * .30f;
-            float left = wide ? width * .045f : (width - boardWidth) / 2;
-            style.left = left;
-            style.width = boardWidth;
-            style.height = boardTop + boardHeight;
-            board.style.top = boardTop;
-            board.style.width = boardWidth;
-            board.style.height = boardHeight;
-
-            foreach (var notice in notices)
-            {
-                if (notice.Button.parent != board) continue;
-                float aspect = (float)notice.Button.userData;
-                float noteWidth = boardWidth * notice.Width;
-                var style = notice.Button.style;
-                style.width = noteWidth;
-                style.height = noteWidth / aspect;
-                style.left = boardWidth * notice.Spot.x - noteWidth / 2;
-                style.top = boardHeight * notice.Spot.y;
-                float scale = boardWidth / 520f;
-                notice.Caption.style.fontSize = Mathf.Round((notice.Width > .45f ? 44 : 22) * scale);
-                notice.Caption.style.letterSpacing = Mathf.Round((notice.Width > .45f ? 12 : 6) * scale);
-                if (notice.Detail != null) notice.Detail.style.fontSize = Mathf.Round(15 * scale);
-            }
-
-            float tagWidth = boardWidth * .27f;
-            float tagGap = boardWidth * .035f;
-            float hookWidth = tagHook.childCount * (tagWidth + tagGap) - tagGap;
-            float hookLeft = (boardWidth - hookWidth) / 2;
-            tagMounts.style.left = hookLeft;
-            tagMounts.style.top = boardTop + boardHeight * .91f;
-            tagMounts.style.width = hookWidth;
-            tagMounts.style.height = boardHeight * .08f;
-            tagHook.style.left = hookLeft;
-            tagHook.style.top = boardTop + boardHeight * .965f;
-            tagHook.style.width = hookWidth;
-            tagHook.style.height = tagWidth * 468f / 686f;
-            for (int i = 0; i < tagHook.childCount; i++)
-            {
-                var child = tagHook[i];
-                child.style.left = i * (tagWidth + tagGap);
-                child.style.top = child.style.bottom = 0;
-                child.style.width = tagWidth;
-                foreach (var notice in notices)
-                    if (notice.Button == child)
-                    {
-                        notice.Caption.style.fontSize = Mathf.Round(17 * boardWidth / 520f);
-                        notice.Caption.style.letterSpacing = Mathf.Round(4 * boardWidth / 520f);
-                    }
-            }
-            tagMounts.MarkDirtyRepaint();
-            MarkDirtyRepaint();
-
-            if (!settled)
-            {
-                settled = true;
-                Animate(this, 900, "translate");
-                style.transitionTimingFunction = new List<EasingFunction> { new(EasingMode.EaseOutBack) };
-                schedule.Execute(() => style.translate = new Translate(0, 0)).StartingIn(80);
-            }
-            return new Rect(left, 0, boardWidth, boardTop + boardHeight + tagWidth * .7f);
+            if (!(width > 0 && height > 0)) return;
+            // On portrait screens put the options below the title in two reading
+            // lines. The road and the walkers always remain clear.
+            bool narrow = width < height;
+            int split = narrow ? options.Count - 2 : options.Count;
+            float top = RowWidth(0, split), bottom = RowWidth(split, options.Count);
+            size = Mathf.Min(height * (narrow ? .083f : .113f), width * .91f / Mathf.Max(top, bottom));
+            style.width = width;
+            style.height = size * (narrow ? 2 + Gap : 1);
+            style.left = 0;
+            style.top = narrow ? height * .335f : height * .912f - size * .5f;
+            LayoutRow(0, split, width, top, 0);
+            if (narrow) LayoutRow(split, options.Count, width, bottom, size * (1 + Gap));
+            if (previous < 0) previous = Time.unscaledTimeAsDouble;
+            Animate();
         }
 
-        private void Sway()
+        private float RowWidth(int first, int end)
         {
-            float time = (float)(Time.unscaledTimeAsDouble - started);
-            style.rotate = new Rotate(Mathf.Sin(time * .85f) * .45f + Mathf.Sin(time * 2.1f) * .08f);
-            for (int i = 0; i < tagHook.childCount; i++)
-                tagHook[i].style.rotate = new Rotate(Mathf.Sin(time * (1.28f + i * .09f) + .9f + i * .7f) * (1.8f + i * .3f));
+            float units = 0;
+            for (int i = first; i < end; i++) units += options[i].Units + (i == first ? 0 : Gap);
+            return units;
         }
 
-        private void DrawTagMounts(MeshGenerationContext context)
+        private void LayoutRow(int first, int end, float width, float units, float top)
         {
-            var painter = context.painter2D;
-            float scale = boardWidth / 520f;
-            float tagWidth = boardWidth * .27f, gap = boardWidth * .035f;
-            float chainTop = boardWidth * BoardAspect * .055f;
-            for (int i = 0; i < tagHook.childCount; i++)
+            float x = (width - units * size) / 2;
+            for (int i = first; i < end; i++)
             {
-                float x = i * (tagWidth + gap) + tagWidth / 2;
-                painter.fillColor = new Color32(31, 29, 30, 255);
-                painter.BeginPath();
-                painter.MoveTo(new Vector2(x - 9 * scale, 5 * scale));
-                painter.LineTo(new Vector2(x + 9 * scale, 5 * scale));
-                painter.LineTo(new Vector2(x + 9 * scale, 16 * scale));
-                painter.LineTo(new Vector2(x - 9 * scale, 16 * scale));
-                painter.ClosePath();
-                painter.Fill();
-
-                painter.strokeColor = new Color32(96, 88, 82, 255);
-                painter.lineWidth = scale;
-                painter.BeginPath();
-                painter.MoveTo(new Vector2(x - 7 * scale, 7 * scale));
-                painter.LineTo(new Vector2(x + 7 * scale, 7 * scale));
-                painter.Stroke();
-
-                painter.BeginPath();
-                painter.MoveTo(new Vector2(x, 13 * scale));
-                painter.BezierCurveTo(new Vector2(x + 6 * scale, 13 * scale),
-                    new Vector2(x + 6 * scale, chainTop + 5 * scale), new Vector2(x, chainTop + 5 * scale));
-                painter.BezierCurveTo(new Vector2(x - 6 * scale, chainTop + 5 * scale),
-                    new Vector2(x - 6 * scale, 13 * scale), new Vector2(x, 13 * scale));
-                painter.lineWidth = 5 * scale;
-                painter.strokeColor = new Color32(25, 23, 25, 255);
-                painter.Stroke();
-                painter.lineWidth = 2 * scale;
-                painter.strokeColor = new Color32(91, 86, 81, 255);
-                painter.Stroke();
-            }
-        }
-
-        private void DrawRopes(MeshGenerationContext context)
-        {
-            if (boardWidth <= 0) return;
-            var painter = context.painter2D;
-            float link = Mathf.Max(9, boardWidth * .03f), thickness = Mathf.Max(2, boardWidth * .0065f);
-            painter.lineCap = LineCap.Round;
-            foreach (var anchor in ChainAnchors)
-            {
-                float x = anchor.x * boardWidth, bottom = boardTop + 2;
-                int index = 0;
-                // Forged links alternate between face-on ovals and edge-on bars, continuing the painted chains upwards.
-                for (float y = bottom; y > -link; y -= link * .78f, index++)
+                var p = options[i];
+                var holder = p.Carrier.style;
+                holder.left = x;
+                holder.top = top;
+                holder.width = p.Units * size;
+                holder.height = size;
+                p.Face.style.unitySliceScale = p.Shadow.style.unitySliceScale = size / 285f;
+                float badge = p.Primary ? 1.15f : .94f;
+                p.Icon.style.width = p.Icon.style.height = badge * size;
+                p.Icon.style.left = -.08f * size;
+                p.Icon.style.top = (.46f - badge * .5f) * size;
+                var text = p.Caption.style;
+                text.left = (p.Primary ? .98f : .84f) * size;
+                text.right = .19f * size;
+                text.top = 0;
+                text.bottom = p.Detail == null ? .03f * size : .24f * size;
+                text.fontSize = size * (p.Primary && p.Detail == null ? .402f : .34f);
+                if (p.Detail != null)
                 {
-                    painter.strokeColor = new Color32(24, 22, 24, 255);
-                    painter.lineWidth = thickness + 1.6f;
-                    Link(x, y, index % 2 == 0);
-                    painter.strokeColor = index % 2 == 0 ? new Color32(92, 88, 86, 255) : new Color32(70, 66, 64, 255);
-                    painter.lineWidth = thickness;
-                    Link(x, y, index % 2 == 0);
+                    var info = p.Detail.style;
+                    info.left = text.left;
+                    info.right = text.right;
+                    info.top = .535f * size;
+                    info.bottom = .15f * size;
+                    info.fontSize = size * .177f;
                 }
-            }
-
-            void Link(float x, float bottom, bool open)
-            {
-                float top = bottom - link;
-                painter.BeginPath();
-                if (open)
-                {
-                    float half = link * .3f;
-                    painter.MoveTo(new Vector2(x - half, top + half));
-                    painter.ArcTo(new Vector2(x - half, top), new Vector2(x, top), half);
-                    painter.ArcTo(new Vector2(x + half, top), new Vector2(x + half, top + half), half);
-                    painter.LineTo(new Vector2(x + half, bottom - half));
-                    painter.ArcTo(new Vector2(x + half, bottom), new Vector2(x, bottom), half);
-                    painter.ArcTo(new Vector2(x - half, bottom), new Vector2(x - half, bottom - half), half);
-                    painter.ClosePath();
-                }
-                else
-                {
-                    painter.MoveTo(new Vector2(x, top + link * .1f));
-                    painter.LineTo(new Vector2(x, bottom - link * .1f));
-                }
-                painter.Stroke();
+                x += (p.Units + Gap) * size;
             }
         }
 
-        internal static StyleBackground Load(string texture) =>
-            new(Resources.Load<Texture2D>("MainMenu/" + texture));
-
-        internal static void Animate(VisualElement element, int milliseconds, params string[] properties)
+        private void Animate()
         {
-            var names = new List<StylePropertyName>();
-            foreach (string property in properties) names.Add(new StylePropertyName(property));
-            element.style.transitionProperty = names;
-            element.style.transitionDuration = new List<TimeValue> { new(milliseconds, TimeUnit.Millisecond) };
-            element.style.transitionTimingFunction = new List<EasingFunction> { new(EasingMode.EaseOutCubic) };
+            if (previous < 0) return;
+            // Scene warmup can take longer than the whole entrance. Do not skip
+            // multiple plaques when a frame stalls while loading portraits.
+            double now = Time.unscaledTimeAsDouble;
+            elapsed += Mathf.Clamp((float)(now - previous), 0, .05f);
+            previous = now;
+            float time = elapsed;
+            for (int i = 0; i < options.Count; i++)
+            {
+                var p = options[i];
+                float phase = time * (1.33f + .1f * i) + 1.7f * i;
+                p.Button.style.rotate = new Rotate(.7f * Mathf.Sin(phase));
+                p.Icon.style.rotate = new Rotate(Mathf.Sin(phase * 1.22f) * (p.Primary ? 4 : 2));
+                if (settled) continue;
+                float t = Mathf.Clamp01((time - .13f - i * Stagger) / Bounce);
+                float f = 1 - t;
+                float spring = 1 + f * f * (1.85f - 2.85f * f);
+                p.Carrier.style.opacity = Mathf.Min(1, t * 3.6f);
+                p.Carrier.style.scale = new Scale(Vector2.one * (.55f + spring * .45f));
+                p.Carrier.style.translate = new Translate(-size * .66f * f * f * f, size * .37f * (1 - spring));
+                p.Button.pickingMode = t > .2f ? PickingMode.Position : PickingMode.Ignore;
+            }
+            settled = time >= .13f + (options.Count - 1) * Stagger + Bounce;
         }
     }
 }

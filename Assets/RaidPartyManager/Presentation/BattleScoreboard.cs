@@ -99,7 +99,7 @@ namespace RaidPartyManager.Presentation
             var art = Art(side == Side.Party ? "PennantAlly" : "PennantEnemy");
             if (art != null)
             {
-                pennant.style.backgroundImage = art;
+                ChildrenInterface.Paint(pennant, art);
                 pennant.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
             }
             else pennant.style.backgroundColor = color;
@@ -149,15 +149,18 @@ namespace RaidPartyManager.Presentation
             detail.style.marginLeft = 20;
             detail.style.marginTop = 1;
             detail.style.marginBottom = 4;
-            detail.style.paddingLeft = 10;
-            detail.style.paddingRight = 8;
-            detail.style.paddingTop = detail.style.paddingBottom = 5;
-            detail.style.backgroundColor = Wash;
+            detail.AddToClassList("adventure-rating-detail");
+            detail.AddToClassList("toy-paper");
             detail.style.borderLeftWidth = 2;
             detail.style.borderLeftColor = sideColor;
 
             var button = new Button { name = "battle-rating-" + row.UnitId, text = string.Empty };
             Bare(button);
+            if (star)
+            {
+                button.AddToClassList("adventure-top-rating");
+                button.style.backgroundColor = StyleKeyword.Null;
+            }
             button.style.flexDirection = FlexDirection.Row;
             button.style.alignItems = Align.Center;
             button.style.height = 34;
@@ -170,7 +173,7 @@ namespace RaidPartyManager.Presentation
             button.tooltip = $"{row.Name} · {state}";
             Animate(button, 120, "background-color");
             button.RegisterCallback<PointerEnterEvent>(_ => button.style.backgroundColor = Wash);
-            button.RegisterCallback<PointerLeaveEvent>(_ => button.style.backgroundColor = Color.clear);
+            button.RegisterCallback<PointerLeaveEvent>(_ => button.style.backgroundColor = star ? StyleKeyword.Null : (StyleColor)Color.clear);
             button.AddToClassList(RevealClass);
 
             var identity = PrototypeStyle.Row();
@@ -218,7 +221,7 @@ namespace RaidPartyManager.Presentation
                 crown.style.width = crown.style.height = 20;
                 crown.style.marginLeft = 4;
                 crown.style.flexShrink = 0;
-                crown.style.backgroundImage = laurel;
+                ChildrenInterface.Paint(crown, laurel);
                 crown.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
                 identity.Add(crown);
                 button.tooltip = $"{row.Name} · 本场最佳 · 查看贡献明细";
@@ -259,7 +262,7 @@ namespace RaidPartyManager.Presentation
             string tier = star || row.ScoreTenths >= GoldTenths ? "Gold" : row.ScoreTenths >= SilverTenths ? "Silver" : "Bronze";
             if (Art("Medal" + tier) is { } medalArt)
             {
-                medal.style.backgroundImage = medalArt;
+                ChildrenInterface.Paint(medal, medalArt);
                 if (star) medal.style.unityBackgroundImageTintColor = MvpMedalTint;
                 medal.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
             }

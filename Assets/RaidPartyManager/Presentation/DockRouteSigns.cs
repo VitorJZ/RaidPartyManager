@@ -61,7 +61,8 @@ namespace RaidPartyManager.Presentation
             ImmersiveDesk.Illustrate(button, icon as Texture2D,
                 caption: stop?.Kind is {} node ? AdventureFlow.NodeName(node) : "前往下一层");
             button.tooltip = (direction < 0 ? "向左 · " : "向右 · ") + (stop?.Kind is {} kind ? AdventureFlow.NodeName(kind) : "前往下一层");
-            button.SetEnabled(false);
+            if (RetroMode.Enabled) landed = true;
+            button.SetEnabled(landed);
             button.style.position = Position.Absolute;
             button.style.marginLeft = button.style.marginRight = button.style.marginTop = button.style.marginBottom = 0;
             button.style.opacity = 0;
@@ -90,6 +91,15 @@ namespace RaidPartyManager.Presentation
 
             void Pose()
             {
+                if (RetroMode.Enabled)
+                {
+                    if (!landed)
+                    {
+                        landed = true;
+                        foreach (var board in boards) board.button.SetEnabled(true);
+                    }
+                    return;
+                }
                 var eye = Camera.main;
                 var house = DockPlayhouse.Current;
                 if (panel == null || boards.Count == 0 || eye == null || house == null || DockPlayhouse.Moving || committed) return;
@@ -106,7 +116,7 @@ namespace RaidPartyManager.Presentation
                     }
                     dropStart = Time.unscaledTime - (set.RoadstonesLanded ? fallSeconds : 0);
                 }
-                float t = Mathf.Clamp01((Time.unscaledTime - dropStart) / fallSeconds);
+                float t = landed ? 1 : Mathf.Clamp01((Time.unscaledTime - dropStart) / fallSeconds);
                 float depth = house.DeckBounds.min.z + .27f - eye.transform.position.z;
                 float loft = Mathf.Max(4, eye.ViewportToWorldPoint(new Vector3(.5f, 1.12f, depth)).y - house.DeckBounds.max.y);
                 foreach (var stonePost in stones)

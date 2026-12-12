@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+using RaidPartyManager.Run;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -41,13 +41,14 @@ namespace RaidPartyManager.Presentation
             {
                 int first = stage.childCount;
                 float x = Centres[i], z = Depths[i];
-                var image = capital ? CapitalArt("Facility" + i) : (graveyard ? art.graveyardFacilities : art.facilities)[i];
+                var image = capital ? CapitalArt(i == (int)TownService.Tavern ? "CapitalTavern" : "Facility" + i) :
+                    (graveyard ? art.graveyardFacilities : art.facilities)[i];
                 float height = Mathf.Min(4.28f, 3.45f * image.height / image.width);
                 float width = height * image.width / image.height;
                 var centre = new Vector3(x, height / 2, z);
                 var turn = Quaternion.Euler(0, (i - 1.5f) * 4, 0);
                 var edge = Shape("Cardboard edge " + i, PrimitiveType.Quad, centre + new Vector3(.040f, 0, .075f),
-                    new Vector3(width, height, 1), image, new Color(.49f, .37f, .24f), Surface.Paper);
+                    new Vector3(width, height, 1), image, new Color(.49f, .37f, .24f), Surface.PaperProp);
                 edge.transform.rotation = turn;
                 var flat = Flat("Facility " + i, centre, width, height, image, Surface.ScenicFlat);
                 flat.transform.rotation = turn;

@@ -46,6 +46,7 @@ namespace RaidPartyManager.Presentation
                 image = atlas,
                 pickingMode = PickingMode.Ignore
             };
+            MiniatureEffects.Accent(image);
             if (isSkill)
                 image.AddToClassList(skillBookId);
             if (isEquipment)

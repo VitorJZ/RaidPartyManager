@@ -17,11 +17,16 @@ namespace RaidPartyManager.Presentation
     {
         readonly TcpListener listener;
         readonly byte[] page;
+        readonly byte[] hlsPlayer;
+        readonly ConcurrentDictionary<string, string> streamPasses = new();
+        internal volatile string StageFolder;
         readonly ConcurrentDictionary<string, byte[]> pictures;
         readonly bool proxied;
         volatile Uri publicOrigin;
         readonly ConcurrentQueue<Request> requests = new();
-        readonly SemaphoreSlim clients = new(24);
+        // Nine phones can fetch a playlist, audio/video fragment and controls at the same time.
+        const int ConnectionLimit = 48;
+        readonly SemaphoreSlim clients = new(ConnectionLimit);
         volatile bool closed;
         public string Address { get; }
         internal sealed class Request
@@ -42,18 +47,21 @@ namespace RaidPartyManager.Presentation
                                                                                    a.GetAddressBytes()[1] == 168)
                                                            .ToList();
 
-        internal ImmersiveLanServer(IPAddress ip, string html, ConcurrentDictionary<string, byte[]> pictures, bool proxied = false)
+        internal ImmersiveLanServer(IPAddress ip, string html, ConcurrentDictionary<string, byte[]> pictures, byte[] hlsPlayer, bool proxied = false)
         {
+            this.hlsPlayer = hlsPlayer;
             this.pictures = pictures;
             this.proxied = proxied;
             page = Encoding.UTF8.GetBytes(html);
             listener = new TcpListener(ip, 0);
-            listener.Start(24);
+            listener.Start(ConnectionLimit);
             Address = "http://" + listener.LocalEndpoint;
             _ = Listen();
         }
 
         internal void AllowPublicOrigin(Uri origin) => publicOrigin = origin;
+        internal string Watch(string session) => "/stage/" + streamPasses.GetOrAdd(session, _ => Guid.NewGuid().ToString("N")) + "/live.m3u8";
+        internal void Revoke(string session) => streamPasses.TryRemove(session, out _);
 
         internal bool TryRead(out Request request) => requests.TryDequeue(out request);
 
@@ -104,13 +112,32 @@ namespace RaidPartyManager.Presentation
                     if (sep > 0)
                         headers[line.Substring(0, sep)] = line.Substring(sep + 1).Trim();
                 }
-                void Send(string status, string mime, byte[] bytes)
+                void Send(string status, string mime, byte[] bytes, bool rangeable = false)
                 {
                     string cache = mime == "image/png" ? "private, max-age=3600" : "no-store";
+                    int offset = 0, count = bytes.Length;
+                    string ranges = "";
+                    if (rangeable)
+                    {
+                        ranges = "Accept-Ranges: bytes\r\n";
+                        if (headers.TryGetValue("Range", out var requested) && requested.StartsWith("bytes=", StringComparison.Ordinal))
+                        {
+                            var span = requested.Substring(6).Split('-');
+                            int last = bytes.Length - 1;
+                            if (span.Length == 2 && int.TryParse(span[0], out int first) && first >= 0 && first <= last &&
+                                (span[1] == "" || int.TryParse(span[1], out last) && last >= first))
+                            {
+                                offset = first;
+                                count = Math.Min(last, bytes.Length - 1) - first + 1;
+                                status = "206 Partial Content";
+                                ranges += $"Content-Range: bytes {first}-{first + count - 1}/{bytes.Length}\r\n";
+                            }
+                        }
+                    }
                     var header = Encoding.ASCII.GetBytes(
-                        $"HTTP/1.1 {status}\r\nContent-Type: {mime}; charset=utf-8\r\nContent-Length: {bytes.Length}\r\nCache-Control: {cache}\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n");
+                        $"HTTP/1.1 {status}\r\nContent-Type: {mime}{(mime.StartsWith("text/") ? "; charset=utf-8" : "")}\r\nContent-Length: {count}\r\n{ranges}Cache-Control: {cache}\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n");
                     stream.Write(header, 0, header.Length);
-                    stream.Write(bytes, 0, bytes.Length);
+                    if (!lines[0].StartsWith("HEAD ", StringComparison.Ordinal)) stream.Write(bytes, offset, count);
                 }
                 if (lines.Length == 0) return;
                 var publicAddress = publicOrigin;
@@ -125,6 +152,42 @@ namespace RaidPartyManager.Presentation
                 if (lines[0].StartsWith("GET / HTTP/1.", StringComparison.Ordinal))
                 {
                     Send("200 OK", "text/html", page);
+                    return;
+                }
+                if (lines[0].StartsWith("GET /stage-player.js HTTP/1.", StringComparison.Ordinal))
+                {
+                    Send("200 OK", "text/javascript", hlsPlayer);
+                    return;
+                }
+                if (lines[0].StartsWith("GET /stage/", StringComparison.Ordinal) || lines[0].StartsWith("HEAD /stage/", StringComparison.Ordinal))
+                {
+                    var parts = lines[0].Split(' ')[1].Split('/');
+                    string folder = StageFolder;
+                    if (closed || parts.Length != 4 || folder == null || !streamPasses.Values.Contains(parts[2]))
+                    {
+                        Send("403 Forbidden", "text/plain", Array.Empty<byte>());
+                        return;
+                    }
+                    string name = parts[3];
+                    bool playlist = name == "live.m3u8";
+                    bool segment = name.Length == 16 && name.StartsWith("seg", StringComparison.Ordinal) &&
+                        name.EndsWith(".m4s", StringComparison.Ordinal) && name.Skip(3).Take(9).All(c => c >= '0' && c <= '9');
+                    if (playlist || segment || name == "init.mp4")
+                    {
+                        try
+                        {
+                            byte[] bytes;
+                            // A Windows reader must allow the encoder to replace the live playlist atomically.
+                            using (var file = new FileStream(Path.Combine(folder, name), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                            using (var reader = new BinaryReader(file))
+                                bytes = reader.ReadBytes((int)file.Length);
+                            Send("200 OK", playlist ? "application/vnd.apple.mpegurl" : "video/mp4", bytes, !playlist);
+                            return;
+                        }
+                        catch (FileNotFoundException) { }
+                        catch (DirectoryNotFoundException) { }
+                    }
+                    Send("404 Not Found", "text/plain", Array.Empty<byte>());
                     return;
                 }
                 if (lines[0].StartsWith("GET /art/", StringComparison.Ordinal))
@@ -176,6 +239,8 @@ namespace RaidPartyManager.Presentation
         public void Dispose()
         {
             closed = true;
+            StageFolder = null;
+            streamPasses.Clear();
             listener.Stop();
             while (requests.TryDequeue(out var req))
                 req.Reply.TrySetCanceled();

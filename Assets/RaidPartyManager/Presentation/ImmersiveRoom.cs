@@ -26,7 +26,9 @@ namespace RaidPartyManager.Presentation
         [Serializable]
         internal sealed class Response
         {
-            public string status, token, error, audienceQr, audienceUrl, resume;
+            public string status, token, error, audienceQr, audienceUrl, resume, stream, streamStatus;
+            public string inviteNetwork;
+            public bool hasLanInvite, hasWanInvite;
             public DeskState desk;
             public AudienceState audience;
             public Avatar[] avatars;
@@ -65,14 +67,17 @@ namespace RaidPartyManager.Presentation
             internal int Voice, Seat = -1;
             internal Avatar Avatar;
             internal bool Remote;
+            internal long Arrival;
             internal double Seen, Spoke = double.NegativeInfinity;
         }
         const double Lease = 9;
-        const int MaxGuests = 32;
+        const int MaxGuests = 32, StreamSeats = 8;
         const int HistoryLimit = 100;
         static ImmersiveRoom room;
         internal static bool Active => room != null && room.manager != null;
-        internal static Guest SeatAt(int index) => Active ? room.seats[index] : null;
+        internal static bool InteractiveActive => room != null && room.interactive;
+        internal static bool AudienceActive => Active || InteractiveActive;
+        internal static Guest SeatAt(int index) => AudienceActive ? room.seats[index] : null;
 
         readonly Dictionary<string, Guest> guests = new();
         readonly Guest[] seats = new Guest[TheatreAudience.FrontSeats.Length];
@@ -80,13 +85,14 @@ namespace RaidPartyManager.Presentation
         AudienceDanmaku danmaku;
         Avatar[] avatars;
         int chatNumber;
+        long nextArrival;
         AdventureRun predictionRun;
         AudienceContest.Market predictionMarket;
 
         void RefreshPredictions()
         {
             var run = AdventureFlow.Active;
-            if (!Active || !AdventureFlow.OnRoute || run == null || run.IsInspection) return;
+            if (!AudienceActive || !AdventureFlow.OnRoute || run == null || run.IsInspection) return;
             if (predictionRun == run && predictionMarket?.Floor == run.Floor) return;
             predictionRun = run;
             predictionMarket = run.OpenAudienceMarket();
@@ -103,7 +109,7 @@ namespace RaidPartyManager.Presentation
         }
 
         internal static AudienceContest.Viewer[] AwardWinners(AdventureRun run) =>
-            Active && run?.CampaignWon == true ? run.Predictions?.Champions() ?? Array.Empty<AudienceContest.Viewer>() :
+            AudienceActive && run?.CampaignWon == true ? run.Predictions?.Champions() ?? Array.Empty<AudienceContest.Viewer>() :
                 Array.Empty<AudienceContest.Viewer>();
 
         readonly ImmersiveDesk desk = new();
@@ -111,10 +117,11 @@ namespace RaidPartyManager.Presentation
         readonly ConcurrentDictionary<string, byte[]> pngs = new();
         ImmersiveLanServer server, remoteServer;
         ImmersiveTunnel tunnel;
+        StageBroadcast broadcast;
         double tunnelStarted;
         string managerInvite, guestInvite, manager, guestQrData;
         string publicOrigin, remoteManagerInvite, remoteGuestInvite, remoteGuestQrData;
-        bool managerRemote;
+        bool interactive, managerRemote;
         int sequence;
         string incomingScene;
 
@@ -135,19 +142,54 @@ namespace RaidPartyManager.Presentation
 
         void Awake() => danmaku = new AudienceDanmaku();
 
-        internal static void Pair(SettingsPanel settings)
+        internal static void Pair(SettingsPanel settings, bool interactive = false)
         {
             if (room != null)
+            {
+                if (interactive && room.interactive && room.pairing == null)
+                {
+                    room.settings = settings;
+                    room.ShowPairing();
+                }
                 return;
-            var go = new GameObject("沉浸模式");
+            }
+
+            var go = new GameObject(interactive ? "互动模式" : "沉浸模式");
             DontDestroyOnLoad(go);
             room = go.AddComponent<ImmersiveRoom>();
             room.settings = settings;
-            room.desk.Thumbnail = room.Thumbnail;
+            room.interactive = interactive;
             room.previousBackground = Application.runInBackground;
             Application.runInBackground = true;
-            room.sheet = Resources.Load<StyleSheet>("ImmersiveStage");
+            if (!interactive)
+            {
+                room.desk.Thumbnail = room.Thumbnail;
+                room.sheet = Resources.Load<StyleSheet>("ImmersiveStage");
+            }
             room.ShowPairing();
+            if (interactive) room.StartHosting();
+        }
+
+        void StartHosting()
+        {
+            Hook(settings.panel.visualTree);
+            SceneManager.sceneLoaded += OnScene;
+            FindScreen();
+            broadcast = gameObject.AddComponent<StageBroadcast>();
+            broadcast.Begin();
+            RefreshPredictions();
+        }
+
+        void ClosePairing(bool closeSettings)
+        {
+            refreshPairing = null;
+            pairing?.RemoveFromHierarchy();
+            pairing = null;
+            var previous = settings;
+            settings = null;
+            if (previous?.panel == null) return;
+            previous.SetEnabled(true);
+            if (closeSettings) previous.Close();
         }
 
         static string Key() => Guid.NewGuid().ToString("N");
@@ -160,25 +202,27 @@ namespace RaidPartyManager.Presentation
             pairing.style.justifyContent = Justify.Center;
             settings.parent.Add(pairing);
             settings.SetEnabled(false);
-            pairing.Add(PrototypeStyle.Text("沉浸模式", 28, PrototypeStyle.Accent));
-            pairing.Add(PrototypeStyle.Text("选择要分享的网络和身份，一次显示一个二维码。", 16));
+            pairing.Add(PrototypeStyle.Text(interactive ? "互动模式" : "沉浸模式", 28, PrototypeStyle.Accent));
+            pairing.Add(PrototypeStyle.Text(interactive ? "电脑端游玩，观众扫码入场。" :
+                "局域网和外网可以同时开放。选择网络和身份，分享对应的二维码。", 16));
 
             var controls = PrototypeStyle.Row();
             controls.style.justifyContent = Justify.Center;
             controls.style.flexWrap = Wrap.Wrap;
-            var network = new DropdownField("网络", new List<string> { "局域网", "外网" }, 0)
+            var network = new DropdownField("二维码网络", new List<string> { "局域网", "外网" }, 0)
                 { name = "immersive-network" };
-            var identity = new DropdownField("显示二维码", new List<string> { "经理人", "观众" }, 0)
+            var identity = interactive ? null : new DropdownField("显示二维码", new List<string> { "经理人", "观众" }, 0)
                 { name = "immersive-role" };
             controls.Add(network);
-            controls.Add(identity);
+            if (identity != null) controls.Add(identity);
             pairing.Add(controls);
 
             List<IPAddress> ips;
             try { ips = ImmersiveLanServer.Addresses(); }
             catch (Exception) { ips = new List<IPAddress>(); }
+            int boundAddress = server == null ? 0 : ips.FindIndex(ip => server.Address.StartsWith($"http://{ip}:", StringComparison.Ordinal));
             var picker = ips.Count > 1
-                ? new DropdownField("电脑地址", ips.Select(a => a.ToString()).ToList(), 0)
+                ? new DropdownField("电脑地址", ips.Select(a => a.ToString()).ToList(), Math.Max(0, boundAddress))
                 : null;
             if (picker != null)
             {
@@ -207,40 +251,45 @@ namespace RaidPartyManager.Presentation
                 () => Application.OpenURL("https://developers.cloudflare.com/tunnel/downloads/"));
             var copy = PrototypeStyle.Button("复制邀请链接", "immersive-copy-invite", () =>
             {
-                string link = Link(network.index == 1, identity.index == 1);
+                string link = Link(network.index == 1, interactive || identity.index == 1);
                 if (link == null) return;
                 GUIUtility.systemCopyBuffer = link;
-                status.text = "已复制" + identity.value + "邀请链接。";
+                status.text = "已复制" + (identity?.value ?? "观众") + "邀请链接。";
             });
             buttons.Add(toggleRemote);
             buttons.Add(install);
             buttons.Add(copy);
-            buttons.Add(PrototypeStyle.Button("取消", "cancel-pairing", End));
+            if (interactive)
+            {
+                buttons.Add(PrototypeStyle.Button("返回游戏", "close-interactive-invite", () => ClosePairing(true), emphasized: true));
+                buttons.Add(PrototypeStyle.Button("结束互动模式", "end-interactive", End));
+            }
+            else buttons.Add(PrototypeStyle.Button("取消", "cancel-pairing", End));
             pairing.Add(buttons);
             refreshPairing = Refresh;
             network.RegisterValueChangedCallback(_ => Refresh());
-            identity.RegisterValueChangedCallback(_ => Refresh());
-            if (ips.Count == 0)
-                localStatus = "未找到局域网地址，可以切换到外网。";
-            else
-                StartLocal(ips[0]);
+            identity?.RegisterValueChangedCallback(_ => Refresh());
+            if (server == null)
+            {
+                if (ips.Count == 0) localStatus = "未找到局域网地址，可以切换到外网。";
+                else StartLocal(ips[0]);
+            }
             Refresh();
 
             void Refresh()
             {
-                bool external = network.index == 1, audience = identity.index == 1;
-                title.text = network.value + " · " + identity.value;
+                bool external = network.index == 1, audience = interactive || identity.index == 1;
+                title.text = network.value + " · " + (identity?.value ?? "观众");
                 code.image = external
                     ? audience ? remoteGuestQr : remoteManagerQr
                     : audience ? guestQr : managerQr;
                 code.style.display = code.image != null ? DisplayStyle.Flex : DisplayStyle.None;
                 copy.SetEnabled(code.image != null);
                 if (picker != null) picker.style.display = external ? DisplayStyle.None : DisplayStyle.Flex;
-                toggleRemote.style.display = external ? DisplayStyle.Flex : DisplayStyle.None;
                 toggleRemote.text = tunnel == null ? "启用外网通道" : "关闭外网通道";
                 install.style.display = external && tunnel == null ? DisplayStyle.Flex : DisplayStyle.None;
                 status.text = external ? remoteStatus ?? "启用后，外网玩家可以扫码或打开邀请链接。"
-                    : localStatus ?? "同一局域网的玩家可以扫码或打开邀请链接。";
+                    : string.Join("\n", new[] { localStatus, remoteStatus }.Where(s => !string.IsNullOrEmpty(s)));
             }
         }
 
@@ -261,10 +310,14 @@ namespace RaidPartyManager.Presentation
                 LeaveAudience(key, Time.realtimeSinceStartupAsDouble);
             try
             {
-                server = new ImmersiveLanServer(address, Resources.Load<TextAsset>("ImmersiveController").text, pngs);
-                managerInvite = Key();
+                server = new ImmersiveLanServer(address, Resources.Load<TextAsset>("ImmersiveController").text, pngs,
+                    Resources.Load<TextAsset>("StageHlsPlayer").bytes);
+                if (!interactive)
+                {
+                    managerInvite = Key();
+                    managerQr = ImmersiveQr.Draw(Link(false, false));
+                }
                 guestInvite = Key();
-                managerQr = ImmersiveQr.Draw(Link(false, false));
                 guestQr = ImmersiveQr.Draw(Link(false, true));
                 guestQrData = ImageData(guestQr);
                 localStatus = "同一局域网的玩家可以扫码 · " + server.Address;
@@ -282,7 +335,7 @@ namespace RaidPartyManager.Presentation
             try
             {
                 remoteServer = new ImmersiveLanServer(IPAddress.Loopback,
-                    Resources.Load<TextAsset>("ImmersiveController").text, pngs, proxied: true);
+                    Resources.Load<TextAsset>("ImmersiveController").text, pngs, Resources.Load<TextAsset>("StageHlsPlayer").bytes, proxied: true);
                 tunnel = new ImmersiveTunnel();
                 tunnel.Start(remoteServer.Address);
                 tunnelStarted = Time.realtimeSinceStartupAsDouble;
@@ -303,7 +356,8 @@ namespace RaidPartyManager.Presentation
             if (tunnel == null) return;
             if (!tunnel.Running)
             {
-                StopRemote(publicOrigin == null ? "外网通道启动失败，请检查网络或 cloudflared 配置。" : "外网通道已断开。");
+                StopRemote(tunnel.RateLimited ? "外网通道服务暂时限流，请稍后再试。局域网仍可扫码入场。" :
+                    publicOrigin == null ? "外网通道启动失败，请检查网络或 cloudflared 配置。" : "外网通道已断开。");
                 return;
             }
             if (publicOrigin != null) return;
@@ -315,20 +369,28 @@ namespace RaidPartyManager.Presentation
             }
             try
             {
-                publicOrigin = address.GetLeftPart(UriPartial.Authority);
-                remoteManagerInvite = Key();
-                remoteGuestInvite = Key();
-                remoteManagerQr = ImmersiveQr.Draw(Link(true, false));
-                remoteGuestQr = ImmersiveQr.Draw(Link(true, true));
-                remoteGuestQrData = ImageData(remoteGuestQr);
-                remoteServer.AllowPublicOrigin(address);
-                remoteStatus = "外网通道已开启，可分享二维码或邀请链接。";
-                refreshPairing?.Invoke();
+                PublishRemoteInvites(address);
             }
             catch (Exception e)
             {
                 StopRemote("无法生成外网邀请 · " + e.Message);
             }
+        }
+
+        void PublishRemoteInvites(Uri address)
+        {
+            publicOrigin = address.GetLeftPart(UriPartial.Authority);
+            if (!interactive && manager == null)
+            {
+                remoteManagerInvite = Key();
+                remoteManagerQr = ImmersiveQr.Draw(Link(true, false));
+            }
+            remoteGuestInvite = Key();
+            remoteGuestQr = ImmersiveQr.Draw(Link(true, true));
+            remoteGuestQrData = ImageData(remoteGuestQr);
+            remoteServer.AllowPublicOrigin(address);
+            remoteStatus = "外网通道已开启，可分享二维码或邀请链接。";
+            refreshPairing?.Invoke();
         }
 
         void StopRemote(string status)
@@ -359,11 +421,13 @@ namespace RaidPartyManager.Presentation
                     guest.Seen += stall;
             }
             lastUpdate = now;
-            if (manager == null && pairing?.panel == null)
+            if (!AudienceActive && pairing?.panel == null)
             {
                 End();
                 return;
             }
+            if (interactive && pairing != null && pairing.panel == null) ClosePairing(false);
+            if (AudienceActive && panel?.panel == null) FindScreen();
             CheckRemote(now);
             RefreshPredictions();
             Drain(server, false);
@@ -375,7 +439,7 @@ namespace RaidPartyManager.Presentation
             }
             foreach (var key in guests.Where(p => now - p.Value.Seen > Lease).Select(p => p.Key).ToArray())
                 LeaveAudience(key, now);
-            if (Active) danmaku.Tick(now);
+            if (AudienceActive) danmaku.Tick(now);
 
             void Drain(ImmersiveLanServer endpoint, bool external)
             {
@@ -385,7 +449,19 @@ namespace RaidPartyManager.Presentation
                         continue;
                     try
                     {
-                        req.Reply.TrySetResult(JsonUtility.ToJson(Handle(JsonUtility.FromJson<Message>(req.Body), now, external)));
+                        var message = JsonUtility.FromJson<Message>(req.Body);
+                        var reply = Handle(message, now, external);
+                        if (broadcast != null && (reply.status == "manager" || reply.status == "audience"))
+                        {
+                            endpoint.StageFolder = broadcast.Folder;
+                            reply.streamStatus = broadcast.Status;
+                            string session = reply.token ?? message.token;
+                            if (reply.status == "audience" && guests.TryGetValue(session, out var guest) &&
+                                guests.Values.Count(other => other.Arrival < guest.Arrival) >= StreamSeats)
+                                reply.streamStatus = "八个直播席已满，有空位时会自动接入。";
+                            else if (broadcast.Ready) reply.stream = endpoint.Watch(session);
+                        }
+                        req.Reply.TrySetResult(JsonUtility.ToJson(reply));
                     }
                     catch (Exception e)
                     {
@@ -401,20 +477,14 @@ namespace RaidPartyManager.Presentation
             Response Error(string s, string status = "error") => new() { status = status, error = s };
             if (m == null || string.IsNullOrEmpty(m.token))
                 return Error("请重新扫码", "ended");
-            if (m.op == "confirm" && m.token == (external ? remoteManagerInvite : managerInvite) && manager == null)
+            if (!interactive && m.op == "confirm" && m.token == (external ? remoteManagerInvite : managerInvite) && manager == null)
             {
                 manager = Key();
                 managerRemote = external;
                 managerInvite = remoteManagerInvite = null;
-                refreshPairing = null;
                 seen = now;
-                Hook(settings.panel.visualTree);
-                pairing.RemoveFromHierarchy();
-                settings.SetEnabled(true);
-                settings.Close();
-                SceneManager.sceneLoaded += OnScene;
-                FindScreen();
-                RefreshPredictions();
+                StartHosting();
+                ClosePairing(true);
                 return ManagerInvitation(manager);
             }
             if (m.token == (external ? remoteGuestInvite : guestInvite))
@@ -438,8 +508,12 @@ namespace RaidPartyManager.Presentation
                 int voice = Array.FindIndex(AudienceCast(), avatar => avatar.key == m.avatar);
                 if (voice < 0) return Error("请选择一个观众形象");
                 var ticket = Key();
-                var guest = existing.Value ?? new Guest { Id = name, Identity = identity };
-                if (existing.Value != null) guests.Remove(existing.Key);
+                var guest = existing.Value ?? new Guest { Id = name, Identity = identity, Arrival = ++nextArrival };
+                if (existing.Value != null)
+                {
+                    (existing.Value.Remote ? remoteServer : server)?.Revoke(existing.Key);
+                    guests.Remove(existing.Key);
+                }
                 guest.Voice = voice;
                 guest.Avatar = avatars[voice];
                 guest.Seen = now;
@@ -485,14 +559,14 @@ namespace RaidPartyManager.Presentation
                     case "state":
                         break;
                     default:
-                        return Error("该操作仅限经理人");
+                        return Error(interactive ? "本场由电脑端操作。" : "该操作仅限经理人");
                 }
                 return AudienceReply(g, m.cursor);
             }
             if (manager == null || m.token != manager || managerRemote != external)
                 return Error("配对已结束，请重新扫码", "ended");
             seen = now;
-            if (m.op == "invite") return ManagerInvitation();
+            if (m.op == "invite") return ManagerInvitation(network: m.value);
             if (m.op == "leave")
             {
                 End();
@@ -525,15 +599,18 @@ namespace RaidPartyManager.Presentation
             return new Response { status = "manager", desk = state };
         }
 
-        Response ManagerInvitation(string ticket = null)
+        Response ManagerInvitation(string ticket = null, string network = null)
         {
-            bool external = publicOrigin != null;
+            string lan = Link(false, true), wan = Link(true, true);
+            bool preferWan = network == "wan" || network != "lan" && managerRemote;
+            bool external = wan != null && (preferWan || lan == null);
             return new Response
             {
                 status = "manager",
                 token = ticket,
+                inviteNetwork = external ? "wan" : "lan", hasLanInvite = lan != null, hasWanInvite = wan != null,
                 audienceQr = external ? remoteGuestQrData : guestQrData,
-                audienceUrl = Link(external, true)
+                audienceUrl = external ? wan : lan
             };
         }
 
@@ -550,7 +627,7 @@ namespace RaidPartyManager.Presentation
             }).ToArray();
         }
 
-        bool CanPredict => Active && AdventureFlow.OnRoute && predictionRun == AdventureFlow.Active && predictionRun != null;
+        bool CanPredict => AudienceActive && AdventureFlow.OnRoute && predictionRun == AdventureFlow.Active && predictionRun != null;
 
         Response AudienceReply(Guest guest, int cursor, string ticket = null)
         {
@@ -560,13 +637,13 @@ namespace RaidPartyManager.Presentation
             var identity = book?.Named(guest.Id);
             return new Response
             {
-                status = Active ? "audience" : "waiting",
+                status = AudienceActive ? "audience" : "waiting",
                 token = ticket,
                 audience = new AudienceState
                 {
                     viewerId = guest.Id,
                     identityConflict = identity != null && identity.Identity != guest.Identity,
-                    predictions = (CanPredict || finished || predictionRun?.Failed == true) && Active
+                    predictions = (CanPredict || finished || predictionRun?.Failed == true) && AudienceActive
                         ? AudiencePredictionView.Read(book, guest.Identity, predictionRun.Floor, finished) : null,
                     seat = guest.Seat + 1,
                     online = guests.Values.Select(other => new ViewerInfo
@@ -581,6 +658,7 @@ namespace RaidPartyManager.Presentation
         void LeaveAudience(string token, double now)
         {
             if (!guests.Remove(token, out var guest)) return;
+            (guest.Remote ? remoteServer : server)?.Revoke(token);
             if (guest.Seat >= 0) seats[guest.Seat] = null;
             guest.Seat = -1;
             Post(guest, guest.Id + "离开了剧场", true, now);
@@ -630,19 +708,15 @@ namespace RaidPartyManager.Presentation
 
         void Attach(bool on)
         {
-            panel.EnableInClassList("immersive-stage", on);
-            if (on)
+            if (!interactive)
             {
-                panel.styleSheets.Add(sheet);
-                panel.Add(danmaku);
-                Register(true);
+                panel.EnableInClassList("immersive-stage", on);
+                if (on) panel.styleSheets.Add(sheet);
+                else panel.styleSheets.Remove(sheet);
+                Register(on);
             }
-            else
-            {
-                panel.styleSheets.Remove(sheet);
-                danmaku.RemoveFromHierarchy();
-                Register(false);
-            }
+            if (on) panel.Add(danmaku);
+            else danmaku.RemoveFromHierarchy();
         }
         void Register(bool on)
         {
@@ -729,6 +803,7 @@ namespace RaidPartyManager.Presentation
         void Shutdown()
         {
             refreshPairing = null;
+            if (broadcast != null) broadcast.StopBroadcast();
             ReleaseLocal();
             StopRemote(null);
             pictures.Clear();
@@ -736,10 +811,7 @@ namespace RaidPartyManager.Presentation
             SceneManager.sceneLoaded -= OnScene;
             var editor = panel?.Q<PartyEditorView>();
             Hook(null);
-            if (pairing?.parent != null)
-                pairing.RemoveFromHierarchy();
-            if (manager == null && settings?.panel != null)
-                settings.SetEnabled(true);
+            ClosePairing(closeSettings: interactive);
             manager = null;
             editor?.Q<CharacterEquipmentPopup>()?.RefreshLayout();
             editor?.RefreshRosterLayout();

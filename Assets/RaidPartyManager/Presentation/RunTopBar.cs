@@ -60,13 +60,12 @@ namespace RaidPartyManager.Presentation
             this.actions = actions;
             readGold = goldOverride ?? (() => party.Gold);
             name = "run-top-bar";
+            AddToClassList("toy-inset");
             style.flexDirection = FlexDirection.Row;
             style.alignItems = Align.Center;
             style.height = Height;
             style.flexShrink = 0;
             style.paddingLeft = style.paddingRight = 10;
-            style.backgroundColor = (Color)new Color32(29, 40, 47, 255);
-            style.borderBottomColor = (Color)new Color32(72, 91, 94, 255);
             style.borderBottomWidth = 1;
 
             VisualElement wallet = ExpenseLedgerVisible
@@ -97,18 +96,20 @@ namespace RaidPartyManager.Presentation
             payrollDeadline.style.marginRight = 14;
             payrollDeadline.style.paddingLeft = payrollDeadline.style.paddingRight = 9;
             payrollDeadline.style.paddingTop = payrollDeadline.style.paddingBottom = 4;
-            payrollDeadline.style.backgroundColor = PrototypeStyle.Inset;
-            PrototypeStyle.Outline(payrollDeadline, PrototypeStyle.Edge, 4);
+            payrollDeadline.AddToClassList("rpm-inset");
+            payrollDeadline.AddToClassList("toy-inset");
+            payrollDeadline.AddToClassList("adventure-chip");
             Add(payrollDeadline);
 
             finalBattleHint = PrototypeStyle.Text("", 14);
             finalBattleHint.name = "run-final-battle-hint";
             finalBattleHint.pickingMode = PickingMode.Ignore;
             finalBattleHint.style.position = Position.Absolute;
-            finalBattleHint.style.backgroundColor = PrototypeStyle.PanelColor;
+            finalBattleHint.AddToClassList("rpm-caption");
+            finalBattleHint.AddToClassList("toy-inset");
             finalBattleHint.style.paddingLeft = finalBattleHint.style.paddingRight = 10;
             finalBattleHint.style.paddingTop = finalBattleHint.style.paddingBottom = 8;
-            PrototypeStyle.Outline(finalBattleHint, PrototypeStyle.Edge, 4);
+            finalBattleHint.AddToClassList("adventure-chip");
             payrollDeadline.RegisterCallback<PointerEnterEvent>(evt =>
             {
                 if (evt.pointerType != UnityEngine.UIElements.PointerType.mouse || string.IsNullOrEmpty(finalBattleHint.text))
@@ -150,12 +151,13 @@ namespace RaidPartyManager.Presentation
             commissionProgress.style.marginRight = 10;
             commissionProgress.style.paddingLeft = commissionProgress.style.paddingRight = 8;
             commissionProgress.style.paddingTop = commissionProgress.style.paddingBottom = 4;
-            commissionProgress.style.backgroundColor = PrototypeStyle.Inset;
-            PrototypeStyle.Outline(commissionProgress, PrototypeStyle.Edge, 4);
+            commissionProgress.AddToClassList("rpm-inset");
+            commissionProgress.AddToClassList("toy-inset");
+            commissionProgress.AddToClassList("adventure-chip");
             Add(commissionProgress);
 
-            bag = new Image { name = "run-backpack-icon", image = content.BackpackIcon, pickingMode = PickingMode.Ignore,
-                scaleMode = ScaleMode.ScaleToFit };
+            bag = ChildrenInterface.Icon(new Image { name = "run-backpack-icon", image = content.BackpackIcon,
+                pickingMode = PickingMode.Ignore, scaleMode = ScaleMode.ScaleToFit });
             bag.style.width = bag.style.height = 32;
             bag.style.flexShrink = 0;
             bag.style.marginRight = 6;
@@ -243,7 +245,8 @@ namespace RaidPartyManager.Presentation
                     var feedback = PrototypeStyle.Text("", 13, PrototypeStyle.Accent);
                     feedback.style.display = DisplayStyle.None;
                     panel.AddOption("保存并退出", "save-and-exit", () => ShowError(AdventureFlow.SaveAndExit(party))).tooltip =
-                        "继续讨伐时从最近完成的节点出发，可以重新选择路线。";
+                        AdventureFlow.Active?.HasTavernWager == true ? "保存本次进城进度与牌局。" :
+                            "继续讨伐时从最近完成的节点出发，可以重新选择路线。";
                     var abandon = panel.AddOption("放弃", "abandon-run", () => ShowError(AdventureFlow.Abandon(party)));
                     SettingsPanel.MarkDanger(abandon);
                     abandon.tooltip = "结束当前讨伐并删除续玩进度";
@@ -262,12 +265,11 @@ namespace RaidPartyManager.Presentation
             }
         }
 
-        private static readonly Color TeamButtonColor = new Color32(71, 54, 33, 255);
-
         private static Button IconButton(string iconName, string buttonName, string tooltip,
             Action<MeshGenerationContext, Rect> draw, Action action, string caption = null)
         {
             var button = PrototypeStyle.Button("", buttonName, action);
+            button.AddToClassList("toy-button");
             button.tooltip = tooltip;
             button.style.width = caption == null ? 42 : StyleKeyword.Auto;
             button.style.height = 42;
@@ -282,13 +284,16 @@ namespace RaidPartyManager.Presentation
             icon.style.width = icon.style.height = caption == null ? 28 : 32;
             icon.style.flexShrink = 0;
             icon.style.alignSelf = Align.Center;
-            icon.generateVisualContent += context => draw(context, icon.contentRect);
+            icon.generateVisualContent += context =>
+            {
+                if (icon.resolvedStyle.backgroundImage.texture == null) draw(context, icon.contentRect);
+            };
+            ChildrenInterface.RedrawOnChange(icon);
             button.Add(icon);
             if (caption != null)
             {
                 // The party editor is the most used run action, so it reads as a named warm button.
-                button.style.backgroundColor = TeamButtonColor;
-                PrototypeStyle.Outline(button, PrototypeStyle.Accent, 6);
+                button.AddToClassList("adventure-team");
                 var label = PrototypeStyle.Text(caption, 18, PrototypeStyle.Accent);
                 label.name = iconName + "-caption";
                 label.pickingMode = PickingMode.Ignore;
@@ -408,6 +413,16 @@ namespace RaidPartyManager.Presentation
 
             int coins = Mathf.Max(0, readGold() - previousGold);
             var received = party.BackpackItems.Where(item => !previousItems.Contains(item.Id)).ToArray();
+            if (RetroMode.Enabled)
+            {
+                // No flight animation in the 2D view. Commit the displayed balance
+                // and inventory now so the next command sees the final values.
+                Refresh();
+                if (coins > 0) GameAudio.Play(SoundCue.RewardGold);
+                foreach (var item in received)
+                    GameAudio.Play(item.Definition is SkillBookDefinition ? SoundCue.RewardSkillbook : SoundCue.RewardLoot);
+                return true;
+            }
             flyingGold += coins;
             foreach (var item in received)
                 flyingItems.Add(item.Id);
@@ -494,7 +509,9 @@ namespace RaidPartyManager.Presentation
             }
             if (teamButton == null || party.Day == 0) return;
             bool due = party.NeedsRenewal;
-            teamButton.style.backgroundColor = due ? new Color(.35f, .065f, .065f) : TeamButtonColor;
+            teamButton.EnableInClassList("toy-button", !due);
+            teamButton.EnableInClassList("toy-coral", due);
+            teamButton.style.backgroundColor = due ? new StyleColor(new Color(.35f, .065f, .065f)) : StyleKeyword.Null;
             var icon = teamButton.Q("team-icon");
             icon.MarkDirtyRepaint();
             UpdateRenewalPulse(icon, due);
@@ -560,8 +577,8 @@ namespace RaidPartyManager.Presentation
                     tile.style.opacity = 0;
                     tile.pickingMode = PickingMode.Ignore;
                 }
-                tile.style.backgroundColor = PrototypeStyle.Inset;
-                PrototypeStyle.Outline(tile, PrototypeStyle.Edge, 3);
+                tile.AddToClassList("rpm-inset");
+                tile.AddToClassList("adventure-bag-slot");
                 tile.Add(new EquipmentIcon(item, art));
                 tile.RegisterCallback<PointerEnterEvent>(evt =>
                 {
@@ -624,10 +641,13 @@ namespace RaidPartyManager.Presentation
             var center = rect.center;
             var pen = context.painter2D;
             bool due = party.NeedsRenewal;
-            var rear = due ? new Color(1f, .39f, .35f) : PrototypeStyle.Muted;
+            bool miniature = ChildrenMode.Enabled;
+            Color rear = due ? new Color(1f, .39f, .35f) :
+                miniature ? new Color32(133, 219, 209, 255) : PrototypeStyle.Muted;
             Person(-8, 0.77f, rear);
             Person(8, 0.77f, rear);
-            Person(0, 1f, due ? new Color(1f, .62f, .57f) : PrototypeStyle.Ink);
+            Person(0, 1f, due ? new Color(1f, .62f, .57f) :
+                miniature ? new Color32(255, 226, 157, 255) : PrototypeStyle.Ink);
 
             void Person(float offset, float size, Color color)
             {

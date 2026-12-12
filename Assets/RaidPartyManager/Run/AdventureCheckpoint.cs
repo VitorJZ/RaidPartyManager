@@ -96,6 +96,9 @@ namespace RaidPartyManager.Run
     public sealed class ShopVisitCheckpoint : RecruitmentCheckpoint
     {
         public bool InTalentMarket;
+        public bool HasTavernHand;
+        public TavernHandCheckpoint Tavern;
+        public string[] TavernOpponents;
         public string[] Commissions;
         public ShopOfferCheckpoint[] Stock;
         public TownService[] UsedServices;

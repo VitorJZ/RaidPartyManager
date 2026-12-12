@@ -59,7 +59,10 @@ namespace RaidPartyManager.Presentation
                 statusBackdrop = Resources.Load<Texture2D>("PartyStatusBackdrop");
                 if (run.ContractsEnabled) contractsBackdrop = Resources.Load<Texture2D>("PartyContractsBackdrop");
                 style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
+                RegisterCallback<AttachToPanelEvent>(_ => ChildrenMode.Changed += SetBackdrop);
+                RegisterCallback<DetachFromPanelEvent>(_ => ChildrenMode.Changed -= SetBackdrop);
             }
+            else AddToClassList("toy-panel");
 
             overview = side == Side.Party ? new VisualElement { name = "party-editor-overview" } : new ScrollView();
             overview.style.flexGrow = 1;
@@ -69,10 +72,11 @@ namespace RaidPartyManager.Presentation
             Add(overview);
 
             var header = PrototypeStyle.Row("party-editor-header");
+            header.AddToClassList("toy-inset");
             header.style.alignItems = Align.Center;
             const int buttonWidth = 100;
             const int headerGap = 6;
-            var leftSpacer = new VisualElement { pickingMode = PickingMode.Ignore };
+            var leftSpacer = new VisualElement { name = "company-flagship", pickingMode = PickingMode.Ignore };
             leftSpacer.style.width = buttonWidth;
             leftSpacer.style.flexShrink = 0;
             if (side == Side.Party && run.ContractsEnabled)
@@ -150,6 +154,7 @@ namespace RaidPartyManager.Presentation
             row.style.alignItems = Align.Center;
             row.style.marginTop = 12;
             var picker = new DropdownField(choices, 0) { name = "enemy-formation" };
+            picker.AddToClassList("toy-paper");
             picker.style.width = 256;
             row.Add(picker);
             var apply = PrototypeStyle.Button("载入敌阵", "apply-enemy-formation", () =>
@@ -187,10 +192,17 @@ namespace RaidPartyManager.Presentation
 
         internal void RefreshRosterLayout() => RenderRoster();
 
+        private void SetBackdrop()
+        {
+            var texture = showContracts ? contractsBackdrop : statusBackdrop;
+            if (ChildrenMode.Enabled)
+                texture = showContracts ? MiniatureInk.Paint(texture) : ChildrenInterface.Art("ChartRoom");
+            style.backgroundImage = texture;
+        }
+
         private void RenderRoster()
         {
-            if (side == Side.Party)
-                style.backgroundImage = new StyleBackground(showContracts ? contractsBackdrop : statusBackdrop);
+            if (side == Side.Party) SetBackdrop();
             var oldRoster = overview.Q("editor-roster");
             oldRoster?.RemoveFromHierarchy();
             var layout = new VisualElement { name = "editor-roster" };
@@ -235,12 +247,14 @@ namespace RaidPartyManager.Presentation
             }
             var hint = PrototypeStyle.Text(instructions, 13, PrototypeStyle.Muted);
             hint.name = "party-roster-hint";
+            hint.AddToClassList("toy-inset");
             hint.style.flexShrink = 0;
             layout.Add(hint);
             if (side == Side.Party)
             {
                 var deployed = PrototypeStyle.Text("出战队伍", 15, PrototypeStyle.Accent);
                 deployed.name = "party-active-heading";
+                deployed.AddToClassList("company-heading");
                 layout.Add(deployed);
             }
             var row = side == Side.Party ? PartyRow("editor-positions", 1.15f) : PrototypeStyle.Row("editor-positions");
@@ -270,6 +284,7 @@ namespace RaidPartyManager.Presentation
                 heading.style.flexShrink = 0;
                 var title = PrototypeStyle.Text("闲置成员", 15, PrototypeStyle.Accent);
                 title.name = "party-reserve-heading";
+                title.AddToClassList("company-heading");
                 title.style.flexGrow = 1;
                 heading.Add(title);
                 if (pages > 1)
@@ -303,6 +318,7 @@ namespace RaidPartyManager.Presentation
             bench.style.marginTop = 16;
             var benchTarget = PrototypeStyle.Text("拖到此处移出站位", 13, PrototypeStyle.Muted);
             benchTarget.name = "editor-bench";
+            benchTarget.AddToClassList("toy-inset");
             benchTarget.style.paddingLeft = benchTarget.style.paddingRight = 10;
             benchTarget.style.paddingTop = benchTarget.style.paddingBottom = 6;
             PrototypeStyle.Outline(benchTarget, PrototypeStyle.Edge, 4);
@@ -341,7 +357,8 @@ namespace RaidPartyManager.Presentation
                 namePlate.style.overflow = Overflow.Hidden;
                 namePlate.style.textOverflow = TextOverflow.Ellipsis;
             }
-            namePlate.style.backgroundColor = PrototypeStyle.PanelColor;
+            namePlate.AddToClassList("rpm-caption");
+            namePlate.AddToClassList(member == null || reserve ? "toy-inset" : "toy-button");
             PrototypeStyle.Middle(namePlate);
             PrototypeStyle.Outline(namePlate, PrototypeStyle.Edge, 4);
             card.Add(namePlate);
@@ -367,10 +384,11 @@ namespace RaidPartyManager.Presentation
             portrait.style.flexShrink = 0;
             portrait.style.marginTop = portrait.style.marginBottom = side == Side.Party ? PartyPortraitMargin : 7;
             portrait.style.overflow = Overflow.Hidden;
-            portrait.style.backgroundColor = PrototypeStyle.Inset;
+            portrait.AddToClassList("rpm-inset");
             PrototypeStyle.Outline(portrait, PrototypeStyle.Edge, 4);
             if (art == null)
             {
+                portrait.AddToClassList("toy-inset");
                 var placeholder = PrototypeStyle.Text(member == null ? "—" : member.Character.Name, 16, PrototypeStyle.Muted);
                 placeholder.style.flexGrow = 1;
                 PrototypeStyle.Middle(placeholder);
@@ -383,6 +401,7 @@ namespace RaidPartyManager.Presentation
             {
                 var tag = PrototypeStyle.Text($"{position} 号位", 11, PrototypeStyle.Accent);
                 tag.name = "position-tag";
+                tag.AddToClassList("toy-inset");
                 tag.style.position = Position.Absolute;
                 tag.style.top = tag.style.left = 6;
                 tag.style.paddingLeft = tag.style.paddingRight = 5;
@@ -397,7 +416,8 @@ namespace RaidPartyManager.Presentation
             var life = new VisualElement { name = "character-health" };
             life.style.height = side == Side.Party ? PartyCardCaptionHeight : 33;
             life.style.overflow = Overflow.Hidden;
-            life.style.backgroundColor = PrototypeStyle.Inset;
+            life.AddToClassList("rpm-inset");
+            life.AddToClassList("toy-inset");
             PrototypeStyle.Outline(life, PrototypeStyle.Edge, 4);
             if (!showContracts && member != null && member.Health > 0)
             {
@@ -406,6 +426,8 @@ namespace RaidPartyManager.Presentation
                 fill.style.right = StyleKeyword.Auto;
                 fill.style.width = Length.Percent(100f * member.Health / member.EffectiveStats.Health);
                 fill.style.backgroundColor = Color.Lerp(PrototypeStyle.Ally, PrototypeStyle.Inset, 0.62f);
+                fill.AddToClassList("company-vitality");
+                fill.AddToClassList(member.Health * 3 <= member.EffectiveStats.Health ? "toy-coral" : "toy-button");
                 life.Add(fill);
             }
             var hp = PrototypeStyle.Text(member == null ? "—" : $"生命  {HealthText(member.Health, member.EffectiveStats.Health)}", 14);

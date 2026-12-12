@@ -1,0 +1,163 @@
+#character-choice-preview {
+    background-color: #1f212b;
+    border-width: 1px;
+    border-color: #e7bf73;
+    border-radius: 6px;
+}
+.miniature-world #character-choice-preview {
+    background-color: transparent;
+    border-color: transparent;
+    border-radius: 0;
+    -unity-slice-scale: 0.14px;
+}
+/* Metrics move from the default dark dossier to small paper tickets. */
+.company-metric-label { color: #b2ada1; }
+.company-metric-value { color: #f4eee0; }
+.miniature-world .company-metric-label { color: #633f29; }
+.miniature-world .company-metric-value {
+    color: #113e4e;
+    -unity-font-style: bold;
+}
+.miniature-world #employee-metric {
+    margin: 2px;
+    -unity-slice-scale: 0.12px;
+    -unity-text-align: middle-center;
+}
+/* Darken the enamel directly beneath small gold lettering. */
+.miniature-world #employee-attributes { padding-bottom: 6px; }
+.miniature-world #employee-attribute-radar .unity-label {
+    margin: 0;
+    padding: 0;
+}
+.miniature-world #employee-attribute-radar .toy-button,
+.miniature-world #employee-attribute-radar .toy-coral,
+.miniature-world #backpack-bookmarks .toy-button,
+.miniature-world .company-chip.toy-button {
+    -unity-background-image-tint-color: #ae9eb2;
+    -unity-slice-scale: 0.075px;
+    text-shadow: 0px 1px 1px #102439;
+}
+.miniature-world #character-name.toy-button {
+    -unity-background-image-tint-color: #b8cde5;
+}
+.miniature-world .company-heading, .miniature-world #character-name {
+    -unity-font-style: bold;
+    text-shadow: 0px 1px 1px #102439;
+}
+.miniature-world .company-chip {
+    padding: 4px 10px;
+    border-radius: 7px;
+}
+.miniature-world .company-slip {
+    padding: 10px 16px;
+    margin-bottom: 5px;
+    -unity-slice-scale: 0.15px;
+    -unity-font-style: bold;
+}
+.miniature-world .company-quote {
+    padding: 4px 8px;
+    border-left-width: 3px;
+    border-left-color: #f38b73;
+    background-color: rgba(12, 35, 56, .45);
+    border-radius: 3px;
+}
+
+/* Leave portrait aspect ratios, position hitboxes, coloured member tabs and
+   the equipment/skill slot borders under the control of the roster view. */
+.miniature-world #party-editor-header {
+    padding: 2px 9px;
+}
+.miniature-world #party-roster-hint {
+    padding: 4px 11px;
+    -unity-text-align: middle-center;
+}
+.miniature-world #party-active-heading, .miniature-world #party-reserve-heading {
+    border-left-width: 3px;
+    border-left-color: #ffce73;
+    padding-left: 6px;
+}
+.miniature-world #party-reserve-heading { border-left-color: #6fdaca; }
+.miniature-world #position-tag {
+    padding-top: 2px;
+    padding-bottom: 2px;
+    -unity-font-style: bold;
+}
+.miniature-world #character-health {
+    text-shadow: 0px 1px 1px #10182b;
+}
+.miniature-world .company-vitality {
+    -unity-background-image-tint-color: #86c3bf;
+}
+.miniature-world .company-vitality.toy-coral {
+    -unity-background-image-tint-color: #e5abb4;
+}
+.miniature-world #details-attributes {
+    padding-top: 4px;
+    padding-bottom: 4px;
+}
+
+/* Shop lists and the broker retain their original selection and pricing colours. */
+.miniature-world .company-offer, .miniature-world #shop-fusion-preview.toy-inset {
+    padding-left: 10px;
+    padding-right: 10px;
+}
+.miniature-world .company-offer:hover, .miniature-world .company-offer:focus {
+    -unity-background-image-tint-color: #ffe6b3;
+}
+.miniature-world .company-offer.toy-button,
+.miniature-world .company-offer.toy-button:hover,
+.miniature-world .company-offer.toy-button:focus {
+    -unity-background-image-tint-color: #bba6c2;
+}
+.miniature-world #market-candidate-profile {
+    text-shadow: 0px 1px 1px #0d2434;
+}
+.miniature-world #broker-asking, .miniature-world #enemy-formation,
+.miniature-world #codex-search {
+    padding: 2px 9px;
+    -unity-slice-scale: 0.10px;
+}
+.miniature-world #super-training-panel .unity-toggle__label {
+    color: #3e271b;
+}
+.miniature-world #character-codex .company-section {
+    padding: 5px 12px;
+    -unity-slice-scale: 0.10px;
+    align-self: flex-start;
+}
+.miniature-world #codex-name {
+    text-shadow: 0px 1px 0px #ffedb9;
+}
+
+/* Small illustrated headings. The ship uses the existing empty space opposite
+   the return button and the compass sits above the plot, clear of the labels. */
+#company-compass, #company-fusion-cog, #company-bill, #company-ledger { display: none; }
+.miniature-world #company-flagship {
+    height: 31px;
+    background-image: url("../../Art/MiniatureWorld/Resources/Miniatures/Ui/Ship.png");
+    background-size: contain;
+}
+.miniature-world #company-compass, .miniature-world #company-fusion-cog,
+.miniature-world #company-bill, .miniature-world #company-ledger {
+    display: flex;
+    flex-shrink: 0;
+    width: 26px;
+    height: 26px;
+    margin-right: 6px;
+    background-size: contain;
+}
+.miniature-world #company-compass {
+    position: absolute;
+    left: 12px;
+    top: 9px;
+    background-image: url("../../Art/MiniatureWorld/Resources/Miniatures/Ui/Compass.png");
+}
+.miniature-world #company-fusion-cog {
+    background-image: url("../../Art/MiniatureWorld/Resources/Miniatures/Ui/Cog.png");
+}
+.miniature-world #company-bill {
+    background-image: url("../../Art/MiniatureWorld/Resources/Miniatures/Ui/Scroll.png");
+}
+.miniature-world #company-ledger {
+    background-image: url("../../Art/MiniatureWorld/Resources/Miniatures/Ui/Book.png");
+}

@@ -948,11 +948,11 @@ namespace RaidPartyManager.Tests
             var content = (EncounterData)type.GetField("content", PrivateInstance).GetValue(scene);
             var template = content.CharacterCatalog.Single(c => c.Id == "TianGong");
             var archer = new CharacterDefinition(template.Id, template.Name, template.Profession, template.Personality,
-                new Stats(16, 2, 0, 50), 1, template.BasicAttack, reach: template.Reach, trait: template.Trait);
+                new Stats(14, 2, 0, 50), 1, template.BasicAttack, reach: template.Reach, trait: template.Trait);
             var ray = content.EnemyRoster.Single(c => c.Id == "EnemyDrownedLanternRay");
             var crab = content.EnemyRoster.Single(c => c.Id == "EnemySaltCrab");
             var party = new PartyRun(new[] { new PartyMemberStart("archer", archer, 1, 50) }, System.Array.Empty<EquipmentDefinition>());
-            var enemies = new PartyRun(new[] { new PartyMemberStart("ray", ray, 1, ray.BaseStats.Health),
+            var enemies = new PartyRun(new[] { new PartyMemberStart("ray", ray, 1, ray.BaseStats.Health / 2 + 10),
                 new PartyMemberStart("crab", crab, 4, crab.BaseStats.Health) }, System.Array.Empty<EquipmentDefinition>());
             type.GetField("run", PrivateInstance).SetValue(scene, party);
             type.GetField("enemyRun", PrivateInstance).SetValue(scene, enemies);
@@ -964,7 +964,7 @@ namespace RaidPartyManager.Tests
             var round = (IReadOnlyList<BattleEvent>)type.GetField("roundEvents", PrivateInstance).GetValue(scene);
             yield return WaitForRound(root, 2);
             Assert.That(round.Count(e => e.ActionName == "沉灯翻涌"), Is.EqualTo(1));
-            Assert.That(round.Count(e => e.TargetId == "ray" && e.VisualCue == BattleVisualCue.PiercingArrow), Is.EqualTo(3));
+            Assert.That(round.Count(e => e.TargetId == "ray" && e.VisualCue == BattleVisualCue.PiercingArrow), Is.EqualTo(1));
             foreach (var slot in new[] { ("party-position-1", "archer"), ("enemy-position-1", "ray"), ("enemy-position-4", "crab") })
             {
                 var state = round.Last(e => e.TargetId == slot.Item2 &&
@@ -974,9 +974,8 @@ namespace RaidPartyManager.Tests
                 if (state.TargetHealth > 0)
                     Assert.That(card.Q<Image>("battle-sprite").visible, Is.True, slot.Item1);
             }
-            Press(root, "run-wallet");
-            Assert.That(root.Q("expense-ledger"), Is.Not.Null);
-            Press(root, "close-ledger");
+            Assert.That(root.Q<Button>("run-wallet"), Is.Null);
+            Assert.That(root.Q("expense-ledger"), Is.Null);
             Assert.That(root.Q("battle-pause"), Is.Null);
         }
 
@@ -1091,7 +1090,7 @@ namespace RaidPartyManager.Tests
             Press(root, "start");
             var seen = new HashSet<Label>();
             var launchFrames = new HashSet<int>();
-            int expectedCount = ray.PositionSlots * 2;
+            const int expectedCount = 2;
             float deadline = Time.realtimeSinceStartup + 8f;
             while (seen.Count < expectedCount && Time.realtimeSinceStartup < deadline)
             {
@@ -1107,8 +1106,8 @@ namespace RaidPartyManager.Tests
                 }
                 yield return null;
             }
-            Assert.That(seen.Select(label => label.text), Is.EquivalentTo(new[] { "−8", "−7", "−6", "−2", "−2", "−2" }));
-            Assert.That(launchFrames.Count, Is.GreaterThanOrEqualTo(ray.PositionSlots));
+            Assert.That(seen.Select(label => label.text), Is.EquivalentTo(new[] { "−8", "−2" }));
+            Assert.That(launchFrames.Count, Is.EqualTo(expectedCount));
         }
 
         [UnityTest]

@@ -16,6 +16,7 @@ namespace RaidPartyManager.Presentation
             image = atlas;
             scaleMode = ScaleMode.StretchToFill;
             lastCel = inFlight ? 8 : AnimationCels.Count - 1;
+            MiniatureEffects.Accent(this, lastCel);
             pickingMode = PickingMode.Ignore;
             style.position = Position.Absolute;
             AddToClassList(atlas.name);

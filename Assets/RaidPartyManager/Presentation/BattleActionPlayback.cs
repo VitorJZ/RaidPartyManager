@@ -44,6 +44,15 @@ namespace RaidPartyManager.Presentation
         public double ImpactAt { get; }
         public double FinishAt { get; }
         public bool IsPiercing => piercingArrow != null;
+        internal double StartedAt => startedAt;
+        internal double PoseAt => poseStart;
+        internal double ReleaseAt => releaseAt;
+        internal double ReturnAt => returnAt;
+        internal bool IsArrow => isArrow;
+        internal string MeteorTarget => meteor?.TargetId;
+        internal int FlightCount => flights.Length;
+        internal string FlightTarget(int index) => flights[index].TargetId;
+        internal bool FlightMissed(int index) => flights[index].Missed;
 
         public double NextPiercingImpactAt => piercingArrow.NextImpactAt;
         public bool AdvancePiercingHit() => piercingArrow.AdvanceHit();
@@ -285,6 +294,7 @@ namespace RaidPartyManager.Presentation
         private static Image MakeImage(string name)
         {
             var image = new Image { name = name, pickingMode = PickingMode.Ignore, scaleMode = ScaleMode.StretchToFill };
+            MiniatureEffects.Accent(image);
             image.style.position = Position.Absolute;
             return image;
         }

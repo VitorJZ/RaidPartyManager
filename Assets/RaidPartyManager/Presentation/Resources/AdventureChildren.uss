@@ -1,0 +1,202 @@
+/* Original geometry and colours for controls that can change skin while a run is active. */
+.adventure-bag-slot, .adventure-chip {
+    border-width: 1px;
+    border-color: #413e3d;
+    border-radius: 3px;
+}
+.adventure-chip { border-radius: 4px; }
+.rpm-action.adventure-team {
+    background-color: #473621;
+    border-color: #e7bf73;
+    border-radius: 6px;
+}
+.adventure-town-note { background-color: rgba(18, 20, 23, .88); }
+.adventure-case-price { background-color: rgba(61, 40, 32, .96); }
+.adventure-tavern {
+    background-color: rgba(40, 26, 23, .97);
+    border-width: 1px;
+    border-color: #996c40;
+    border-radius: 6px;
+}
+.adventure-life {
+    background-color: rgba(34, 21, 25, .96);
+    border-width: 1px;
+    border-color: #793639;
+    border-radius: 3px;
+}
+.adventure-life #health-fill { background-color: #852b31; }
+.adventure-life #health-value { color: #ffada3; }
+.adventure-balloon-tip, .adventure-balloon { background-color: #f9f6e7; }
+.adventure-balloon {
+    padding: 9px 14px;
+    border-radius: 14px;
+}
+.adventure-potion {
+    background-color: #faf5e3;
+    padding: 4px 7px;
+}
+.adventure-place-badge { display: none; }
+.market-title { padding: 0 10px; }
+#shop-heading { display: none; }
+.miniature-world #shop-heading { display: flex; }
+.unity-button.camp-action-board {
+    background-image: url("../../Art/UI/Resources/HangingSign/SignPlankBoard.png");
+}
+.miniature-world .unity-button.camp-action-board {
+    background-image: url("../../Art/MiniatureWorld/Resources/Miniatures/Ui/Panel.png");
+}
+#audience-speech {
+    background-color: #fff1d0;
+    padding: 3px 8px 5px 8px;
+    border-width: 1px;
+    border-radius: 8px;
+    border-color: #614735;
+}
+.audience-tail { background-color: #fff1d0; }
+.miniature-world #audience-speech {
+    -unity-slice-scale: 0.112px;
+    background-color: transparent;
+    border-color: transparent;
+    border-radius: 0;
+    padding: 6px 12px 8px 12px;
+}
+.miniature-world .audience-tail { background-color: #a85d27; }
+.adventure-rating-detail {
+    padding: 5px 8px 5px 10px;
+    background-color: rgba(52, 33, 19, .063);
+}
+.adventure-top-rating { background-color: transparent; }
+.adventure-loot-decision { color: #8c5a16; }
+
+/* The stage stays clear. Enamel signs and a small local emblem anchor each facility. */
+.miniature-world .adventure-place {
+    padding: 7px 18px 8px 51px;
+    -unity-font-style: bold;
+    text-shadow: 0px 2px 1px #132936;
+}
+.miniature-world .adventure-place-badge {
+    display: flex;
+    position: absolute;
+    background-size: contain;
+    width: 33px;
+    height: 33px;
+    left: 11px;
+    top: 50%;
+    translate: 0 -50%;
+}
+.miniature-world .adventure-map {
+    background-image: url("../../Art/MiniatureWorld/Resources/Miniatures/Ui/Map.png");
+}
+.miniature-world .adventure-ship {
+    background-image: url("../../Art/MiniatureWorld/Resources/Miniatures/Ui/Ship.png");
+}
+.miniature-world .adventure-compass {
+    background-image: url("../../Art/MiniatureWorld/Resources/Miniatures/Ui/Compass.png");
+}
+.miniature-world #run-top-bar {
+    background-color: transparent;
+    border-bottom-color: transparent;
+}
+.miniature-world #run-top-bar #settings-icon {
+    background-size: contain;
+    background-image: url("../../Art/MiniatureWorld/Resources/Miniatures/Ui/Cog.png");
+}
+.miniature-world #run-wallet, .miniature-world #team-icon-caption {
+    text-shadow: 0px 1px 1px #102f45;
+}
+.miniature-world .adventure-bag-slot {
+    border-radius: 6px;
+    border-color: #6faca9;
+    border-top-color: #bae1c6;
+    border-bottom-color: #102937;
+}
+.miniature-world .adventure-bag-slot:hover { border-color: #ffd382; }
+.miniature-world #party-guide-hint,
+.miniature-world #route-entry-message,
+.miniature-world #apron-notes,
+.miniature-world #battle-phase {
+    padding: 7px 12px;
+    text-shadow: 0px 1px 1px #103044;
+}
+.miniature-world #battle-phase { -unity-font-style: bold; }
+.miniature-world #battle-speed { padding: 6px 12px; }
+.miniature-world .adventure-camp-title {
+    -unity-text-align: middle-center;
+    -unity-font-style: bold;
+    margin: 5px 0 10px 0;
+    text-shadow: 0px 2px 1px #132936;
+}
+.miniature-world .adventure-camp-choice .adventure-character-choice {
+    text-shadow: 0px 1px 1px #134953;
+    -unity-font-style: bold;
+}
+.miniature-world #quest-payout { padding: 18px 21px; }
+.miniature-world .adventure-balloon-tip {
+    background-color: #be7131;
+    border-width: 2px;
+    border-color: #582a20;
+    border-radius: 3px;
+}
+.miniature-world .adventure-balloon {
+    padding: 15px 21px 16px 21px;
+    background-color: transparent;
+}
+.miniature-world .adventure-potion {
+    background-color: transparent;
+    padding: 13px 16px;
+}
+.miniature-world .adventure-clue,
+.miniature-world .adventure-case-price { padding: 7px 10px; }
+.miniature-world .adventure-offering .unity-base-field__input {
+    background-color: #fff2ca;
+    border-radius: 7px;
+    border-color: #ae6a36;
+    border-width: 1px;
+    border-top-color: #7f4e29;
+    color: #492d20;
+    min-height: 23px;
+}
+.miniature-world .adventure-offering .unity-base-popup-field__text,
+.miniature-world .adventure-offering .unity-text-element { color: #492d20; }
+
+/* The HP fill follows its exact percentage. The rim and gloss never add to its width. */
+.miniature-world .adventure-life {
+    border-color: #ffd58c;
+    border-bottom-color: #9f613b;
+    border-radius: 9px;
+    background-color: #173040;
+}
+.miniature-world .adventure-life #health-fill {
+    background-color: #ce443e;
+    border-top-width: 2px;
+    border-top-color: #ff9080;
+    border-bottom-width: 2px;
+    border-bottom-color: #94233a;
+}
+.miniature-world .adventure-life #health-value {
+    color: #fff8dd;
+    text-shadow: 0px 1px 1px #432431;
+}
+.miniature-world #combatant-name {
+    background-color: rgba(14, 50, 64, .91);
+    border-radius: 5px;
+    padding: 0 3px;
+}
+.miniature-world #status-stack-count { border-radius: 4px; }
+.miniature-world #battle-scoreboard-header {
+    background-color: rgba(225, 162, 65, .22);
+    border-radius: 5px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+}
+.miniature-world .adventure-rating-detail {
+    padding: 14px 18px;
+    background-color: transparent;
+}
+.miniature-world .adventure-top-rating { background-color: rgba(255, 186, 45, .2); }
+.miniature-world .adventure-loot-decision {
+    padding: 7px 9px;
+    color: #492816;
+    text-shadow: 0px 1px 1px #ffe292;
+}
+.miniature-world #claim-hint { -unity-font-style: bold; }

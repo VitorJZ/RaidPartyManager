@@ -14,6 +14,7 @@ Shader "Raid Party Manager/Service Scenery"
         _Desaturation ("Desaturation", Range(0,1)) = 0
         _CutoutThreshold ("Cutout threshold", Range(0,1)) = .025
         _Walk ("Walk pose", Vector) = (0,0,0,0)
+        [HideInInspector] _MiniaturePainted ("Miniature illustration", Float) = 0
     }
     SubShader
     {
@@ -21,11 +22,16 @@ Shader "Raid Party Manager/Service Scenery"
         CGINCLUDE
             #include "UnityCG.cginc"
             #include "../Stagecraft/ScenicPaint.cginc"
+            #include "../Stagecraft/MiniaturePaint.cginc"
             #include "../Stagecraft/RidingFoam.cginc"
             #include "../Stagecraft/StageLighting.cginc"
             sampler2D _MainTex;
             float4 _MainTex_ST, _Color, _FireLight, _Walk;
             float _Surface, _FlameTime, _FireRange, _BackEdge, _Desaturation, _CutoutThreshold;
+            float _MiniaturePainted;
+            // See ServiceStage.Surface. Paper actors and merchandise always keep their art.
+            #define PAPER_PROP 9
+            #define STOCK 10
             struct vertex { float4 pos:POSITION; float3 normal:NORMAL; float2 uv:TEXCOORD0; };
             struct fragment { float4 pos:SV_POSITION; float2 uv:TEXCOORD0; float3 world:TEXCOORD1; float3 normal:TEXCOORD2; };
             fragment vert(vertex v)
@@ -59,23 +65,45 @@ Shader "Raid Party Manager/Service Scenery"
                     }
                     return half4(1,.26+.34*saturate(sparks),.055,saturate(.20*bloom*_FireLight.w+sparks));
                 }
-                half4 ink = WithRidingFoam(tex2D(_MainTex,i.uv), i.uv, _MainTex_ST) * _Color;
+                half4 artwork = tex2D(_MainTex, i.uv);
+                if (_RPMChildrenMode > .5 && _Surface == 0)
+                    return half4(MiniatureSky(artwork.rgb, i.uv), artwork.a * _Color.a);
+                half4 ink = WithRidingFoam(artwork, i.uv, _MainTex_ST) * _Color;
                 half luminance = dot(ink.rgb, half3(.299,.587,.114));
                 ink.rgb = lerp(ink.rgb, half3(luminance,luminance,luminance), _Desaturation);
-                if (_Surface == 8) ink = SawnFlat(ink, _MainTex, i.uv);
+                bool mini = _RPMChildrenMode > .5 && _Surface != 2 && _Surface != STOCK;
+                if (mini)
+                {
+                    if (_MiniaturePainted > .5)
+                    {
+                        // Preserve the coloured backing of the extruded town cutouts.
+                        if (_Surface != PAPER_PROP) ink.rgb = lerp(artwork.rgb, ink.rgb, .22);
+                    }
+                    else if (_Surface == 8 || _Surface == PAPER_PROP)
+                        ink.rgb = MiniatureFlat(ink.rgb, _MainTex, i.uv, _MainTex_ST);
+                    else
+                    {
+                        half3 paint = MiniatureGouache(MiniatureRGB(ink.rgb));
+                        if (_Surface == 1)
+                            paint = MiniatureBevel(paint, (i.uv - _MainTex_ST.zw) / max(abs(_MainTex_ST.xy), .0001));
+                        ink.rgb = MiniatureInk(paint);
+                    }
+                }
+                else if (_Surface == 8 || _Surface == STOCK) ink = SawnFlat(ink, _MainTex, i.uv);
                 else if (_Surface == 1) ink.rgb = ScenicPigment(ink.rgb, i.uv);
                 clip(ink.a-_CutoutThreshold);
                 if (_Surface == 0) return half4(StageAir(CycloramaWash(ink.rgb, i.world), i.world), ink.a);
                 if (_Surface == 4) return half4(StageAir(ink.rgb, i.world), ink.a);
                 float3 n=normalize(i.normal);
-                bool paper = _Surface == 2 || _Surface == 8;
+                bool paper = _Surface == 2 || _Surface == PAPER_PROP || _Surface == 8 || _Surface == STOCK;
                 float2 edgeDirection = mul((float3x3)unity_WorldToObject, BackLamp() - i.world).xy;
                 half rim = paper ? CutEdge(_MainTex, i.uv, _MainTex_ST,
                     edgeDirection / max(.001, length(edgeDirection)), ink.a) : 0;
                 float3 delta=_FireLight.xyz-i.world;
                 float dist=length(delta);
                 float pool=pow(saturate(1-dist/max(.01,_FireRange)),2)*_FireLight.w;
-                float incidence=(_Surface==2) ? .72 : .35+.65*abs(dot(n,delta/max(.01,dist)));
+                float incidence=(_Surface==2 || _Surface==PAPER_PROP) ? .72 : .35+.65*abs(dot(n,delta/max(.01,dist)));
+                half3 basePaint = ink.rgb;
                 ink.rgb = StageExposure(ink.rgb, i.world, n, paper, rim)
                     + pool*incidence*(ink.rgb*float3(2.8,1.14,.30)+float3(.14,.045,.007));
                 if (_Surface == 6)
@@ -83,7 +111,8 @@ Shader "Raid Party Manager/Service Scenery"
                     float edge = smoothstep(0,6.5,_BackEdge-i.world.z);
                     ink.rgb *= lerp(float3(.46,.62,.67),float3(1,1,1),edge);
                 }
-                return half4(StageAir(ink.rgb, i.world), ink.a);
+                half3 lit = StageAir(ink.rgb, i.world);
+                return half4(mini ? lerp(basePaint, lit, .50) : lit, ink.a);
             }
         ENDCG
 
@@ -91,6 +120,7 @@ Shader "Raid Party Manager/Service Scenery"
         {
             Cull Off ZWrite [_DepthWrite] Blend SrcAlpha OneMinusSrcAlpha
             CGPROGRAM
+            #pragma target 3.0
             #pragma vertex vert
             #pragma fragment frag
             ENDCG

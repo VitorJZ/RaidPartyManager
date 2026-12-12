@@ -13,6 +13,7 @@ namespace RaidPartyManager.Presentation
         public const float ClearancePercent = 6.4f;
         private const float ApronTop = .060f;
         private readonly Material material;
+        private readonly MiniatureDressing miniatures = new();
         private readonly MeshFilter pit, fascia, lip, farSeats, nearSeats;
         private readonly List<Vector3> points = new();
         private readonly List<Vector2> uvs = new();
@@ -65,6 +66,7 @@ namespace RaidPartyManager.Presentation
                 r.receiveShadows = false;
                 var block = new MaterialPropertyBlock();
                 block.SetTexture("_MainTex", texture);
+                miniatures.Bind(r, block, texture);
                 block.SetColor("_Color", tint);
                 block.SetVector("_MainTex_ST", new Vector4(1, 1, 0, 0));
                 r.SetPropertyBlock(block);
@@ -155,6 +157,7 @@ namespace RaidPartyManager.Presentation
 
         public void Dispose()
         {
+            miniatures.Dispose();
             foreach (var layer in new[] { pit, fascia, lip, farSeats, nearSeats })
                 Object.Destroy(layer.sharedMesh);
             Object.Destroy(material);

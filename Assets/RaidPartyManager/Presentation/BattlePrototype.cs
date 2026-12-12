@@ -92,6 +92,19 @@ namespace RaidPartyManager.Presentation
         internal BattleEnergy? DeskEnergy(string id) => phase != Phase.Preparation && partyEnergy.TryGetValue(id, out var e) ? e : null;
         internal int? DeskMaxHealth(string id) => phase != Phase.Preparation && appearances.TryGetValue(id, out var unit) ? unit.MaximumHealth : null;
         internal int? DeskHealth(string id) => phase != Phase.Preparation && health.TryGetValue(id, out var h) ? h : null;
+        // Read the presentation clock and already-revealed events only. AdvanceRound has
+        // resolved the entire round and is deliberately ahead of what players can see.
+        internal double DisplayTime => playbackAtOrigin + ((codexOpenedAt ?? Time.unscaledTimeAsDouble) - clockOrigin) * playbackSpeed;
+        internal int DisplayRound => battle?.Round ?? 0;
+        internal BattleActionPlayback DisplayAction => actionPlayback;
+        internal BattleEvent DisplayEvent => actionPlayback != null ? visualAction :
+            roundEvents != null && eventIndex > 0 && eventIndex <= roundEvents.Count ? roundEvents[eventIndex - 1] : default;
+        internal IReadOnlyList<FloatingCombatNumbers> DisplayNumbers => floatingNumbers;
+        internal IReadOnlyList<BattleEffectPlayback> DisplayEffects => impactEffects;
+        internal float ArrivalOf(string id) => entrance.ProgressOf(id);
+        internal int ShieldOf(string id) => phase == Phase.Playback ? shields.GetValueOrDefault(id) : 0;
+        internal IReadOnlyList<StatusStack> ConditionsOf(string id) => statuses.GetValueOrDefault(id);
+        internal IReadOnlyDictionary<BattleCountdownKind, int> TimersOf(string id) => phase == Phase.Playback ? countdowns.GetValueOrDefault(id) : null;
         internal IReadOnlyList<string> DeskEquipment(string id) => battleLoadout != null && battleLoadout.Slots.TryGetValue(id, out var slots) ? slots : null;
         private BattleSession battle;
         private BattleLoadout battleLoadout;
@@ -1287,18 +1300,22 @@ namespace RaidPartyManager.Presentation
                 _ => "战斗结算"
             }, 13, PrototypeStyle.Accent);
             label.name = "battle-phase";
+            label.AddToClassList("toy-inset");
             label.style.marginRight = 6;
             label.style.whiteSpace = WhiteSpace.NoWrap;
             controls.Add(label);
             if (phase is Phase.Entering or Phase.Playback)
             {
                 var speed = PrototypeStyle.Button($"倍速 {playbackSpeed}×", "battle-speed", null);
+                speed.AddToClassList(playbackSpeed == 2 ? "toy-coral" : "toy-button");
                 speed.clicked += () =>
                 {
                     playbackAtOrigin = PlaybackNow;
                     clockOrigin = Time.unscaledTimeAsDouble;
                     playbackSpeed = playbackSpeed == 1 ? 2 : 1;
                     speed.text = $"倍速 {playbackSpeed}×";
+                    speed.EnableInClassList("toy-button", playbackSpeed != 2);
+                    speed.EnableInClassList("toy-coral", playbackSpeed == 2);
                 };
                 speed.tooltip = "切换 1 倍或 2 倍战斗播放速度";
                 controls.Add(speed);
@@ -1518,6 +1535,7 @@ namespace RaidPartyManager.Presentation
             if (phase == Phase.Preparation)
             {
                 var notes = new VisualElement { name = "apron-notes", pickingMode = PickingMode.Ignore };
+                notes.AddToClassList("toy-inset");
                 notes.style.position = Position.Absolute;
                 notes.style.left = 4;
                 notes.style.bottom = 2;
@@ -1966,6 +1984,9 @@ namespace RaidPartyManager.Presentation
                 var label = SettlementArt.Note(choices.All(item => item.BossExclusive) ? "首领专属战利品 · 2 选 1" : $"任选其一 · {choices.Count} 选 1",
                     SettlementArt.Ochre, 13);
                 label.name = "loot-choice-count";
+                label.style.color = StyleKeyword.Null;
+                label.AddToClassList("toy-gold");
+                label.AddToClassList("adventure-loot-decision");
                 label.style.unityFontStyleAndWeight = FontStyle.Bold;
                 label.style.letterSpacing = 2;
                 rewards.Add(label);
@@ -1975,6 +1996,9 @@ namespace RaidPartyManager.Presentation
             {
                 var label = SettlementArt.Note($"常规装备 · 3 选 2 · 还可选 {regular.PicksRemaining} 件", SettlementArt.Ochre, 13);
                 label.name = "regular-loot-choice-count";
+                label.style.color = StyleKeyword.Null;
+                label.AddToClassList("toy-gold");
+                label.AddToClassList("adventure-loot-decision");
                 label.style.unityFontStyleAndWeight = FontStyle.Bold;
                 rewards.Add(label);
                 var regularRow = RewardRow();

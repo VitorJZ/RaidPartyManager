@@ -23,7 +23,9 @@ namespace RaidPartyManager.Presentation
             fusionPanel.style.display = DisplayStyle.None;
             var header = PrototypeStyle.Row();
             header.style.alignItems = Align.Center;
+            header.Add(new VisualElement { name = "company-fusion-cog", pickingMode = PickingMode.Ignore });
             var title = PrototypeStyle.Text("合成器", 23, PrototypeStyle.Accent);
+            title.AddToClassList("company-heading");
             title.style.flexGrow = 1;
             header.Add(title);
             header.Add(PrototypeStyle.Button("关闭", "shop-close-fusion", CloseCounter));
@@ -77,13 +79,20 @@ namespace RaidPartyManager.Presentation
                         var sources = pair.Select(material => Place(material.WearerId, material.Slot));
                         HideTooltip();
                         foreach (var other in recipes.Query<Button>().ToList())
-                            PrototypeStyle.Outline(other, other.name == "fuse-item-" + item.Id ? PrototypeStyle.Accent : PrototypeStyle.Edge, 4);
+                        {
+                            bool chosen = other.name == "fuse-item-" + item.Id;
+                            PrototypeStyle.Outline(other, chosen ? PrototypeStyle.Accent : PrototypeStyle.Edge, 4);
+                            other.EnableInClassList("toy-button", chosen);
+                            other.EnableInClassList("toy-inset", !chosen);
+                        }
                         Preview(product, "合成后放入" + destination);
                         notice.text = $"消耗{item.Name}＋{pair[1].Item.Definition.Name}（{string.Join("、", sources)}）";
                         confirm.text = $"确认合成 · {fee} 金币";
                         confirm.style.display = DisplayStyle.Flex;
                         confirm.SetEnabled(true);
                     });
+                    row.AddToClassList("toy-inset");
+                    row.AddToClassList("company-offer");
                     row.style.flexDirection = FlexDirection.Row;
                     row.style.alignItems = Align.Center;
                     row.style.minHeight = 44;
@@ -117,6 +126,7 @@ namespace RaidPartyManager.Presentation
             void Preview(EquipmentDefinition item, string caption)
             {
                 preview.Clear();
+                preview.EnableInClassList("toy-inset", item != null);
                 if (item == null) return;
                 preview.Add(Icon(item, 48));
                 var text = PrototypeStyle.Text($"{item.Name} · {caption}", 14, PrototypeStyle.Accent);

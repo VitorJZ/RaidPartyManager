@@ -26,12 +26,14 @@ namespace RaidPartyManager.Presentation
             style.marginTop = 8;
             style.paddingTop = 7;
             style.flexShrink = 0;
-            style.backgroundColor = PrototypeStyle.Inset;
+            AddToClassList("rpm-inset");
+            AddToClassList("toy-inset");
             PrototypeStyle.Outline(this, PrototypeStyle.Edge, 5);
 
             var title = PrototypeStyle.Text("员工属性", 13, PrototypeStyle.Accent);
             PrototypeStyle.Middle(title);
             Add(title);
+            Add(new VisualElement { name = "company-compass", pickingMode = PickingMode.Ignore });
 
             axes = new[] {
                 ("loyalty", "忠诚程度", ratings.Loyalty, "最大生命 +3"),
@@ -44,6 +46,7 @@ namespace RaidPartyManager.Presentation
             plot = new VisualElement { name = "employee-attribute-radar" };
             plot.style.height = 146;
             plot.generateVisualContent += DrawChart;
+            ChildrenInterface.RedrawOnChange(plot);
             plot.RegisterCallback<GeometryChangedEvent>(_ => PlaceCaptions());
             Add(plot);
 
@@ -51,6 +54,7 @@ namespace RaidPartyManager.Presentation
             {
                 var axis = axes[i];
                 var caption = new VisualElement { tooltip = $"{axis.Title}达到 5 点时，{axis.Bonus}" };
+                caption.AddToClassList(axis.Value == Levels ? "toy-coral" : "toy-button");
                 caption.style.position = Position.Absolute;
                 caption.style.width = CaptionWidth;
                 caption.style.height = CaptionHeight;
@@ -93,11 +97,25 @@ namespace RaidPartyManager.Presentation
             float radius = Radius(rect);
             if (radius <= 0) return;
             var pen = context.painter2D;
+            bool miniature = ChildrenMode.Enabled;
+            Color grid = miniature ? new Color32(92, 159, 166, 180) : PrototypeStyle.Edge;
+            Color rim = miniature ? new Color32(255, 208, 112, 255) : PrototypeStyle.Muted;
+            if (miniature)
+            {
+                // Compass bezel behind the six axes. Leave the caption positions untouched.
+                pen.BeginPath();
+                pen.Arc(rect.center, radius + 2, 0, 360);
+                pen.fillColor = new Color32(13, 47, 66, 255);
+                pen.Fill();
+                pen.strokeColor = grid;
+                pen.lineWidth = 1.5f;
+                pen.Stroke();
+            }
             pen.lineWidth = 1f;
             for (int ring = 1; ring <= Levels; ring++)
             {
                 Hexagon(ring / (float)Levels);
-                pen.strokeColor = ring == Levels ? PrototypeStyle.Muted : PrototypeStyle.Edge;
+                pen.strokeColor = ring == Levels ? rim : grid;
                 pen.Stroke();
             }
 
@@ -107,15 +125,28 @@ namespace RaidPartyManager.Presentation
                 pen.MoveTo(rect.center);
                 pen.LineTo(rect.center + direction * radius);
             }
-            pen.strokeColor = PrototypeStyle.Edge;
+            pen.strokeColor = grid;
             pen.Stroke();
 
             Hexagon(0, true);
-            pen.fillColor = new Color(PrototypeStyle.Accent.r, PrototypeStyle.Accent.g, PrototypeStyle.Accent.b, .28f);
+            pen.fillColor = miniature ? (Color)new Color32(55, 213, 192, 110)
+                : new Color(PrototypeStyle.Accent.r, PrototypeStyle.Accent.g, PrototypeStyle.Accent.b, .28f);
             pen.Fill();
-            pen.strokeColor = PrototypeStyle.Accent;
+            pen.strokeColor = miniature ? rim : PrototypeStyle.Accent;
             pen.lineWidth = 1.5f;
             pen.Stroke();
+            if (miniature)
+            {
+                for (int i = 0; i < axes.Length; i++)
+                {
+                    var pin = rect.center + Directions[i] * (radius * axes[i].Value / Levels);
+                    pen.BeginPath();
+                    pen.Arc(pin, 2.7f, 0, 360);
+                    pen.fillColor = axes[i].Value == Levels ? new Color32(224, 82, 59, 255) : new Color32(24, 101, 124, 255);
+                    pen.Fill();
+                    pen.Stroke();
+                }
+            }
 
             void Hexagon(float scale, bool useRatings = false)
             {

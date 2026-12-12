@@ -29,11 +29,13 @@ namespace RaidPartyManager.Content
     {
         public EquipmentDefinition Item { get; }
         public Texture2D Icon { get; }
+        public string Biography { get; }
 
-        internal ItemCodexEntry(EquipmentDefinition item, Texture2D icon)
+        internal ItemCodexEntry(EquipmentDefinition item, Texture2D icon, string biography = null)
         {
             Item = item;
             Icon = icon;
+            Biography = biography;
         }
     }
 
@@ -131,8 +133,7 @@ namespace RaidPartyManager.Content
         {
             if (discovered.Count == 0) yield break;
             var seen = new HashSet<string>(discovered, StringComparer.Ordinal);
-            var stories = biographies != null ? JsonUtility.FromJson<Stories>(biographies.text) : new Stories();
-            var text = stories.entries.ToDictionary(entry => entry.id, entry => entry.text, StringComparer.Ordinal);
+            var text = ReadBiographies();
             foreach (var region in regions)
             {
                 if (region.encounter == null) continue;
@@ -152,13 +153,20 @@ namespace RaidPartyManager.Content
         {
             if (discovered.Count == 0) yield break;
             var seen = new HashSet<string>(discovered, StringComparer.Ordinal);
+            var text = ReadBiographies();
             foreach (var region in regions)
             {
                 if (region.encounter == null || seen.Count == 0) continue;
                 foreach (var entry in region.encounter.CodexItems())
                     if (seen.Remove(entry.Item.Id))
-                        yield return entry;
+                        yield return new ItemCodexEntry(entry.Item, entry.Icon, text.GetValueOrDefault(entry.Item.Id));
             }
+        }
+
+        private Dictionary<string, string> ReadBiographies()
+        {
+            var stories = biographies != null ? JsonUtility.FromJson<Stories>(biographies.text) : new Stories();
+            return stories.entries.ToDictionary(entry => entry.id, entry => entry.text, StringComparer.Ordinal);
         }
     }
 }

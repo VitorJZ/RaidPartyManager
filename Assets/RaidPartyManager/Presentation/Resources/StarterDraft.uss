@@ -1,0 +1,74 @@
+#draft-compass, .draft-stamp {
+    display: none;
+}
+#starter-candidates .unity-button {
+    background-color: #14161b;
+    border-color: #413e3d;
+    border-width: 1px;
+    border-radius: 5px;
+}
+#starter-candidates .starter-candidate-selected {
+    background-color: #403326;
+    border-color: #e7bf73;
+}
+.miniature-world #draft-compass {
+    display: flex;
+    width: 38px;
+    height: 40px;
+    margin: 0 9px 0 6px;
+    background-image: url("../../Art/MiniatureWorld/Resources/Miniatures/Ui/Compass.png");
+    background-size: contain;
+}
+.miniature-world #starter-draft-count {
+    padding: 7px 15px;
+    margin-right: 8px;
+    -unity-font-style: bold;
+}
+.miniature-world #starter-candidates .unity-button {
+    border-color: transparent;
+    background-color: transparent;
+    border-radius: 0;
+    -unity-background-image-tint-color: #b8dfe9;
+    transition-property: translate, -unity-background-image-tint-color;
+    transition-duration: 140ms;
+}
+.miniature-world #starter-candidates .unity-button:hover,
+.miniature-world #starter-candidates .unity-button:focus {
+    -unity-background-image-tint-color: white;
+    translate: 0 -3px;
+}
+.miniature-world #starter-candidates .starter-candidate-selected {
+    background-image: url("../../Art/MiniatureWorld/Resources/Miniatures/Ui/Panel.png");
+    -unity-slice-scale: 0.17px;
+    -unity-background-image-tint-color: white;
+    translate: 0 -4px;
+}
+.miniature-world .starter-candidate-selected .draft-stamp {
+    display: flex;
+    position: absolute;
+    right: 0;
+    top: 4px;
+    rotate: 7deg;
+    -unity-text-align: middle-center;
+    -unity-font-style: bold;
+    font-size: 14px;
+    width: 56px;
+    height: 30px;
+    text-shadow: 0 1px 1px #712621;
+}
+.miniature-world .draft-profession {
+    -unity-font-style: bold;
+    letter-spacing: 3px;
+    margin-top: 2px;
+}
+.miniature-world .draft-stats {
+    border-top-color: rgba(255, 225, 159, 0.4);
+    border-top-width: 1px;
+    padding-top: 5px;
+}
+.miniature-world #draft-controls .unity-button {
+    min-width: 115px;
+    padding-left: 18px;
+    padding-right: 18px;
+    -unity-font-style: bold;
+}

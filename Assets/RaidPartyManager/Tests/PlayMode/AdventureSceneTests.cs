@@ -180,10 +180,12 @@ namespace RaidPartyManager.Tests
                 Press(codex, "codex-entry-" + gear.Id);
                 Assert.That(codex.Q<Image>("codex-item-art").image, Is.Not.Null);
                 Assert.That(codex.Q<Label>("codex-item-effect").text, Is.EqualTo(gear.Description));
+                Assert.That(codex.Q<Label>("codex-item-biography")?.text, Is.Not.Null.And.Not.Empty);
                 Press(codex, "codex-contents");
                 Press(codex, "codex-chapter-skills");
                 Press(codex, "codex-entry-" + book.Id);
                 Assert.That(codex.Q<Label>("codex-skill-rules").text, Does.Contain("能量"));
+                Assert.That(codex.Q<Label>("codex-item-biography")?.text, Is.Not.Null.And.Not.Empty);
                 var pages = (ICollection)codex.GetType().GetField("leaves", Private).GetValue(codex);
                 codex.GetType().GetMethod("ShowPage", Private).Invoke(codex, new object[] { pages.Count - 1 });
                 Assert.That(codex.Q<Button>("codex-next-page").style.display.value, Is.EqualTo(DisplayStyle.None));
@@ -217,18 +219,36 @@ namespace RaidPartyManager.Tests
             var root = Root<PrototypeSceneMenu>();
             var codex = root.Q<Button>("open-codex");
             var settings = root.Q<Button>("open-settings");
-            var mount = root.Q("menu-board-tag-mounts").worldBound;
-            Assert.That(mount.y, Is.LessThan(root.Q("menu-board").worldBound.yMax));
-            Assert.That(mount.yMax, Is.GreaterThan(root.Q("menu-board-tag-hook").worldBound.y));
+            var route = root.Q<Button>("open-route");
+            Assert.That(route.Q<Image>("open-route-icon").image, Is.Not.Null);
+            Assert.That(codex.Q<Image>("open-codex-icon").image, Is.Not.Null);
+            Assert.That(settings.Q<Image>("open-settings-icon").image, Is.Not.Null);
 
-            bool staggered = false;
-            for (int i = 0; i < 4; i++)
+            bool staggered = false, routeFirst = false, settingsLast = false;
+            float deadline = Time.realtimeSinceStartup + 5;
+            while (Time.realtimeSinceStartup < deadline)
             {
-                yield return new WaitForSecondsRealtime(.12f);
+                yield return null;
                 float difference = Mathf.Abs(codex.style.rotate.value.angle.value - settings.style.rotate.value.angle.value);
                 if (difference > .15f) staggered = true;
+                var first = route.parent.style.opacity.value;
+                var book = codex.parent.style.opacity.value;
+                var last = settings.parent.style.opacity.value;
+                Assert.That(first, Is.GreaterThanOrEqualTo(book));
+                Assert.That(book, Is.GreaterThanOrEqualTo(last));
+                routeFirst |= first > 0 && book == 0;
+                settingsLast |= book > 0 && last == 0;
+                if (last >= 1 && settings.parent.style.scale.value.value.x == 1) break;
             }
             Assert.That(staggered, Is.True);
+            Assert.That(routeFirst && settingsLast, Is.True);
+            Assert.That(route.parent.style.opacity.value, Is.EqualTo(1));
+            Assert.That(settings.parent.style.opacity.value, Is.EqualTo(1));
+            Assert.That(settings.pickingMode, Is.EqualTo(PickingMode.Position));
+            Assert.That(codex.worldBound.xMax, Is.LessThan(settings.worldBound.xMin));
+            Assert.That(settings.worldBound.xMax, Is.LessThanOrEqualTo(root.worldBound.xMax));
+            if (root.layout.width >= root.layout.height)
+                Assert.That(route.worldBound.xMax, Is.LessThan(codex.worldBound.xMin));
 
             codex.Focus();
             Assert.That(codex.style.scale.value.value.x, Is.EqualTo(1.06f).Within(.001f));
@@ -1351,6 +1371,9 @@ namespace RaidPartyManager.Tests
             yield return CheckEditorTopBar(Root<DockTown>(), "open-town-editor", "run-gold", party.Gold);
             yield return WaitForShow(); // The curtain intercepts input until the town entrance finishes.
             var flats = Object.FindAnyObjectByType<DockTown>().transform.Find("Service theatre");
+            var tavernFacade = new MaterialPropertyBlock();
+            flats.Find("Facility 3").GetComponent<MeshRenderer>().GetPropertyBlock(tavernFacade);
+            Assert.That(tavernFacade.GetTexture("_MainTex").name, Is.EqualTo("DockTavern"));
             var trader = new MaterialPropertyBlock();
             flats.Find("Resident 1").GetComponent<MeshRenderer>().GetPropertyBlock(trader);
             Assert.That(trader.GetTexture("_MainTex"), Is.SameAs(Resources.Load<Texture2D>("StoryEvents/Cast/BrokerIdle")));
@@ -1368,7 +1391,7 @@ namespace RaidPartyManager.Tests
                 Assert.That(placard.position.z, Is.LessThan(building.position.z));
                 Assert.That(placard.position.y, Is.GreaterThan(3.5f));
                 var service = Root<DockTown>().Q<Button>("town-service-" + (TownService)i);
-                Assert.That(service.text, Is.EqualTo(new[] { "人才市场", "商店", "营地", "委托" }[i]));
+                Assert.That(service.text, Is.EqualTo(new[] { "人才市场", "商店", "营地", "酒馆" }[i]));
                 Assert.That(service.panel.Pick(service.worldBound.center), Is.SameAs(service));
                 Assert.That(flats.Find("Resident " + i).position.z, Is.LessThan(building.position.z));
                 beforeMotion[i] = Cel(i);
@@ -1397,24 +1420,55 @@ namespace RaidPartyManager.Tests
             yield return WaitForShow();
             var facilities = Root<DockTown>();
             Assert.That(facilities.Q<Button>("town-service-Camp").enabledInHierarchy, Is.False);
-            Press(facilities, "town-service-Quest");
-            yield return null;
-            var parchment = facilities.Q<ScrollView>("contract-paper");
-            Assert.That(parchment.resolvedStyle.backgroundImage.texture, Is.Not.Null);
-            Assert.That(facilities.Q("close-town-quest"), Is.Null, "The board's close ring is the only way back.");
-            var dismiss = parchment.Q<Button>("dismiss-paper");
-            Assert.That(dismiss.worldBound.center.x, Is.GreaterThan(parchment.worldBound.center.x));
-            Assert.That(dismiss.panel.Pick(dismiss.worldBound.center), Is.SameAs(dismiss));
-            Press(facilities, "dismiss-paper");
-            Assert.That(run.QuestActive, Is.False);
-            Press(facilities, "town-service-Quest");
-            Assert.That(facilities.Q("town-quest-board").Query<Button>().ToList().Count(button => button.name?.StartsWith("town-quest-offer-") == true), Is.EqualTo(3));
-            Press(facilities, "town-quest-offer-1");
-            Assert.That(run.QuestActive, Is.True);
-            Assert.That(facilities.Q<Button>("town-quest-act").enabledInHierarchy, Is.False);
-            yield return null;
-            Press(facilities, "dismiss-paper");
-            Assert.That(facilities.Q<Button>("town-service-Recruit").enabledInHierarchy, Is.True);
+            int tavernDay = party.Day;
+            Press(facilities, "town-service-Tavern");
+            yield return WaitScene("Tavern");
+            yield return WaitForShow();
+            var tavern = Root<TavernRoom>();
+            Assert.That(tavern.Q("tavern-legacy-commission"), Is.Null);
+            var blackjack = tavern.Q<Button>("tavern-seat-blackjack");
+            Assert.That(blackjack.panel.Pick(blackjack.worldBound.center), Is.SameAs(blackjack));
+            Assert.That(GameObject.Find("Service theatre/Blackjack table").GetComponent<MeshFilter>().sharedMesh.vertexCount,
+                Is.GreaterThan(8));
+            Assert.That(GameObject.Find("Service theatre/Holdem table"), Is.Not.Null);
+            for (int i = 1; i <= 3; i++)
+                Assert.That(GameObject.Find($"Service theatre/Poker guest {i}").GetComponent<MeshRenderer>().sharedMaterial.mainTexture, Is.Not.Null);
+            var dealer = GameObject.Find("Service theatre/Storyteller dealer");
+            Assert.That(dealer, Is.Not.Null);
+            Assert.That(dealer.GetComponent<MeshRenderer>().sharedMaterial.mainTexture?.name, Is.EqualTo("StorytellerDealer"));
+            Vector3 wideEye = Camera.main.transform.position;
+            Down(blackjack);
+            Up(blackjack, blackjack.worldBound.center);
+            yield return WaitForTavernControl(tavern, "tavern-blackjack-deal-1");
+            Assert.That(Camera.main.transform.position.z, Is.GreaterThan(wideEye.z + 4));
+            int openingGold = party.Gold;
+            Press(tavern, "tavern-blackjack-deal-1");
+            var games = run.OpenTavern();
+            if (games.ActiveGame.HasValue) Assert.That(party.Gold, Is.EqualTo(openingGold - 1));
+            Assert.That(GameObject.Find("Service theatre/Face-up card"), Is.Not.Null);
+            Press(tavern, "tavern-stand-up");
+            if (games.ActiveGame.HasValue) Press(tavern, "tavern-confirm-leave");
+            yield return WaitForTavernControl(tavern, "tavern-seat-holdem");
+            Assert.That(Vector3.Distance(Camera.main.transform.position, wideEye), Is.LessThan(.01f));
+            Press(tavern, "tavern-seat-holdem");
+            yield return WaitForTavernControl(tavern, "tavern-holdem-deal");
+            openingGold = party.Gold;
+            Press(tavern, "tavern-holdem-deal");
+            Assert.That(party.Gold, Is.EqualTo(openingGold - 1));
+            int turns = 0;
+            while (tavern.Q<Button>("tavern-holdem-pass") != null)
+            {
+                Assert.That(turns++, Is.LessThan(12));
+                Press(tavern, "tavern-holdem-pass");
+            }
+            Assert.That(games.Holdem.Board.Count, Is.EqualTo(5));
+            Assert.That(party.Gold, Is.EqualTo(openingGold - games.Holdem.PlayerCommitted + games.Holdem.PlayerPayout));
+            Assert.That(party.Day, Is.EqualTo(tavernDay));
+            Press(tavern, "tavern-stand-up");
+            yield return WaitForTavernControl(tavern, "return-event-select");
+            yield return WaitForRoadstone(tavern, "town-return-sign");
+            Press(tavern, "return-event-select");
+            yield return WaitScene("Town");
             var townStock = run.Current.Stock;
             for (int visit = 0; visit < 2; visit++)
             {
@@ -1425,26 +1479,10 @@ namespace RaidPartyManager.Tests
             Press(Root<DockTown>(), "return-event-select"); yield return WaitScene("EventSelect");
             Assert.That(run.Current, Is.Null);
 
-            int contractReward = run.TownQuestGold;
-            typeof(AdventureRun).GetProperty(nameof(AdventureRun.QuestProgress)).SetValue(run, run.Commission.Target);
-            Press(Root<AdventureEventHub>(), "inspect-node-Town"); yield return WaitScene("Town");
-            var town = Root<DockTown>();
-            int beforeReward = party.Gold;
-            Press(town, "town-service-Quest");
-            Press(town, "town-quest-act");
-            Assert.That(party.Gold, Is.EqualTo(beforeReward + contractReward));
-            Assert.That(town.Q("reward-flight").Q("reward-gold-icon"), Is.Not.Null);
-            Assert.That(town.Q<Label>("run-gold").text, Is.EqualTo($"金币  {beforeReward}"));
-            Press(town, "dismiss-paper");
-            yield return new WaitUntil(() => town.Q<Button>("return-event-select") != null);
-            Press(town, "return-event-select");
-            Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo("Town"));
-            yield return WaitScene("EventSelect");
-            Assert.That(Root<AdventureEventHub>().Q<Label>("adventure-gold").text, Is.EqualTo($"金币  {beforeReward + contractReward}"));
         }
 
         [UnityTest]
-        public IEnumerator TopBarShowsCommissionProgressAcrossFacilitiesUntilClaimed()
+        public IEnumerator TavernPreservesLegacyCommissionProgressAndPayout()
         {
             yield return OpenMenu();
             yield return OpenShopFromInspection();
@@ -1452,13 +1490,20 @@ namespace RaidPartyManager.Tests
             yield return WaitScene("Town");
             var town = Root<DockTown>();
             Assert.That(town.Q("run-commission-progress").style.display.value, Is.EqualTo(DisplayStyle.None));
-            Press(town, "town-service-Quest");
-            Press(town, "town-quest-offer-0");
+            Assert.That(run.AcceptCommission(run.Current.Commissions[0].Id), Is.True);
+            Press(town, "town-service-Tavern");
+            yield return WaitScene("Tavern");
+            yield return WaitForShow();
+            var tavern = Root<TavernRoom>();
+            Press(tavern, "tavern-legacy-commission");
             var progress = $"委托 0/{run.Commission.Target} · {run.Commission.Title}";
-            Assert.That(town.Q<Label>("run-commission-progress").text, Is.EqualTo(progress));
-            Press(town, "dismiss-paper");
+            Assert.That(tavern.Q<Label>("run-commission-progress").text, Is.EqualTo(progress));
+            Press(tavern, "dismiss-paper");
+            yield return WaitForRoadstone(tavern, "town-return-sign");
+            Press(tavern, "return-event-select");
+            yield return WaitScene("Town");
 
-            Press(town, "town-service-Shop");
+            Press(Root<DockTown>(), "town-service-Shop");
             yield return WaitScene("DockShop");
             var shop = Root<DockShop>();
             Assert.That(shop.Q<Label>("run-commission-progress").text, Is.EqualTo(progress));
@@ -1468,10 +1513,76 @@ namespace RaidPartyManager.Tests
             yield return WaitScene("Town");
             town = Root<DockTown>();
             Assert.That(town.Q<Label>("run-commission-progress").text, Does.EndWith("可领奖"));
-            Press(town, "town-service-Quest");
-            Press(town, "town-quest-act");
+            int beforeReward = run.Party.Gold, payout = run.TownQuestGold;
+            Press(town, "town-service-Tavern");
+            yield return WaitScene("Tavern");
+            yield return WaitForShow();
+            tavern = Root<TavernRoom>();
+            Press(tavern, "tavern-legacy-commission");
+            Press(tavern, "town-quest-act");
             Assert.That(run.QuestActive, Is.False);
-            Assert.That(town.Q("run-commission-progress").style.display.value, Is.EqualTo(DisplayStyle.None));
+            Assert.That(run.Party.Gold, Is.EqualTo(beforeReward + payout));
+            Assert.That(tavern.Q("tavern-legacy-commission"), Is.Null);
+            Assert.That(tavern.Q("reward-flight").Q("reward-gold-icon"), Is.Not.Null);
+            Assert.That(tavern.Q("run-commission-progress").style.display.value, Is.EqualTo(DisplayStyle.None));
+        }
+
+        [UnityTest]
+        public IEnumerator SavingAtTheTavernResumesTheSamePaidHandAtTheTable()
+        {
+            yield return SceneManager.LoadSceneAsync("MainMenu");
+            yield return null;
+            Press(Root<PrototypeSceneMenu>(), "open-route");
+            yield return WaitScene("EventSelect");
+            ConfirmFirstPair(Root<AdventureEventHub>());
+            SaveAndExit(Root<AdventureEventHub>());
+            yield return WaitScene("MainMenu");
+
+            var saved = JsonUtility.FromJson<AdventureCheckpoint>(File.ReadAllText(savePath));
+            saved.Options = new[] { NodeKind.Town };
+            saved.Nodes[saved.Stage - 1] = new RouteCheckpointNode { Kind = NodeKind.Town, Replaces = -1 };
+            File.WriteAllText(savePath, JsonUtility.ToJson(saved));
+            ResetAdventureFlow();
+            Press(Root<PrototypeSceneMenu>(), "open-route");
+            yield return WaitScene("EventSelect");
+            yield return WaitForRoadstone(Root<AdventureEventHub>());
+            Press(Root<AdventureEventHub>(), "route-choice-0");
+            yield return WaitScene("Town");
+            yield return WaitForShow();
+
+            Press(Root<DockTown>(), "town-service-Tavern");
+            yield return WaitScene("Tavern");
+            yield return WaitForShow();
+            var view = Root<TavernRoom>();
+            Press(view, "tavern-seat-holdem");
+            yield return WaitForTavernControl(view, "tavern-holdem-deal");
+            var active = (AdventureRun)Flow.GetProperty("Active", PrivateStatic).GetValue(null);
+            int opening = active.Party.Gold;
+            Press(view, "tavern-holdem-deal");
+            Assert.That(active.Party.Gold, Is.EqualTo(opening - 1));
+            var cards = active.OpenTavern().Holdem.Player.Select(card => (card.Rank, card.Suit)).ToArray();
+            var opponents = active.OpenTavern().OpponentIds.ToArray();
+            Assert.That(opponents.Distinct().Count(), Is.EqualTo(3));
+            Assert.That(JsonUtility.FromJson<AdventureCheckpoint>(File.ReadAllText(savePath)).Party.Gold, Is.EqualTo(opening - 1));
+            SaveAndExit(view);
+            yield return WaitScene("MainMenu");
+
+            ResetAdventureFlow();
+            Press(Root<PrototypeSceneMenu>(), "open-route");
+            yield return WaitScene("Tavern");
+            view = Root<TavernRoom>();
+            yield return WaitForTavernControl(view, "tavern-holdem-pass");
+            active = (AdventureRun)Flow.GetProperty("Active", PrivateStatic).GetValue(null);
+            Assert.That(active.Party.Gold, Is.EqualTo(opening - 1));
+            Assert.That(active.OpenTavern().Holdem.Player.Select(card => (card.Rank, card.Suit)), Is.EqualTo(cards));
+            Assert.That(active.OpenTavern().OpponentIds, Is.EqualTo(opponents));
+        }
+
+        private static IEnumerator WaitForTavernControl(VisualElement view, string id)
+        {
+            float deadline = Time.realtimeSinceStartup + 5;
+            while (view.Q<Button>(id) == null && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.That(view.Q<Button>(id), Is.Not.Null, id);
         }
 
         [UnityTest]
@@ -3249,7 +3360,7 @@ namespace RaidPartyManager.Tests
                 yield return null;
             }
             Assert.That(animation.Count, Is.EqualTo(6));
-            string[] facades = { "HiringOffice", "Chandlery", "KeepersRest", "SextonOffice" };
+            string[] facades = { "HiringOffice", "Chandlery", "KeepersRest", "GraveyardTavern" };
             for (int i = 0; i < facades.Length; i++) AssertTexture("Facility " + i, facades[i]);
 
             var route = (AdventureRun)Flow.GetProperty("Active", PrivateStatic).GetValue(null);
@@ -3280,12 +3391,12 @@ namespace RaidPartyManager.Tests
             yield return WaitScene("Town");
             var townRoot = Root<DockTown>();
             Assert.That(townRoot.Q("town-guide"), Is.Null);
-            Press(townRoot, "town-service-Quest");
-            yield return null;
-            var boardExit = townRoot.Q<Button>("dismiss-paper");
-            Assert.That(townRoot.panel.Pick(boardExit.worldBound.center), Is.SameAs(boardExit));
-            Down(boardExit);
-            Up(boardExit, boardExit.worldBound.center);
+            Press(townRoot, "town-service-Tavern");
+            yield return WaitScene("Tavern");
+            yield return WaitForShow();
+            ClickFacilityExit(Root<TavernRoom>());
+            yield return WaitScene("Town");
+            townRoot = Root<DockTown>();
             yield return WaitForRoadstone(townRoot);
             Assert.That(route.Current, Is.SameAs(visit));
             Assert.That(route.Party.Day, Is.EqualTo(townDay));

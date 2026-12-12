@@ -34,12 +34,20 @@ namespace RaidPartyManager.Presentation
         public float PartyBodyHeight => (battleSprite?.Figure.layout.height ?? portrait.layout.height) * partyInkSpan;
         private const float BadgeSize = 27, BadgeRow = 30;
         public int PositionSlots { get; }
+        internal string UnitId { get; }
+        internal CharacterDefinition Character { get; }
+        internal int InitialHealth { get; }
+        internal int MaximumHealth => maximumHealth;
+        internal BattleSpriteView Sprite => battleSprite;
 
         public BattleUnitCard(Side side, string unitId, CharacterDefinition character,
             Texture2D art, int maximumHealth, int health, int shield, double now, float portraitHeight,
             Func<StatusKind, Texture2D> statusIcon = null, BattleSpriteView battleSprite = null,
             BattleStatusTooltip statusTooltip = null)
         {
+            UnitId = unitId;
+            Character = character;
+            InitialHealth = health;
             PositionSlots = character.PositionSlots;
             this.maximumHealth = maximumHealth;
             this.statusIcon = statusIcon;
@@ -58,14 +66,14 @@ namespace RaidPartyManager.Presentation
             life.style.height = 17;
             life.style.visibility = maximumHealth > 0 ? Visibility.Visible : Visibility.Hidden;
             life.style.overflow = Overflow.Hidden;
-            life.style.backgroundColor = (Color)new Color32(34, 21, 25, 245);
-            PrototypeStyle.Outline(life, new Color32(121, 54, 57, 255), 3);
+            life.AddToClassList("adventure-life");
             healthFill = new VisualElement { name = "health-fill", pickingMode = PickingMode.Ignore };
             healthFill.style.position = Position.Absolute;
             healthFill.style.top = healthFill.style.bottom = healthFill.style.left = 0;
-            healthFill.style.backgroundColor = (Color)new Color32(133, 43, 49, 255);
             life.Add(healthFill);
-            healthLabel = PrototypeStyle.Text("", 11, new Color32(255, 173, 163, 255));
+            healthLabel = new Label();
+            healthLabel.style.fontSize = 11;
+            healthLabel.style.marginTop = healthLabel.style.marginBottom = 0;
             healthLabel.name = "health-value";
             healthLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
             healthLabel.style.whiteSpace = WhiteSpace.NoWrap;
@@ -256,7 +264,7 @@ namespace RaidPartyManager.Presentation
                 style.width = style.height = 27;
                 style.marginLeft = style.marginRight = 2;
                 style.marginBottom = 3;
-                style.backgroundColor = PrototypeStyle.Inset;
+                AddToClassList("rpm-inset");
                 PrototypeStyle.Outline(this, edge, 4);
                 Add(BattleStatusTooltip.CreateIcon(icon, title, edge, shield, countdown));
 

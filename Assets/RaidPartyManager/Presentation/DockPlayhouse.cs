@@ -106,8 +106,9 @@ namespace RaidPartyManager.Presentation
             current.inputShield.RegisterCallback<KeyDownEvent>(e => e.StopPropagation());
             current.gameObject.SetActive(true);
             bool continuous = current.performance.Crossing;
-            current.cue = continuous ? Cue.Playing : Cue.Opening;
-            current.travel = continuous ? 1 : 0;
+            bool open = continuous || RetroMode.Enabled;
+            current.cue = open ? Cue.Playing : Cue.Opening;
+            current.travel = open ? 1 : 0;
             current.hold = .13f;
             current.hem = current.trackOpen = Ease(current.travel);
             current.hemSpeed = current.flutter = 0;
@@ -303,6 +304,13 @@ namespace RaidPartyManager.Presentation
 
         internal static void ChangeSet(Action next, bool toSigns = false, StageTurn turn = StageTurn.Automatic)
         {
+            // The indexed view has no physical set to fold, rotate or walk across.
+            // Run the same hand-off once, without taking a scenery snapshot.
+            if (RetroMode.Enabled)
+            {
+                if (!PrototypeSceneMenu.Loading) next();
+                return;
+            }
             if (current == null || current.panel == null) { next(); return; }
             current.performance.EndFirstEntrance();
             if (AdventureFlow.OnRoute || turn != StageTurn.Automatic)
@@ -371,7 +379,7 @@ namespace RaidPartyManager.Presentation
                 if (winners.Length == 0) finale.schedule.Execute(returnToMenu).StartingIn(5000);
                 else finale.schedule.Execute(() =>
                 {
-                    if (!ImmersiveRoom.Active) { returnToMenu(); return; }
+                    if (!ImmersiveRoom.AudienceActive) { returnToMenu(); return; }
                     finale.Clear();
                     owner.gameObject.SetActive(false);
                     spectators.CallWinners(winners);
@@ -387,10 +395,24 @@ namespace RaidPartyManager.Presentation
         private void CloseCurtain(Action next)
         {
             if (cue is Cue.Closing or Cue.Closed) return;
+            afterClose = next;
+            if (RetroMode.Enabled)
+            {
+                SnapCurtain(false);
+                return;
+            }
             cue = Cue.Closing;
             closedFrame = false;
             hold = 0;
-            afterClose = next;
+            ApplyCue();
+        }
+
+        private void SnapCurtain(bool open)
+        {
+            cue = open ? Cue.Playing : Cue.Closed;
+            closedFrame = !open;
+            travel = hem = trackOpen = open ? 1 : 0;
+            flutter = hemSpeed = hold = 0;
             ApplyCue();
         }
 
@@ -400,7 +422,7 @@ namespace RaidPartyManager.Presentation
             float dt = Mathf.Min(Time.unscaledDeltaTime, .08f) * TransitionSpeed;
             if (award != null)
             {
-                if (!ImmersiveRoom.Active || award.Tick(Mathf.Min(Time.unscaledDeltaTime, .12f), Ease(travel)))
+                if (!ImmersiveRoom.AudienceActive || award.Tick(Mathf.Min(Time.unscaledDeltaTime, .12f), Ease(travel)))
                 {
                     var done = afterAwards;
                     afterAwards = null;
@@ -409,6 +431,9 @@ namespace RaidPartyManager.Presentation
                 }
                 if (cue == Cue.Playing) return;
             }
+            // Settings can also change while an ordinary set is opening.
+            if (RetroMode.Enabled && cue is Cue.Opening or Cue.Closing)
+                SnapCurtain(cue == Cue.Opening);
             if (cue == Cue.Playing)
             {
                 bool arriving = performance.FirstEntrance;

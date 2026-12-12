@@ -149,7 +149,7 @@ namespace RaidPartyManager.Presentation
             Shadow(new Vector3(x, 0, -2.58f), width + .43f, 1.55f);
             var hinge = new Vector2(x, -2.6f);
             Dressing.Hinges[Box("Counter carcass", new Vector3(x, .45f, -2.60f), new Vector3(width - .2f, .90f, .86f), art.timber, wood)] = hinge;
-            Dressing.Hinges[Flat("Counter joinery", new Vector3(x, .45f, -3.038f), width - .24f, .86f, art.counterFront)] = hinge;
+            Dressing.Hinges[Flat("Counter joinery", new Vector3(x, .45f, -3.038f), width - .24f, .86f, art.counterFront, Surface.PaperProp)] = hinge;
             Dressing.Hinges[Box("Counter plinth", new Vector3(x, .07f, -2.60f), new Vector3(width - .11f, .14f, .93f), art.timber, wood)] = hinge;
             Dressing.Hinges[Box("Counter top", new Vector3(x, .96f, -2.60f), new Vector3(width, .12f, 1.03f), art.timber, wood)] = hinge;
             Dressing.Hinges[Box("Counter brass inlay", new Vector3(x, .94f, -3.12f), new Vector3(width - .12f, .029f, .02f), null, brass)] = hinge;
@@ -181,7 +181,7 @@ namespace RaidPartyManager.Presentation
             Part(Box("Stock display tray", Vector3.zero, new Vector3(.69f, .04f, .52f), art.timber,
                 new Color32(104, 71, 50, 255)), display, new Vector3(0, .02f, -.04f));
             var artwork = scroll ? Resources.Load<Texture2D>("SkillBookScroll") ?? icon : icon;
-            var body = Part(Flat("Stock artwork", Vector3.zero, ItemSize, ItemSize, artwork, Surface.ScenicFlat),
+            var body = Part(Flat("Stock artwork", Vector3.zero, ItemSize, ItemSize, artwork, Surface.Stock),
                 display, new Vector3(0, .34f, .03f));
             body.transform.localRotation = Quaternion.Euler(12f, 0, 0);
             SetStockSilhouette(body);
@@ -195,7 +195,7 @@ namespace RaidPartyManager.Presentation
                 new Color32(142, 100, 65, 255)), display, new Vector3(0, .095f, -.49f));
             tablet.transform.localRotation = Quaternion.Euler(-13f, 0, 0);
             var face = Part(Shape("Counter price paper", PrimitiveType.Quad, Vector3.zero,
-                new Vector3(tabletSize.x, tabletSize.y, 1), null, new Color32(237, 211, 155, 255), Surface.Paper),
+                new Vector3(tabletSize.x, tabletSize.y, 1), null, new Color32(237, 211, 155, 255), Surface.PaperProp),
                 display, Vector3.zero).transform;
             face.SetPositionAndRotation(tablet.transform.TransformPoint(new Vector3(0, 0, -.53f)), tablet.transform.rotation);
             priceFaces[index] = face;
@@ -270,12 +270,21 @@ namespace RaidPartyManager.Presentation
             double pressing = time - fusionStarted;
             SetFusionFrame(pressing < .56 ? Mathf.Min(3, (int)(pressing / .14)) : (int)(time * 2.5) % 4);
             if (wideAspect != camera.aspect) CaptureWideView();
-            float previousX = merchantX;
-            merchantX = Mathf.MoveTowards(merchantX, deskX, elapsed * (BooksFocused ? 3.7f : 6.8f));
-            stridePhase += Mathf.Abs(merchantX - previousX) * (BooksFocused ? 5.9f : 4.6f);
-            counterX = counterFocus <= 0 ? deskX : Mathf.MoveTowards(counterX, deskX, elapsed * 12);
-            counterFocus = Mathf.MoveTowards(counterFocus, CounterFocused ? 1 : 0, elapsed / .32f);
-            focus = Mathf.MoveTowards(focus, RecruitmentFocused ? 1 : 0, elapsed / .46f);
+            if (RetroMode.Enabled)
+            {
+                merchantX = counterX = deskX;
+                counterFocus = CounterFocused ? 1 : 0;
+                focus = RecruitmentFocused ? 1 : 0;
+            }
+            else
+            {
+                float previousX = merchantX;
+                merchantX = Mathf.MoveTowards(merchantX, deskX, elapsed * (BooksFocused ? 3.7f : 6.8f));
+                stridePhase += Mathf.Abs(merchantX - previousX) * (BooksFocused ? 5.9f : 4.6f);
+                counterX = counterFocus <= 0 ? deskX : Mathf.MoveTowards(counterX, deskX, elapsed * 12);
+                counterFocus = Mathf.MoveTowards(counterFocus, CounterFocused ? 1 : 0, elapsed / .32f);
+                focus = Mathf.MoveTowards(focus, RecruitmentFocused ? 1 : 0, elapsed / .46f);
+            }
             float counter = Mathf.SmoothStep(0, 1, counterFocus);
             float recruit = Mathf.SmoothStep(0, 1, focus);
             camera.transform.SetPositionAndRotation(

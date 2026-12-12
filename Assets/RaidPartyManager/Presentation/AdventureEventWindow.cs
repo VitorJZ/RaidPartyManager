@@ -72,9 +72,10 @@ namespace RaidPartyManager.Presentation
                 panel.style.backgroundColor = (Color)new Color32(241,219,177,255);
                 if (art.EventParchment != null)
                 {
-                    panel.style.backgroundImage = new StyleBackground(art.EventParchment);
+                    ChildrenInterface.Paint(panel, art.EventParchment);
                     panel.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
                 }
+                else panel.AddToClassList("toy-paper");
                 PrototypeStyle.Outline(panel, new Color32(112,68,34,255), 5);
                 Add(panel);
                 var spread = PrototypeStyle.Row("event-spread");
@@ -320,6 +321,7 @@ namespace RaidPartyManager.Presentation
                     if (run.Investment > 0)
                         choices.Note(PaperText($"账本还在。此前已投入 {run.Investment}／50 金币。", 16));
                     var amount = new IntegerField("出资金额") { name = "investment-amount", value = Math.Min(run.Party.Gold, 1) };
+                    amount.AddToClassList("adventure-offering");
                     amount.style.marginTop = amount.style.marginBottom = 15;
                     amount.labelElement.style.color = PaperInk;
                     amount.labelElement.style.minWidth = 90;
@@ -454,6 +456,7 @@ namespace RaidPartyManager.Presentation
                 int index = Array.FindIndex(options, item => item.Id == selected);
                 var names = options.Select(item => item.Definition.Name).Prepend("请选择").ToList();
                 var field = new DropdownField(label, names, index + 1) { name = id };
+                field.AddToClassList("adventure-offering");
                 field.labelElement.style.minWidth = 50;
                 field.labelElement.style.width = 50;
                 field.labelElement.style.color = PaperInk;
@@ -487,13 +490,12 @@ namespace RaidPartyManager.Presentation
                 table.Add(bottle);
                 var tag = PaperText(clue.Name + " · " + clue.Description,14);
                 tag.pickingMode = PickingMode.Ignore;
-                tag.style.backgroundColor = new Color(.98f,.96f,.89f);
+                tag.AddToClassList("adventure-potion");
+                tag.AddToClassList("toy-paper");
                 tag.style.position = Position.Absolute;
                 tag.style.width = 174;
                 tag.style.left = Length.Percent(0);
                 tag.style.top = Length.Percent(100);
-                tag.style.paddingLeft = tag.style.paddingRight = 7;
-                tag.style.paddingTop = tag.style.paddingBottom = 4;
                 tag.style.display = DisplayStyle.None;
                 bottle.style.overflow = Overflow.Visible;
                 bottle.Add(tag);

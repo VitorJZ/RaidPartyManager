@@ -22,6 +22,7 @@ Shader "RaidPartyManager/Dock Playhouse"
         CGINCLUDE
             #include "UnityCG.cginc"
             #include "../Stagecraft/StageLighting.cginc"
+            #include "../Stagecraft/MiniaturePaint.cginc"
             sampler2D _Grain;
             float _Cloth, _Travel, _Hem, _Flutter, _HouseLight;
             struct In { float4 p:POSITION; float3 n:NORMAL; float4 c:COLOR; float2 uv:TEXCOORD0; };
@@ -77,9 +78,21 @@ Shader "RaidPartyManager/Dock Playhouse"
                     float ring=1-smoothstep(.001,.001+aa,min(abs(radius-.171),abs(radius-.187)));
                     float spike=pow(abs(cos(angle*4)),13);
                     float needle=(1-smoothstep(.003,.003+aa,abs(radius-(.05+.104*spike))));
-                    ink=lerp(ink,float3(.66,.52,.34)*light,.44*max(ring,needle));
-                    float weave=.5+.5*sin(uv.y*1440)*sin(uv.x*1000);
-                    ink*=.88+.085*cos(uv.y*10+uv.x*8)+.03*weave*saturate(1-fwidth(uv.y)*700);
+                    if (_RPMChildrenMode > .5)
+                    {
+                        // A row of stitched gold scallops follows the original folds
+                        // and the two halves of the compass still meet on closing.
+                        float scallop = uv.y - .092 + .024 * folds;
+                        float piping = 1 - smoothstep(.0015, .0035 + fwidth(scallop), abs(scallop));
+                        float trim = max(max(embroidery, piping), max(ring, needle) * .85);
+                        ink = MiniatureVelvet(light, trim);
+                    }
+                    else
+                    {
+                        ink=lerp(ink,float3(.66,.52,.34)*light,.44*max(ring,needle));
+                        float weave=.5+.5*sin(uv.y*1440)*sin(uv.x*1000);
+                        ink*=.88+.085*cos(uv.y*10+uv.x*8)+.03*weave*saturate(1-fwidth(uv.y)*700);
+                    }
                     ink*=lerp(1,.68,smoothstep(.988,1,uv.x));
                 }
                 else
@@ -89,21 +102,40 @@ Shader "RaidPartyManager/Dock Playhouse"
                     float2 grainUV=abs(n.y)>.55 ? p.xz*float2(.35,.8) : float2(p.x*.30+p.z*.39,p.y*.31);
                     float grain=dot(tex2D(_Grain,grainUV).rgb,float3(.25,.57,.18));
                     float leather=step(ink.g*1.74,ink.r);
-                    ink*=lerp(.67+1.12*sqrt(max(.001,grain)),.55+.19*grain,leather);
-                    ink*=.65+.33*saturate(dot(n,normalize(float3(-.35,.78,-.54))))+.10*saturate(n.y);
+                    float key = saturate(dot(n,normalize(float3(-.35,.78,-.54))));
                     // With the house lamps down only upward edges catch spill from the stage.
                     float lens = smoothstep(.85, .95, i.c.r) * smoothstep(.60, .69, i.c.g);
                     float level = lerp(_HouseLight, 1, lens);
                     float edge = pow(saturate(dot(n, normalize(float3(-.14,.87,.47)))), 5);
-                    ink *= level * lerp(float3(.77,.85,1.0), 1, level);
-                    ink += (1-level) * edge * float3(.038,.029,.024);
-                    ink += lens * float3(.15,.095,.045);
+                    if (_RPMChildrenMode > .5)
+                    {
+                        // Cherry leather, honey timber, gold footlights and teal ironwork.
+                        float3 paint = MiniatureGouache(ink);
+                        paint = lerp(paint, float3(.80,.22,.29) * (.59 + ink.r), leather);
+                        paint *= .93 + .11 * smoothstep(.11, .24, grain);
+                        paint *= .69 + .23 * smoothstep(.16,.32,key) + .17 * smoothstep(.62,.82,key);
+                        paint = MiniatureBevel(paint, uv);
+                        paint *= lerp(float3(.53,.47,.61), 1, saturate(level));
+                        paint += edge * float3(.15,.09,.045);
+                        ink = lerp(paint, float3(1,.84,.44), lens);
+                    }
+                    else
+                    {
+                        ink*=lerp(.67+1.12*sqrt(max(.001,grain)),.55+.19*grain,leather);
+                        ink*=.65+.33*key+.10*saturate(n.y);
+                        ink *= level * lerp(float3(.77,.85,1.0), 1, level);
+                        ink += (1-level) * edge * float3(.038,.029,.024);
+                        ink += lens * float3(.15,.095,.045);
+                    }
                 }
                 #ifndef UNITY_COLORSPACE_GAMMA
                     ink=GammaToLinearSpace(ink);
                 #endif
                 if (_StageKey.x > 0)
-                    ink = StageAir(StageExposure(ink,i.world,normalize(i.n),false,0), i.world);
+                {
+                    half3 lit = StageAir(StageExposure(ink,i.world,normalize(i.n),false,0), i.world);
+                    ink = _RPMChildrenMode > .5 ? lerp(ink, lit, .55) : lit;
+                }
                 return half4(ink,1);
             }
         ENDCG
@@ -115,6 +147,7 @@ Shader "RaidPartyManager/Dock Playhouse"
             ZTest [_DepthTest]
             ZWrite [_DepthWrite]
             CGPROGRAM
+            #pragma target 3.0
             #pragma vertex vert
             #pragma fragment frag
             ENDCG

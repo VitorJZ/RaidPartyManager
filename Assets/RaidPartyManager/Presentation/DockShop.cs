@@ -161,6 +161,8 @@ namespace RaidPartyManager.Presentation
             {
                 var title = PrototypeStyle.Text(AdventureFlow.EventName(AdventureEventKind.RecruitmentWheel), 21, PrototypeStyle.Accent);
                 title.name = "wheel-event-title";
+                title.AddToClassList("toy-inset");
+                title.AddToClassList("company-chip");
                 title.style.position = Position.Absolute;
                 title.style.top = RunTopBar.Height + 10;
                 title.style.left = 18;
@@ -169,10 +171,21 @@ namespace RaidPartyManager.Presentation
                 title.pickingMode = PickingMode.Ignore;
                 root.Add(title);
             }
-            else AddGoodsControls();
+            else
+            {
+                AddGoodsControls();
+                var title = AdventureWidgets.PlaceHeading("商店", 24, "adventure-ship");
+                title.name = "shop-heading";
+                title.AddToClassList("phone-interface");
+                title.style.position = Position.Absolute;
+                title.style.top = RunTopBar.Height + 8;
+                title.style.left = 28;
+                root.Add(title);
+            }
 
             feedback = PrototypeStyle.Text("", 17, PrototypeStyle.Accent);
             feedback.name = "shop-feedback";
+            feedback.AddToClassList("toy-inset");
             feedback.style.position = Position.Absolute;
             feedback.style.bottom = Length.Percent(AudienceForeground.ClearancePercent);
             feedback.style.left = Length.Percent(15);
@@ -242,7 +255,8 @@ namespace RaidPartyManager.Presentation
             closeUpHint.style.left = Length.Percent(30);
             closeUpHint.style.right = Length.Percent(30);
             closeUpHint.style.top = RunTopBar.Height + 10;
-            closeUpHint.style.backgroundColor = PrototypeStyle.PanelColor;
+            closeUpHint.AddToClassList("rpm-caption");
+            closeUpHint.AddToClassList("toy-inset");
             closeUpHint.style.paddingTop = closeUpHint.style.paddingBottom = 6;
             closeUpHint.style.display = DisplayStyle.None;
             PrototypeStyle.Middle(closeUpHint);
@@ -295,7 +309,7 @@ namespace RaidPartyManager.Presentation
             track.style.left = track.style.right = 0;
             track.style.bottom = -5;
             track.style.height = 4;
-            track.style.backgroundColor = PrototypeStyle.Inset;
+            track.AddToClassList("rpm-inset");
             track.style.display = DisplayStyle.None;
             var fill = new VisualElement { pickingMode = PickingMode.Ignore };
             fill.style.height = Length.Percent(100);

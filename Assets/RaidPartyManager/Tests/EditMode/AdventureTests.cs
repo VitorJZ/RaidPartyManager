@@ -2258,7 +2258,7 @@ namespace RaidPartyManager.Tests
             Assert.That(run.ChooseTownRecruit(candidates[0].Id), Is.True);
             Assert.That(run.ChooseTownRecruit(candidates[1].Id), Is.True);
             Assert.That(run.Current.Recruits.Select(c => c.Id), Is.EqualTo(candidates.Skip(2).Select(c => c.Id)));
-            Assert.That(run.CanUseTown(TownService.Quest), Is.True);
+            Assert.That(run.CanUseTown(TownService.Tavern), Is.True);
             Assert.That(run.Buy(1), Is.True);
             run.Leave();
             run.Inspect(NodeKind.Town);
@@ -2289,7 +2289,7 @@ namespace RaidPartyManager.Tests
             Assert.That(run.Rest(), Is.False);
             Assert.That(run.CanUseCamp, Is.False);
             Assert.That(run.QuestActive, Is.True);
-            Assert.That(run.CanUseTown(TownService.Quest), Is.True);
+            Assert.That(run.CanUseTown(TownService.Tavern), Is.True);
             Assert.That(run.Buy(0), Is.False);
             Assert.That(run.Buy(1), Is.True);
             Assert.That(run.Current.Recruits.Select(c => c.Id), Does.Not.Contain(candidates[0]));
@@ -2739,6 +2739,32 @@ namespace RaidPartyManager.Tests
             Assert.That(run.SettleBattle(victory), Is.True);
             Assert.That(run.SettleBattle(victory), Is.False);
             return run.QuestProgress;
+        }
+
+        [Test]
+        public void TavernCheckpointRestoresTheSamePaidHandWithoutChargingAgain()
+        {
+            var saved = Create(42, false).CheckpointForExit();
+            saved.Options = new[] { NodeKind.Town };
+            var run = AdventureRun.RestoreCheckpoint(saved, content.CharacterCatalog, gear);
+            Assert.That(run.EnterRoute(0), Is.True);
+            int opening = run.Party.Gold;
+            var games = run.OpenTavern();
+            var opponents = games.OpponentIds.ToArray();
+            Assert.That(opponents.Distinct().Count(), Is.EqualTo(3));
+            Assert.That(games.DealHoldem(), Is.True);
+            var cards = games.Holdem.Player.Select(card => (card.Rank, card.Suit)).ToArray();
+            saved = UnityEngine.JsonUtility.FromJson<AdventureCheckpoint>(
+                UnityEngine.JsonUtility.ToJson(run.CheckpointForExit()));
+            run = AdventureRun.RestoreCheckpoint(saved, content.CharacterCatalog, gear);
+            Assert.That(run.ActiveTavernHand, Is.EqualTo(TavernGame.Holdem));
+            games = run.OpenTavern();
+            Assert.That(games.OpponentIds, Is.EqualTo(opponents));
+            Assert.That(games.Holdem.Player.Select(card => (card.Rank, card.Suit)), Is.EqualTo(cards));
+            Assert.That(run.Party.Gold, Is.EqualTo(opening - 1));
+            Assert.That(games.LeaveTable(), Is.True);
+            Assert.That(run.Party.Gold, Is.EqualTo(opening - 1));
+            Assert.That(run.CheckpointForExit().Party.Gold, Is.EqualTo(opening - 1));
         }
 
         [Test]

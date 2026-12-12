@@ -22,6 +22,7 @@ namespace RaidPartyManager.Presentation
             IReadOnlyList<bool> disabledSlots = null, PlayerTrait second = PlayerTrait.None)
         {
             name = "battle-character-details";
+            AddToClassList("toy-inset");
             style.position = Position.Absolute;
             style.backgroundColor = PrototypeStyle.PanelColor;
             style.paddingTop = style.paddingBottom = 10;

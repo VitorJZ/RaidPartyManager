@@ -11,6 +11,9 @@ namespace RaidPartyManager.Presentation
         private const float RoadLevel = .824f;
         private const double MarchSpeed = .70;
         private readonly Texture2D backdrop;
+        private Texture2D miniature;
+        private MiniatureSky sky;
+        private bool mini;
         private readonly VisualElement strip = new() { name = "menu-promenade-strip", pickingMode = PickingMode.Ignore };
         private readonly List<Image> tiles = new();
         private readonly Texture2D fogArt = Resources.Load<Texture2D>("MainMenu/MenuFog");
@@ -32,6 +35,77 @@ namespace RaidPartyManager.Presentation
             public Texture2D WalkSheet;
             public float SoleInset;
             public int Frame = -1;
+        }
+
+        // Retained scenery between the printed waterfront and the existing fog, well behind the marchers.
+        private sealed class MiniatureSky : VisualElement
+        {
+            private readonly Image cloud = Piece("Mist", "menu-high-cloud");
+            private readonly Image mist = Piece("Mist", "menu-harbour-mist");
+            private readonly Image balloon = Piece("Canopy", "menu-balloon");
+            private readonly Image basket = Piece("Basket", "menu-balloon-basket");
+            private double launched;
+            private float width, height, balloonWidth;
+            private bool wide;
+
+            internal MiniatureSky()
+            {
+                name = "menu-miniature-sky";
+                pickingMode = PickingMode.Ignore;
+                PrototypeStyle.Fill(this);
+                cloud.tintColor = new Color(.6f, .94f, 1, .68f);
+                mist.tintColor = new Color(.57f, .96f, 1, .32f);
+                Add(cloud);
+                Add(mist);
+                Add(balloon);
+                balloon.style.overflow = Overflow.Visible;
+                balloon.Add(basket);
+                // The rope ends on the 256 x 301 canopy align with the two cords on the basket.
+                basket.style.left = Length.Percent(25);
+                basket.style.top = Length.Percent(93);
+                basket.style.width = Length.Percent(49);
+                basket.style.height = Length.Percent(46);
+                basket.style.transformOrigin = new TransformOrigin(Length.Percent(50), 0);
+            }
+
+            private static Image Piece(string file, string id) => new()
+            {
+                name = id, image = Resources.Load<Texture2D>("Miniatures/Motion/" + file),
+                pickingMode = PickingMode.Ignore, usageHints = UsageHints.DynamicTransform,
+                scaleMode = ScaleMode.StretchToFill, style = { position = Position.Absolute, left = 0, top = 0 }
+            };
+
+            internal void Fit(float w, float h, bool launch)
+            {
+                if (launch) launched = Time.unscaledTimeAsDouble;
+                width = w;
+                height = h;
+                wide = w / h >= 1.25f;
+                balloonWidth = wide ? h * .084f : w * .082f;
+                balloon.style.width = balloonWidth;
+                balloon.style.height = balloonWidth * (301f / 256);
+                cloud.style.width = h * .21f;
+                cloud.style.height = h * .11f;
+                mist.style.width = h * .34f;
+                mist.style.height = h * .106f;
+            }
+
+            internal void Drift()
+            {
+                float t = (float)(Time.unscaledTimeAsDouble - launched);
+                // Distant cloud and harbour mist move at different speeds, wrapping fully off-screen.
+                cloud.style.translate = new Translate(
+                    width - Mathf.Repeat(width * .5f + height * t * .016f, width + height * .21f), height * .146f);
+                mist.style.translate = new Translate(
+                    width - Mathf.Repeat(width * .28f + height * t * .038f, width + height * .34f), height * .456f);
+                // Keep the balloon beside the centred title. The basket trails each gust.
+                float drift = Mathf.Sin(t * .32f);
+                float x = wide ? .115f + .024f * drift : .058f + .009f * drift;
+                float y = (wide ? .071f : .105f) + .014f * Mathf.Sin(t * .85f) + .01f * drift;
+                balloon.style.translate = new Translate(width * x - balloonWidth * .5f, height * y);
+                balloon.style.rotate = new Rotate(2 * Mathf.Sin(t * 1.23f));
+                basket.style.rotate = new Rotate(5 * Mathf.Sin(t * 1.23f - .85f) + 1.3f * Mathf.Sin(t * 2.1f));
+            }
         }
 
         internal MainMenuMarch(Texture2D backdrop, EncounterData content, IEnumerable<string> characterIds, bool[] super = null)
@@ -112,7 +186,18 @@ namespace RaidPartyManager.Presentation
             if (backdrop != null)
             {
                 tileWidth = height * backdrop.width / backdrop.height;
-                int visibleTiles = Mathf.CeilToInt(width / tileWidth) + 1;
+                bool wasMini = mini;
+                mini = ChildrenMode.Enabled;
+                if (mini && miniature == null) miniature = SceneryFlipbook.Illustration("MistboundPromenade") ?? backdrop;
+                if (mini)
+                {
+                    sky ??= new MiniatureSky();
+                    if (sky.parent == null) Insert(1, sky);
+                    sky.Fit(width, height, !wasMini);
+                }
+                else sky?.RemoveFromHierarchy();
+                // A mirrored pair joins both edges of the painted waterfront exactly.
+                int visibleTiles = Mathf.CeilToInt(width / tileWidth) + (mini ? 2 : 1);
                 while (tiles.Count < visibleTiles)
                 {
                     var tile = new Image { image = backdrop, scaleMode = ScaleMode.StretchToFill, pickingMode = PickingMode.Ignore };
@@ -122,6 +207,8 @@ namespace RaidPartyManager.Presentation
                 }
                 for (int i = 0; i < tiles.Count; i++)
                 {
+                    tiles[i].image = mini ? miniature : backdrop;
+                    tiles[i].style.scale = new Scale(new Vector3(mini && (i & 1) != 0 ? -1 : 1, 1, 1));
                     tiles[i].style.width = tileWidth;
                     tiles[i].style.height = height;
                     tiles[i].style.display = i < visibleTiles ? DisplayStyle.Flex : DisplayStyle.None;
@@ -152,7 +239,7 @@ namespace RaidPartyManager.Presentation
             if (count == 0) { Animate(); return; }
             bool wide = width / height >= 1.25f;
             float size = Mathf.Min(height * .33f, width * (wide ? .57f : .88f) / (1 + .66f * (count - 1)));
-            float centre = width * (wide ? .68f : .52f);
+            float centre = width * .5f;
             for (int index = 0; index < count; index++)
             {
                 var actor = walkers[index];
@@ -174,8 +261,10 @@ namespace RaidPartyManager.Presentation
             double elapsed = (Time.unscaledTimeAsDouble - started) * MarchSpeed;
             if (tileWidth > 0)
             {
-                float offset = (float)((tileWidth * .10 + elapsed * layout.height * .046) % tileWidth);
+                if (mini != ChildrenMode.Enabled) { LayoutMarch(); return; }
+                float offset = (float)((tileWidth * .10 + elapsed * layout.height * .046) % (tileWidth * (mini ? 2 : 1)));
                 strip.style.translate = new Translate(-offset, 0);
+                if (mini) sky.Drift();
             }
             foreach (var fog in fogs)
                 if (fog.band.userData is float bandWidth && bandWidth > 0)

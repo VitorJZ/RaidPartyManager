@@ -282,8 +282,6 @@ namespace RaidPartyManager.Tests
         private static void Town(AdventureRun run, Trial row, bool reserveBook)
         {
             var p = run.Party;
-            run.ClaimCommission();
-            if (!run.QuestActive) run.AcceptCommission(run.Current.Commissions.OrderBy(j => j.Difficulty).First().Id);
             Prepare(p, reserveBook);
             string offeringBook = reserveBook ? p.SkillBooks.FirstOrDefault()?.Id : null;
             // Sell genuinely spare gear/books once. No buying for resale or cycling character sales.

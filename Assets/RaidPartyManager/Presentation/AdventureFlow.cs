@@ -352,13 +352,13 @@ namespace RaidPartyManager.Presentation
 
         internal static AdventureRun ForScene(string scene) => destination == scene ? Active : null;
 
-        internal static AdventureRun TalentMarketRun(AdventureContentAsset assets)
+        internal static AdventureRun TownFacilityRun(AdventureContentAsset assets, string scene)
         {
-            if (ForScene("TalentMarket") is { } current) return current;
+            if (ForScene(scene) is { } current) return current;
             var run = Select(assets, true);
             if (run.Current?.Kind != NodeKind.Town) run.Inspect(NodeKind.Town);
             origin = "Town";
-            destination = "TalentMarket";
+            destination = scene;
             return run;
         }
 

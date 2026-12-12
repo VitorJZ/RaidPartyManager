@@ -23,6 +23,13 @@ namespace RaidPartyManager.Presentation
         private Vector2? origin;
 
         public string TargetId { get; }
+        internal int Count => numbers.Count;
+        internal (int Amount, string Kind, float Progress) ReadNumber(int index, double now)
+        {
+            var number = numbers[index];
+            double elapsed = now - startedAt - index * interval;
+            return (number.Amount, number.Kind, (float)(elapsed * speed / number.Duration));
+        }
         public float StackHeight => centered ? lineHeight * numbers.Count : lineHeight;
 
         public FloatingCombatNumbers(BattleEvent entry, int healed, BattleUnitCard target, double now, float verticalOffset)
@@ -111,14 +118,19 @@ namespace RaidPartyManager.Presentation
 
         private sealed class Number : VisualElement
         {
+            public int Amount { get; }
+            public string Kind { get; }
             private readonly Weight weight;
             private readonly Color accent;
+            private readonly bool miniature;
             private float flare;
             public float Width { get; }
             public float Height { get; }
 
             public Number(int amount, string kind, Color color, bool healing)
             {
+                Amount = amount;
+                Kind = kind;
                 weight = healing ? Weight.Light : amount switch
                 {
                     >= 24 => Weight.Massive,
@@ -162,7 +174,10 @@ namespace RaidPartyManager.Presentation
                 style.height = Height;
                 Add(label);
                 if (weight == Weight.Massive)
+                {
+                    miniature = ChildrenMode.Enabled;
                     generateVisualContent += DrawFlare;
+                }
             }
 
             public double Duration => weight switch
@@ -219,6 +234,11 @@ namespace RaidPartyManager.Presentation
                 for (int side = -1; side <= 1; side += 2)
                 {
                     float edge = side < 0 ? 3f : Width - 3f;
+                    if (miniature)
+                    {
+                        MiniatureEffects.Star(pen, new Vector2(edge + side * (18 - 9 * flare), Height * .5f), 9 * flare, color);
+                        continue;
+                    }
                     for (int ray = -1; ray <= 1; ray++)
                     {
                         var direction = new Vector2(side, ray * .8f).normalized;
@@ -255,7 +275,7 @@ namespace RaidPartyManager.Presentation
                 var image = new Image
                 {
                     name = useMark ? "combat-number-type-mark" : "combat-number-glyph",
-                    image = useMark ? DamageMarks : atlas,
+                    image = useMark ? MiniatureInk.Paint(DamageMarks) : atlas,
                     sourceRect = useMark ? AnimationCels.RectFor(DamageMarks, DamageMarkIndex(kind), columns: 4, rows: 2) : cell,
                     tintColor = useMark ? Color.white : color,
                     scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore

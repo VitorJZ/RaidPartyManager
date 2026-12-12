@@ -13,7 +13,9 @@ namespace RaidPartyManager.Presentation
     internal abstract partial class ServiceStage : IDisposable
     {
         protected const float CompanySpriteSize = 1.62f;
-        protected enum Surface { Backdrop, Solid, Paper, Shadow, Flame, Embers, ForestGround, Decking, ScenicFlat }
+        // Numeric values are shared with ServiceScenery.shader. Keep actor paper and stock
+        // separate from set pieces, even when they use the same cutout material.
+        protected enum Surface { Backdrop, Solid, Paper, Shadow, Flame, Embers, ForestGround, Decking, ScenicFlat, PaperProp, Stock }
         protected readonly Camera camera;
         protected readonly Transform stage;
         protected readonly ServiceStageArt art;
@@ -30,6 +32,7 @@ namespace RaidPartyManager.Presentation
         private MeshRenderer cyclorama, ground;
         private Texture2D paintedScene;
         private float panoramaRepeats, panoramaVerticalOffset;
+        private readonly MiniatureDressing miniatures = new();
         private Vector2 metresPerTile;
         private float framedAspect;
         private readonly Dictionary<int, MeshRenderer> company = new();
@@ -147,7 +150,7 @@ namespace RaidPartyManager.Presentation
             var uv = house.DressPanorama(cyclorama.transform, paintedScene, panoramaRepeats);
             uv.w += panoramaVerticalOffset;
             cyclorama.GetPropertyBlock(properties);
-            properties.SetVector("_MainTex_ST", uv);
+            properties.SetVector("_MainTex_ST", Dressing.Scenery.Fit(uv));
             cyclorama.SetPropertyBlock(properties);
         }
 
@@ -168,13 +171,15 @@ namespace RaidPartyManager.Presentation
             renderer.sharedMaterial = surface switch
             {
                 Surface.Backdrop => backdropPaint,
-                Surface.Paper => paperPaint,
+                Surface.Paper or Surface.PaperProp => paperPaint,
                 Surface.Shadow or Surface.Embers => softPaint,
                 _ => paint
             };
             properties.Clear();
             properties.SetFloat("_Surface", (float)surface);
             properties.SetTexture("_MainTex", image != null ? image : Texture2D.whiteTexture);
+            if (surface is Surface.Solid or Surface.ScenicFlat or Surface.ForestGround or Surface.Decking or Surface.PaperProp)
+                miniatures.Bind(renderer, properties, image);
             properties.SetColor("_Color", tint);
             if (tiling == default) tiling = Vector2.one;
             properties.SetVector("_MainTex_ST", new Vector4(tiling.x, tiling.y, 0, 0));
@@ -222,6 +227,7 @@ namespace RaidPartyManager.Presentation
             cyclorama = Flat(name, Vector3.zero, 1, 1, image, Surface.Backdrop);
             Dressing.Sky = cyclorama;
             Dressing.Scenery = new SceneryFlipbook(image);
+            miniatures.Backdrop(cyclorama, Dressing.Scenery, Dressing);
             Dressing.Scenery.Apply(cyclorama, properties);
             cyclorama.GetComponent<MeshFilter>().sharedMesh = house.PanoramaPattern;
             FitScenery();
@@ -271,6 +277,7 @@ namespace RaidPartyManager.Presentation
         protected void SetFrame(MeshRenderer flat, Texture2D texture, int count, int frame)
         {
             flat.GetPropertyBlock(properties);
+            miniatures.UseFrames(flat, properties);
             properties.SetTexture("_MainTex", texture);
             properties.SetVector("_MainTex_ST", count == AnimationCels.Count ? AnimationCels.UV(frame) : new Vector4(1f / count, 1, (float)frame / count, 0));
             flat.SetPropertyBlock(properties);
@@ -304,6 +311,7 @@ namespace RaidPartyManager.Presentation
 
         public virtual void Dispose()
         {
+            miniatures.Dispose();
             house.Unbind(stage);
             stage.gameObject.SetActive(false);
             UnityEngine.Object.Destroy(stage.gameObject);

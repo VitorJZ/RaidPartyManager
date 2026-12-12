@@ -60,9 +60,8 @@ namespace RaidPartyManager.Presentation
             header.AddToClassList("phone-interface");
             header.style.alignItems = Align.Center;
             header.pickingMode = PickingMode.Ignore;
-            var title = PrototypeStyle.Text("营地", 24, PrototypeStyle.Accent);
+            var title = AdventureWidgets.PlaceHeading("营地", 24, "adventure-compass");
             title.style.marginLeft = 18;
-            title.style.flexGrow = 1;
             header.Add(title);
             root.Add(header);
             var bar = new RunTopBar(root, run, content, OpenEditor, "open-camp-editor");
@@ -131,10 +130,13 @@ namespace RaidPartyManager.Presentation
             overlay.style.alignItems = Align.Center;
             overlay.style.justifyContent = Justify.Center;
             var panel = PrototypeStyle.Panel();
+            panel.AddToClassList("adventure-camp-choice");
             panel.style.width = Length.Percent(80);
             panel.style.maxWidth = 530;
             panel.style.maxHeight = Length.Percent(86);
-            panel.Add(PrototypeStyle.Text(title, 23, PrototypeStyle.Accent));
+            var heading = PrototypeStyle.Text(title, 23, PrototypeStyle.Accent);
+            heading.AddToClassList("adventure-camp-title");
+            panel.Add(heading);
             var scroll = new ScrollView(ScrollViewMode.Vertical);
             scroll.style.flexShrink = 1;
             panel.Add(scroll);
@@ -146,6 +148,7 @@ namespace RaidPartyManager.Presentation
                 actions.SetEnabled(true);
             });
             overlay.Add(panel);
+            close.AddToClassList("toy-coral");
             root.Add(overlay);
             close.Focus();
             return scroll;

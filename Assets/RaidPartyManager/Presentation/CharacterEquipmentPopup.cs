@@ -145,6 +145,7 @@ namespace RaidPartyManager.Presentation
             header.style.marginBottom = 5;
             var name = PrototypeStyle.Text(selected.Character.Name, 24);
             name.name = "details-character-name";
+            name.AddToClassList("company-heading");
             name.style.minWidth = 0;
             name.style.flexShrink = 1;
             name.style.overflow = Overflow.Hidden;
@@ -164,6 +165,7 @@ namespace RaidPartyManager.Presentation
             }
             header.Add(tabs);
             var dismiss = PrototypeStyle.Button("关闭", "close-character-details", close);
+            dismiss.AddToClassList("toy-coral");
             dismiss.style.width = dismiss.style.height = 43;
             dismiss.style.flexShrink = 0;
             dismiss.style.paddingLeft = dismiss.style.paddingRight = 0;
@@ -190,6 +192,7 @@ namespace RaidPartyManager.Presentation
             body.style.alignItems = Align.Stretch;
             var profile = PrototypeStyle.Panel();
             profile.name = "character-profile";
+            profile.AddToClassList("toy-inset");
             profile.style.flexGrow = 1;
             profile.style.flexBasis = 0;
             profile.style.flexDirection = FlexDirection.Row;
@@ -255,6 +258,7 @@ namespace RaidPartyManager.Presentation
             {
                 var column = new VisualElement { name = id };
                 var heading = PrototypeStyle.Text(title, 12, color);
+                heading.AddToClassList("company-heading");
                 PrototypeStyle.Middle(heading);
                 heading.style.marginBottom = SlotGap;
                 column.Add(heading);
@@ -271,7 +275,7 @@ namespace RaidPartyManager.Presentation
             var portrait = new VisualElement { name = "details-portrait" };
             portrait.style.height = 250;
             portrait.style.flexShrink = 0;
-            portrait.style.backgroundColor = PrototypeStyle.Inset;
+            portrait.AddToClassList("rpm-inset");
             portrait.style.overflow = Overflow.Hidden;
             PrototypeStyle.Outline(portrait, PrototypeStyle.Edge, 5);
             var portraitArt = portraitFor(member.Character.Id);
@@ -290,6 +294,7 @@ namespace RaidPartyManager.Presentation
             var stats = member.EffectiveStats;
             var baseline = member.Character.BaseStats + member.Training.Bonus;
             var attributes = PrototypeStyle.Row("details-attributes");
+            attributes.AddToClassList("toy-inset");
             attributes.style.marginTop = 5;
             attributes.Add(Attribute("攻击", StatText(stats.Attack, baseline.Attack), "details-attack"));
             attributes.Add(Attribute("防御", StatText(stats.Defense, baseline.Defense), "details-defense"));
@@ -313,7 +318,8 @@ namespace RaidPartyManager.Presentation
                 trait.style.minHeight = 48;
                 trait.style.paddingTop = trait.style.paddingBottom = 7;
                 trait.style.paddingLeft = trait.style.paddingRight = 8;
-                trait.style.backgroundColor = PrototypeStyle.Inset;
+                trait.AddToClassList("rpm-inset");
+                trait.AddToClassList("toy-inset");
                 PrototypeStyle.Outline(trait, PrototypeStyle.Edge, 4);
                 column.Add(trait);
             }
@@ -393,6 +399,7 @@ namespace RaidPartyManager.Presentation
                     this.Q(name)?.Focus();
                 });
                 tab.EnableInClassList("phone-selected-tab", active);
+                tab.AddToClassList(active ? "toy-button" : "toy-inset");
                 tab.style.width = 62;
                 tab.style.height = 36;
                 tab.style.paddingLeft = tab.style.paddingRight = 3;
@@ -413,6 +420,7 @@ namespace RaidPartyManager.Presentation
         {
             var backpack = PrototypeStyle.Panel();
             backpack.name = "character-backpack";
+            backpack.AddToClassList("toy-inset");
             backpack.style.width = Columns * (TileSize + 2 * BagCellMargin) + 2 * BackpackPadding + 2;
             backpack.style.maxWidth = Length.Percent(50);
             backpack.style.minWidth = 0;
@@ -525,6 +533,8 @@ namespace RaidPartyManager.Presentation
             if (!cell.IsSlot)
                 view.style.marginTop = BagCellMargin;
             view.style.backgroundColor = cell.Definition == null ? PrototypeStyle.Inset : (Color)new Color32(36, 38, 45, 255);
+            // Leave occupied cells to EquipmentIcon, including the quality and wearer borders.
+            if (cell.Definition == null) view.AddToClassList("toy-inset");
             RestoreCellOutline(cell);
             if (cell.Definition != null)
             {
@@ -620,7 +630,7 @@ namespace RaidPartyManager.Presentation
             ghost = new EquipmentIcon(source.Item.Definition, iconFor(source.Item.Definition.Id)) { name = "equipment-drag-preview" };
             ghost.style.position = Position.Absolute;
             ghost.style.width = ghost.style.height = TileSize - 7;
-            ghost.style.backgroundColor = PrototypeStyle.PanelColor;
+            ghost.AddToClassList("rpm-caption");
             PrototypeStyle.Outline(ghost, PrototypeStyle.Accent, 6);
             source.View.style.opacity = 0.48f;
             Add(ghost);

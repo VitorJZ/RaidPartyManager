@@ -12,6 +12,7 @@ Shader "Raid Party Manager/Printed Scenery"
         [HideInInspector] _MoonLanding ("Light pool centre and width", Vector) = (0,0,0,1)
         _MainTex ("Artwork", 2D) = "white" {}
         _Color ("Ink tint", Color) = (1,1,1,1)
+        [HideInInspector] _MiniaturePainted ("Miniature illustration", Float) = 0
     }
     SubShader
     {
@@ -19,17 +20,19 @@ Shader "Raid Party Manager/Printed Scenery"
         CGINCLUDE
             #include "UnityCG.cginc"
             #include "../Stagecraft/ScenicPaint.cginc"
+            #include "../Stagecraft/MiniaturePaint.cginc"
             #include "../Stagecraft/RidingFoam.cginc"
             #include "../Stagecraft/StageLighting.cginc"
             sampler2D _MainTex;
             float4 _MainTex_ST, _Color, _Walk;
             float _ContactShadow, _ScenicFlat;
-            float _PaintedSurface;
+            float _PaintedSurface, _MiniaturePainted;
             #define SURFACE_SKY 1
             #define SURFACE_BOARDS 2
             #define SURFACE_PAPER 3
             #define SURFACE_HAZE 4
             #define SURFACE_SHADOW 5
+            #define SURFACE_DRAPE 6
             #ifdef RPM_DOCK_MOON
             float4 _InkTexelSize;
             #include "DockMoonlight.cginc"
@@ -75,7 +78,37 @@ Shader "Raid Party Manager/Printed Scenery"
             }
             half4 frag(Varyings i) : SV_Target
             {
-                half4 color = WithRidingFoam(tex2D(_MainTex,i.uv), i.uv, _MainTex_ST) * _Color;
+                half4 artwork = tex2D(_MainTex, i.uv);
+                // Actors share this shader. Only the independently flagged scenery gets
+                // the miniature pass, leaving actors, riding foam and their shadows intact.
+                if (_RPMChildrenMode > .5)
+                {
+                    if (_PaintedSurface == SURFACE_SKY)
+                        return half4(MiniatureSky(artwork.rgb, i.uv), artwork.a * _Color.a);
+                    if (_PaintedSurface == SURFACE_DRAPE)
+                    {
+                        half shade = dot(MiniatureRGB(artwork.rgb), half3(.26,.58,.16));
+                        half3 dye = MiniatureVelvet(.30 + 1.26 * shade, smoothstep(.65,.85,shade));
+                        return half4(MiniatureInk(dye), artwork.a * _Color.a);
+                    }
+                    if (_ScenicFlat > .5 || _PaintedSurface == SURFACE_BOARDS)
+                    {
+                        half3 paint = artwork.rgb * _Color.rgb;
+                        if (_MiniaturePainted > .5)
+                            paint = lerp(artwork.rgb, paint, .22);
+                        else if (_ScenicFlat > .5)
+                            paint = MiniatureFlat(paint, _MainTex, i.uv, _MainTex_ST);
+                        else
+                            paint = MiniatureInk(MiniatureGouache(MiniatureRGB(paint)));
+                        if (_StageKey.x > 0)
+                        {
+                            half3 lit = StageExposure(paint, i.world, float3(0,1,0), _ScenicFlat > .5, 0);
+                            paint = lerp(paint, StageAir(lit, i.world), .44);
+                        }
+                        return half4(paint, artwork.a * _Color.a);
+                    }
+                }
+                half4 color = WithRidingFoam(artwork, i.uv, _MainTex_ST) * _Color;
                 if (_ScenicFlat > .5) color = SawnFlat(color, _MainTex, i.uv);
                 if (_PaintedSurface == SURFACE_SKY)
                     color.rgb = CycloramaWash(color.rgb, i.world);
@@ -109,6 +142,7 @@ Shader "Raid Party Manager/Printed Scenery"
             Stencil { Ref 16 ReadMask 16 Comp [_PortalTest] Pass Keep }
             Cull Off ZWrite Off Blend SrcAlpha OneMinusSrcAlpha
             CGPROGRAM
+            #pragma target 3.0
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_local __ RPM_DOCK_MOON

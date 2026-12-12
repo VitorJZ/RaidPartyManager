@@ -7,8 +7,7 @@ using UnityEngine.UIElements;
 namespace RaidPartyManager.Presentation
 {
     /// <summary>
-    /// The town's commission board: a wall-mounted oak board with one pinned notice per difficulty. Clicking a
-    /// notice takes the job; once taken, the board shows only that notice, stamped, with its progress and the payout ribbon.
+    /// Shows the notice, progress and payout ribbon for a commission kept in an older save.
     /// </summary>
     internal sealed class QuestBoard : VisualElement
     {
@@ -52,7 +51,7 @@ namespace RaidPartyManager.Presentation
             board.contentViewport.style.overflow = Overflow.Visible;
             if (art != null)
             {
-                board.style.backgroundImage = art;
+                ChildrenInterface.Paint(board, art);
                 board.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
             }
             else board.style.backgroundColor = (Color)new Color32(74, 49, 31, 255);
@@ -104,29 +103,6 @@ namespace RaidPartyManager.Presentation
             }).ExecuteLater(16);
         }
 
-        /// <summary>Pins an open commission; pressing it takes the job.</summary>
-        internal Button Offer(TownCommission job, int reward, int order, Action accept)
-        {
-            var note = Note("town-quest-offer-" + job.Difficulty, job.Difficulty, order, accept);
-            var body = note.Q("quest-note-body");
-            Header(body, job);
-            body.Add(Objective(job));
-            body.Add(Spacer());
-            body.Add(Reward(reward, "quest-reward"));
-            var cue = Lettering("揭 榜", 13, Cinnabar, bold: true);
-            cue.name = "quest-note-take";
-            cue.style.alignSelf = Align.Center;
-            cue.style.letterSpacing = 6;
-            cue.style.opacity = 0;
-            Animate(cue, 160, "opacity");
-            body.Add(cue);
-            note.RegisterCallback<PointerEnterEvent>(_ => cue.style.opacity = 1);
-            note.RegisterCallback<PointerLeaveEvent>(_ => cue.style.opacity = 0);
-            note.RegisterCallback<FocusInEvent>(_ => cue.style.opacity = 1);
-            note.RegisterCallback<FocusOutEvent>(_ => cue.style.opacity = 0);
-            return note;
-        }
-
         /// <summary>Pins the job in hand with its stamp, progress and the payout ribbon <paramref name="claim"/> presses.</summary>
         internal Button Accepted(TownCommission job, int progress, int reward, Action claim)
         {
@@ -145,6 +121,7 @@ namespace RaidPartyManager.Presentation
 
             // The payout sits beside the notice: what the job pays, then the ribbon that collects it.
             var payout = new VisualElement { name = "quest-payout", pickingMode = PickingMode.Ignore };
+            payout.AddToClassList("toy-panel");
             payout.style.alignItems = Align.Center;
             payout.style.alignSelf = Align.Center;
             payout.style.marginBottom = Length.Percent(4);
@@ -200,7 +177,8 @@ namespace RaidPartyManager.Presentation
             var paper = Layer("quest-note-paper");
             if (art != null)
             {
-                shadow.style.backgroundImage = paper.style.backgroundImage = art;
+                ChildrenInterface.Paint(shadow, art);
+                ChildrenInterface.Paint(paper, art);
                 shadow.style.unityBackgroundImageTintColor = Color.black;
             }
             else paper.style.backgroundColor = (Color)new Color32(234, 214, 170, 255);
@@ -225,7 +203,7 @@ namespace RaidPartyManager.Presentation
             seal.style.height = StyleKeyword.Auto;
             seal.style.rotate = Deg(12);
             var wax = Art(SealArt[Mathf.Clamp(difficulty, 0, 2)]);
-            if (wax != null) seal.style.backgroundImage = wax;
+            if (wax != null) ChildrenInterface.Paint(seal, wax);
             float sealAspect = wax != null ? (float)wax.height / wax.width : 1;
             note.Add(seal);
 
@@ -298,7 +276,7 @@ namespace RaidPartyManager.Presentation
             var art = Art("Icon" + job.Kind) ?? Art("IconWins");
             if (art != null)
             {
-                icon.style.backgroundImage = art;
+                ChildrenInterface.Paint(icon, art);
                 icon.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
                 icon.style.unityBackgroundImageTintColor = new Color(1, 1, 1, .88f);
             }
@@ -349,21 +327,32 @@ namespace RaidPartyManager.Presentation
             var gauge = new VisualElement { name = "quest-progress-gauge", pickingMode = PickingMode.Ignore };
             gauge.style.height = 12;
             gauge.style.marginTop = 4;
+            ChildrenInterface.RedrawOnChange(gauge);
             gauge.generateVisualContent += context =>
             {
                 var r = gauge.contentRect;
                 if (r.width <= 0) return;
                 var pen = context.painter2D;
-                pen.fillColor = new Color(Ink.r, Ink.g, Ink.b, .1f);
+                bool miniature = ChildrenMode.Enabled;
+                pen.fillColor = miniature ? new Color32(34, 68, 78, 255) : new Color(Ink.r, Ink.g, Ink.b, .1f);
                 Capsule(pen, new Rect(r.x, r.y, r.width, r.height));
                 pen.Fill();
                 if (share > 0)
                 {
                     pen.fillColor = new Color(Cinnabar.r, Cinnabar.g, Cinnabar.b, .78f);
-                    Capsule(pen, new Rect(r.x + 1.5f, r.y + 1.5f, Mathf.Max(r.height - 3, (r.width - 3) * share), r.height - 3));
+                    if (miniature)
+                        pen.fillColor = share >= 1 ? new Color32(53, 196, 166, 255) : new Color32(252, 111, 84, 255);
+                    float filled = Mathf.Max(r.height - 3, (r.width - 3) * share);
+                    Capsule(pen, new Rect(r.x + 1.5f, r.y + 1.5f, filled, r.height - 3));
                     pen.Fill();
+                    if (miniature && filled > 12)
+                    {
+                        pen.fillColor = new Color(1f, .94f, .71f, .62f);
+                        Capsule(pen, new Rect(r.x + 5, r.y + 3, filled - 7, 2));
+                        pen.Fill();
+                    }
                 }
-                pen.strokeColor = new Color(Ink.r, Ink.g, Ink.b, .8f);
+                pen.strokeColor = miniature ? new Color32(160, 95, 40, 255) : new Color(Ink.r, Ink.g, Ink.b, .8f);
                 pen.lineWidth = 1.6f;
                 Capsule(pen, new Rect(r.x, r.y, r.width, r.height));
                 pen.Stroke();
@@ -391,7 +380,7 @@ namespace RaidPartyManager.Presentation
             var ring = Art("StampRing");
             if (ring != null)
             {
-                stamp.style.backgroundImage = ring;
+                ChildrenInterface.Paint(stamp, ring);
                 stamp.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
             }
             var label = Lettering(words, 21, new Color(Cinnabar.r, Cinnabar.g, Cinnabar.b, .9f), bold: true);
@@ -422,7 +411,7 @@ namespace RaidPartyManager.Presentation
             var art = Art("ClaimRibbon");
             if (art != null)
             {
-                ribbon.style.backgroundImage = art;
+                ChildrenInterface.Paint(ribbon, art);
                 ribbon.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
             }
             else
@@ -464,7 +453,7 @@ namespace RaidPartyManager.Presentation
             var art = Art("HintSlip");
             if (art != null)
             {
-                slip.style.backgroundImage = art;
+                ChildrenInterface.Paint(slip, art);
                 slip.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
             }
             else slip.style.backgroundColor = (Color)new Color32(226, 204, 160, 255);
@@ -487,7 +476,7 @@ namespace RaidPartyManager.Presentation
             var art = Art("CloseNail");
             if (art != null)
             {
-                ring.style.backgroundImage = art;
+                ChildrenInterface.Paint(ring, art);
                 ring.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
             }
             ring.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(12));
@@ -551,7 +540,7 @@ namespace RaidPartyManager.Presentation
             var art = Resources.Load<Texture2D>("Settings/Coin");
             if (art != null)
             {
-                coin.style.backgroundImage = art;
+                ChildrenInterface.Paint(coin, art);
                 coin.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
             }
             else coin.style.backgroundColor = PrototypeStyle.SkillGold;

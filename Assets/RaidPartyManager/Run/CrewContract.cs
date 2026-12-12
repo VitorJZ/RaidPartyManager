@@ -289,8 +289,16 @@ namespace RaidPartyManager.Run
             foreach (var member in members) member.Contract.BasePaid = true;
         }
 
-        public PlayerTrait TalentFor(CharacterDefinition character) =>
-            (PlayerTrait)new Random(unchecked(talentSeed + Day * 7919 + character.RosterNumber * 104729)).Next(1, PlayerMarket.TraitCount + 1);
+        public PlayerTrait TalentFor(CharacterDefinition character)
+        {
+            var random = new Random(unchecked(talentSeed + Day * 7919 + character.RosterNumber * 104729));
+            var trait = (PlayerTrait)random.Next(1, PlayerMarket.TraitCount + 1);
+            if (trait != PlayerTrait.Contractor) return trait;
+
+            // Old characters keep the commission trait. New offers roll among the remaining traits.
+            int alternate = random.Next(1, PlayerMarket.TraitCount);
+            return (PlayerTrait)(alternate < (int)PlayerTrait.Contractor ? alternate : alternate + 1);
+        }
 
         private void PrepareHire(Member member)
         {

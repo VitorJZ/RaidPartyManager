@@ -68,7 +68,7 @@ namespace RaidPartyManager.Presentation
             broker = Flat("Market storyteller", BrokerFoot + Vector3.up * 1.05f, 1.68f, 2.10f, idle);
             brokerShadow = Shadow(BrokerFoot, .88f, .40f);
             trainerSheet = Resources.Load<Texture2D>("SuperTraining/Apparatus");
-            trainer = Flat("终极训练装置", TrainerFoot + Vector3.up * .60f, 1.20f, 1.20f, trainerSheet);
+            trainer = Flat("终极训练装置", TrainerFoot + Vector3.up * .60f, 1.20f, 1.20f, trainerSheet, Surface.PaperProp);
             Shadow(TrainerFoot, 1.05f, .35f);
             var placardArt = Resources.Load<Texture2D>("MarketPricePlacard");
             const float placardWidth = .88f;

@@ -82,6 +82,13 @@ namespace RaidPartyManager.Presentation
         private double? previousFrame;
         public float HudOpacity { get; private set; } = 1;
         public bool Active => arrivals.Count > 0;
+        internal float ProgressOf(string id)
+        {
+            foreach (var arrival in arrivals)
+                if (arrival.Unit.Id == id)
+                    return Mathf.Clamp01((float)((clock - arrival.Start) / arrival.Duration));
+            return 1;
+        }
         public bool EnemyEntrancePending => arrivals.Any(arrival => arrival.Unit.Side == Side.Enemy);
 
         public void Add(IEnumerable<Combatant> team, EncounterData content, BattleStage stage)

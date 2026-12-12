@@ -22,7 +22,7 @@ namespace RaidPartyManager.Presentation
                 BattleCountdownKind.GoldenBell => 6,
                 _ => 7
             };
-            return new Image
+            return ChildrenInterface.Icon(new Image
             {
                 name = countdown.HasValue ? "battle-countdown-icon" : "battle-shield-icon",
                 image = Atlas,
@@ -30,7 +30,7 @@ namespace RaidPartyManager.Presentation
                 scaleMode = ScaleMode.ScaleToFit,
                 pickingMode = PickingMode.Ignore,
                 style = { flexGrow = 1 }
-            };
+            });
         }
 
         public static (string Name, string Description, string Unit, Color Color) CountdownDetails(BattleCountdownKind kind) => kind switch

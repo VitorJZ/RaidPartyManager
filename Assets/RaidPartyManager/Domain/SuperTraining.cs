@@ -43,7 +43,7 @@ namespace RaidPartyManager.Domain
                 CharacterTrait.Rebirth => "首次受到致命伤害时恢复全部生命。此后本场攻击力、防御力和特防变为4倍。",
                 CharacterTrait.EvolveAlly => "开战时随机使最多2名可进阶的存活队友各进阶一次，持续至战斗结束。",
                 CharacterTrait.CopyAdvancedTrait => "开战时随机复制一名二阶角色的被动，并获得该被动的超级效果，持续本场。",
-                CharacterTrait.PiercingArrow => "箭矢穿过敌方所有被占据的格子，每格造成两段伤害。每穿过一格后续伤害降低1点，以最前方敌人为攻击目标。",
+                CharacterTrait.PiercingArrow => "箭矢以最前方的敌人为攻击目标，并穿透后方敌人。每名敌人只命中一次，每次命中造成两段伤害。每命中一名敌人，后续伤害降低1点。",
                 CharacterTrait.ShopDiscount => "在队伍池中，商店所有商品打6折。",
                 CharacterTrait.AccessoryOnSurvival => "战斗结束时若仍然存活，获得2件随机装备，后备也生效。",
                 CharacterTrait.AstralCasting => "有能量时，行动改为随机施放最多两次法师法术，合计消耗1点能量。",

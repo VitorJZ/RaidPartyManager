@@ -33,13 +33,13 @@ namespace RaidPartyManager.Presentation
             style.paddingBottom = 4;
             style.backgroundColor = Color.clear;
             PrototypeStyle.Outline(this, Color.clear, 0);
-            style.backgroundImage = board;
+            AddToClassList("camp-action-board");
             style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
             style.unitySliceLeft = style.unitySliceRight = Side;
             style.unitySliceTop = Top;
             style.unitySliceBottom = Bottom;
 
-            emblem = new Image { name = "camp-emblem", image = emblemArt, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+            emblem = ChildrenInterface.Icon(new Image { name = "camp-emblem", image = emblemArt, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore });
             emblem.style.flexShrink = 0;
             emblem.style.marginRight = 9;
             Add(emblem);
@@ -120,7 +120,7 @@ namespace RaidPartyManager.Presentation
             style.minHeight = 42;
             style.marginTop = 7;
             style.justifyContent = Justify.Center;
-            style.backgroundImage = slip;
+            ChildrenInterface.Paint(this, slip);
             style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
             style.unitySliceLeft = Left;
             style.unitySliceRight = Right;

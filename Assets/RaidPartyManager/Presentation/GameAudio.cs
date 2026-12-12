@@ -24,6 +24,11 @@ namespace RaidPartyManager.Presentation
         private BattlePrototype battleMusicOwner;
         private float ambienceFade, ambienceGain;
         private readonly Dictionary<SoundCue, double> lastPlayed = new();
+        private readonly RetroEffects chipEffects = new();
+        private bool retro, bloodMoon;
+        private string bossTheme;
+        private (MusicRegion region, bool hunt, MusicSetting? setting, string boss) scoreKey;
+        private AudioClip chipScore, retiringScore;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Boot()
@@ -36,6 +41,8 @@ namespace RaidPartyManager.Presentation
             instance.effects = instance.Source(false);
             instance.atmosphere = instance.Source(true);
             instance.ApplyVolumes();
+            instance.retro = RetroMode.Enabled;
+            RetroMode.Changed += instance.ArtModeChanged;
             SceneManager.sceneLoaded += instance.SceneLoaded;
         }
 
@@ -84,7 +91,48 @@ namespace RaidPartyManager.Presentation
         private void OnDestroy()
         {
             SceneManager.sceneLoaded -= SceneLoaded;
+            RetroMode.Changed -= ArtModeChanged;
+            chipEffects.Dispose();
+            if (chipScore != null) Destroy(chipScore);
+            if (retiringScore != null) Destroy(retiringScore);
             if (instance == this) instance = null;
+        }
+
+        private void ArtModeChanged()
+        {
+            retro = RetroMode.Enabled;
+            effects.Stop();
+            lastPlayed.Clear();
+            SwitchAtmosphere(CurrentTrack());
+            if (!retro)
+            {
+                chipEffects.Dispose();
+                if (chipScore != null) Destroy(chipScore);
+                chipScore = null;
+            }
+            Play(SoundCue.UiConfirm, .46f);
+        }
+
+        private AudioClip CurrentTrack()
+        {
+            if (!retro)
+                return battleMusic != null ? battleMusic : sceneMusic != null ? sceneMusic : bank?.Clip(environment);
+            if (sceneSetting == null && environment == SoundCue.None && battleMusicOwner == null) return null;
+            var key = (region, bloodMoon, battleMusicOwner != null ? MusicSetting.Battle : sceneSetting,
+                       battleMusicOwner != null ? bossTheme : null);
+            if (chipScore == null || scoreKey != key)
+            {
+                // Keep at most the playing loop and one incoming loop, even on a fast route change.
+                if (chipScore != null)
+                {
+                    if (chipScore == atmosphere.clip) retiringScore = chipScore;
+                    else Destroy(chipScore);
+                }
+                scoreKey = key;
+                chipScore = RetroMusic.Compose(bloodMoon ? "BloodMoon" : region.ToString(),
+                    scoreKey.setting?.ToString() ?? "MainMenu", scoreKey.boss);
+            }
+            return chipScore;
         }
 
         private void SceneLoaded(Scene scene, LoadSceneMode mode) =>
@@ -109,9 +157,10 @@ namespace RaidPartyManager.Presentation
                 boss = Resources.Load<AudioClip>("BossMusic/" + theme);
             }
             instance.battleMusicOwner = battle;
+            instance.bossTheme = bossId;
             instance.battleMusic = boss != null ? boss : LoadRegionalMusic(instance.region, MusicSetting.Battle);
-            if (boss != null)
-                instance.SwitchAtmosphere(boss);
+            if (boss != null || (instance.retro && !string.IsNullOrEmpty(bossId)))
+                instance.SwitchAtmosphere(instance.CurrentTrack());
         }
 
         internal static void EndBattleMusic(BattlePrototype battle)
@@ -119,6 +168,7 @@ namespace RaidPartyManager.Presentation
             if (instance == null || instance.battleMusicOwner != battle) return;
             instance.battleMusic = null;
             instance.battleMusicOwner = null;
+            instance.bossTheme = null;
         }
 
         internal static void SetScene(string scene, AdventureRun run)
@@ -135,6 +185,7 @@ namespace RaidPartyManager.Presentation
             };
             if (scene == "DockShop" && run?.AtRecruitmentWheel == true) scene = "EventSelect";
             var setting = SettingFor(scene);
+            instance.bloodMoon = scene == "BloodMoonHunt" || run?.InBloodMoon == true;
             if (instance.region != region || instance.sceneSetting != setting)
             {
                 instance.region = region;
@@ -147,7 +198,7 @@ namespace RaidPartyManager.Presentation
         private static MusicSetting? SettingFor(string scene) => scene switch
         {
             "EventSelect" or "BattlePrototype" or "WhisperingGraveyard" or "ClockworkCapital" or "BloodMoonHunt" => MusicSetting.Exploration,
-            "Town" => MusicSetting.Town,
+            "Town" or "Tavern" => MusicSetting.Town,
             "DockShop" => MusicSetting.Shop,
             "TalentMarket" => MusicSetting.TalentMarket,
             "Camp" => MusicSetting.Camp,
@@ -167,14 +218,14 @@ namespace RaidPartyManager.Presentation
                 ? SoundCue.AmbCapitalExterior : cemetery ? SoundCue.AmbGraveyardExterior : SoundCue.AmbMistboundDocks,
             "Town" => capital ? SoundCue.AmbCapitalTown : cemetery ? SoundCue.AmbGraveyardTown : SoundCue.AmbDocksideTown,
             "TalentMarket" => capital ? SoundCue.AmbCapitalMarket : cemetery ? SoundCue.AmbGraveyardMarket : SoundCue.AmbDocksideTown,
+            "Tavern" => SoundCue.AmbShopInterior,
             "DockShop" => capital ? SoundCue.AmbCapitalShop : cemetery ? SoundCue.AmbGraveyardShop : SoundCue.AmbShopInterior,
             _ => SoundCue.None
         };
 
         private void Update()
         {
-            var next = battleMusic != null ? battleMusic : sceneMusic;
-            if (next == null && bank != null) next = bank.Clip(environment);
+            var next = CurrentTrack();
             if (atmosphere.clip != next)
             {
                 ambienceFade = Mathf.MoveTowards(ambienceFade, 0, Time.unscaledDeltaTime * .9f);
@@ -183,7 +234,7 @@ namespace RaidPartyManager.Presentation
                 SwitchAtmosphere(next);
             }
             if (next != null)
-                ambienceFade = Mathf.MoveTowards(ambienceFade, battleMusic != null ? .34f : .44f, Time.unscaledDeltaTime * .65f);
+                ambienceFade = Mathf.MoveTowards(ambienceFade, battleMusic != null || (retro && battleMusicOwner != null) ? .34f : .44f, Time.unscaledDeltaTime * .65f);
             atmosphere.volume = ambienceFade * ambienceGain;
         }
 
@@ -193,13 +244,18 @@ namespace RaidPartyManager.Presentation
             ambienceFade = 0;
             atmosphere.volume = 0;
             atmosphere.clip = clip;
+            if (retiringScore != null)
+            {
+                Destroy(retiringScore);
+                retiringScore = null;
+            }
             if (clip != null) atmosphere.Play();
         }
 
         internal static void Play(SoundCue cue, float gain = .64f)
         {
-            if (instance == null || instance.bank == null || cue == SoundCue.None) return;
-            var clip = instance.bank.Clip(cue);
+            if (instance == null || cue == SoundCue.None) return;
+            var clip = instance.retro ? instance.chipEffects.Clip(cue) : instance.bank?.Clip(cue);
             if (clip == null) return;
             double now = Time.unscaledTimeAsDouble;
             // Simultaneous hits, group statuses and overlapping UI events share one transient.

@@ -17,7 +17,8 @@ namespace RaidPartyManager.Run
         ElectionPress = 32, BoilerUnion = 33, SeedArchive = 35, SpareHands = 36, GoldStandard = 37, LastMeridian = 38,
         TidePact = 39, GraveSeed = 40, RecruitmentWheel = 41
     }
-    public enum TownService { Recruit, Shop, Camp, Quest }
+    // Town visits store these values in checkpoints.
+    public enum TownService { Recruit, Shop, Camp, Tavern }
 
     public sealed class RouteNode
     {
@@ -274,6 +275,7 @@ namespace RaidPartyManager.Run
         public int BrokerLastAsk { get; internal set; }
         public string BrokerMember { get; internal set; }
         public HashSet<TownService> UsedServices { get; } = new HashSet<TownService>();
+        internal TavernGames Tavern { get; set; }
         public IReadOnlyList<TownCommission> Commissions { get; internal set; } = Array.Empty<TownCommission>();
         public IReadOnlyList<AdventureShopOffer> Stock { get; internal set; } = Array.Empty<AdventureShopOffer>();
         public ShopRecruitment ShopRecruitment { get; internal set; }
@@ -425,6 +427,7 @@ namespace RaidPartyManager.Run
                 ? nodeCheckpoint : null;
 
         public AdventureCheckpoint CheckpointForExit() =>
+            HasTavernWager ? CaptureProgressCheckpoint() :
             !Failed && (Current is { Resolved: false } || HasBattleRewardScreen)
                 ? BeforeVisitCheckpoint ?? CaptureProgressCheckpoint() : CaptureProgressCheckpoint();
 
@@ -468,6 +471,9 @@ namespace RaidPartyManager.Run
                 saved.HasShopVisit = true;
                 saved.ShopVisit = new ShopVisitCheckpoint
                 {
+                    HasTavernHand = Current.Tavern?.HasPlayed == true,
+                    Tavern = Current.Tavern?.Capture(),
+                    TavernOpponents = Current.Tavern?.OpponentIds.ToArray(),
                     Commissions = Current.Commissions.Select(job => job.Id).ToArray(),
                     Stock = Current.Stock.Select(offer => new ShopOfferCheckpoint
                         { Item = offer.Item.Id, Price = offer.ListedPrice, Sold = offer.Sold, UsesRosterDiscount = offer.UsesRosterDiscount }).ToArray(),
@@ -660,6 +666,7 @@ namespace RaidPartyManager.Run
                     BrokerRefusals = Math.Clamp(shop.BrokerRefusals, 0, BrokerPatience),
                     BrokerCounter = Math.Max(0, shop.BrokerCounter), BrokerMember = shop.BrokerMember,
                     BrokerLastAsk = Math.Max(0, shop.BrokerLastAsk),
+                    Tavern = shop.HasTavernHand ? TavernGames.Restore(party, shop.Tavern) : null,
                     Commissions = TownCommission.RestoreBoard(shop.Commissions, run.random),
                     ShopRecruitment = recruitment, Rested = shop.Rested, Message = shop.Message ?? "",
                     Stock = AdventureShopOffer.FillStock(shop.Stock.Select(offer => new AdventureShopOffer(items[offer.Item],
@@ -688,6 +695,10 @@ namespace RaidPartyManager.Run
                 }
                 else
                     RollTownRecruitSpecials(run.Current, new Random(saved.Seed));
+                if (run.Current.Tavern != null && shop.TavernOpponents?.Length == TavernHoldem.SeatCount - 1 &&
+                    shop.TavernOpponents.Distinct().Count() == TavernHoldem.SeatCount - 1 &&
+                    shop.TavernOpponents.All(id => !string.IsNullOrEmpty(id) && byId.ContainsKey(id)))
+                    run.Current.Tavern.OpponentIds = Array.AsReadOnly(shop.TavernOpponents.ToArray());
                 run.Current.UsedServices.UnionWith(shop.UsedServices);
             }
             else if (saved.FinishVisit)
@@ -1451,28 +1462,43 @@ namespace RaidPartyManager.Run
         }
 
         public bool CanUseTown(TownService service) => Current?.Kind == NodeKind.Town && !Current.Resolved &&
-            (service is TownService.Recruit or TownService.Shop or TownService.Quest ||
+            (service is TownService.Recruit or TownService.Shop or TownService.Tavern ||
                 service == TownService.Camp && !Current.Rested && !Current.UsedServices.Contains(TownService.Camp));
+
+        public bool HasTavernWager => Current?.Tavern?.HasPlayed == true;
+        public TavernGame? ActiveTavernHand => Current?.Tavern?.ActiveGame;
+
+        public TavernGames OpenTavern()
+        {
+            if (!CanUseTown(TownService.Tavern)) return null;
+            var games = Current.Tavern ??= new TavernGames(Party);
+            if (games.OpponentIds.Count != 0) return games;
+            var tableRandom = new Random();
+            var owned = Party.Members.Select(member => member.Character.Id).ToHashSet();
+            games.OpponentIds = Array.AsReadOnly(roster.OrderBy(character => owned.Contains(character.Id))
+                .ThenBy(_ => tableRandom.Next()).Select(character => character.Id).Distinct().Take(TavernHoldem.SeatCount - 1).ToArray());
+            return games;
+        }
 
         public int CommissionReward(TownCommission job) => job.Gold + 2 * Party.Members.Where(m => m.Health > 0).Sum(m => m.TraitCount(PlayerTrait.Contractor));
         public int TownQuestGold => !QuestActive ? 0 : commissionGold > 0 ? commissionGold : CommissionReward(Commission);
 
         public bool AcceptCommission(string id)
         {
-            if (QuestActive || !CanUseTown(TownService.Quest)) return false;
+            if (QuestActive || !CanUseTown(TownService.Tavern)) return false;
             var job = Current.Commissions.FirstOrDefault(offer => offer.Id == id);
             if (job == null) return false;
             Commission = job;
             QuestProgress = 0;
             commissionGold = CommissionReward(job);
             Current.Message = $"已接下「{job.Title}」。{job.Objective}后，可回任意城镇领取 {commissionGold} 金币。";
-            Current.UsedServices.Add(TownService.Quest);
+            Current.UsedServices.Add(TownService.Tavern);
             return true;
         }
 
         public bool ClaimCommission()
         {
-            if (!CanUseTown(TownService.Quest) || !QuestActive || QuestProgress < Commission.Target) return false;
+            if (!CanUseTown(TownService.Tavern) || !QuestActive || QuestProgress < Commission.Target) return false;
             int payout = TownQuestGold;
             if (payout > int.MaxValue - Party.Gold) return false;
             Party.AddGold(payout);
@@ -1480,12 +1506,12 @@ namespace RaidPartyManager.Run
             Commission = null;
             QuestProgress = commissionGold = 0;
             Current.Commissions = TownCommission.Draw(random);
-            Current.UsedServices.Add(TownService.Quest);
+            Current.UsedServices.Add(TownService.Tavern);
             return true;
         }
 
         public bool TownQuest() => QuestActive ? ClaimCommission() :
-            CanUseTown(TownService.Quest) && AcceptCommission(Current.Commissions[0].Id);
+            CanUseTown(TownService.Tavern) && AcceptCommission(Current.Commissions[0].Id);
 
         private IReadOnlyList<CharacterDefinition> DrawTownRecruits()
         {
@@ -1564,7 +1590,7 @@ namespace RaidPartyManager.Run
 
         public bool Leave()
         {
-            if (Current == null || Current.Battle != null && !Current.Battle.Settled ||
+            if (Current == null || ActiveTavernHand.HasValue || Current.Battle != null && !Current.Battle.Settled ||
                 Current.Battle?.RegularEquipment is { PicksRemaining: > 0 } ||
                 Current.Kind == NodeKind.TreasureChest && !Current.Resolved && !IsInspection)
                 return false;

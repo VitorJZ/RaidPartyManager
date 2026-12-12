@@ -47,8 +47,9 @@ namespace RaidPartyManager.Presentation
                 button.SetEnabled(false);
                 button.tooltip = run.AuctionNameAt(i) + " · " + run.AuctionPriceAt(i) + " 金币";
                 var price = PrototypeStyle.Text(button.tooltip, 14, new Color32(249,222,168,255));
+                price.AddToClassList("toy-inset");
+                price.AddToClassList("adventure-case-price");
                 price.pickingMode = PickingMode.Ignore;
-                price.style.backgroundColor = (Color)new Color32(61,40,32,245);
                 price.style.unityTextAlign = TextAnchor.MiddleCenter;
                 price.style.position = Position.Absolute;
                 price.style.left = price.style.right = 0;

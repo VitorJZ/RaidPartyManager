@@ -41,6 +41,7 @@ namespace RaidPartyManager.Presentation
             PrototypeStyle.Fill(view);
             view.style.overflow = Overflow.Hidden;
             arrow = Sprite("battle-piercing-arrow", projectile);
+            MiniatureEffects.Accent(arrow);
             view.Add(arrow);
 
             particles = new Image[particle == null ? 0 : ParticleCount];

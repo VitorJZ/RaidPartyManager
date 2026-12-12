@@ -52,7 +52,8 @@ namespace RaidPartyManager.Tests
         [Serializable]
         class Reply
         {
-            public string status, token, error, resume;
+            public string status, token, error, resume, stream, streamStatus, audienceUrl, audienceQr, inviteNetwork;
+            public bool hasLanInvite, hasWanInvite;
             public Desk desk;
             public Audience audience;
             public Avatar[] avatars;
@@ -132,7 +133,8 @@ namespace RaidPartyManager.Tests
             element.SendEvent(evt);
         }
 
-        IEnumerator Pair(string scene = "Town")
+        string lanAddress, wanAddress;
+        IEnumerator Pair(string scene = "Town", bool openBoth = false, bool managerOnWan = false)
         {
             yield return SceneManager.LoadSceneAsync(scene);
             yield return null;
@@ -156,8 +158,26 @@ namespace RaidPartyManager.Tests
             Assert.That(code.image, Is.Not.EqualTo(managerCode));
             role.index = 0;
             Assert.That(code.image, Is.EqualTo(managerCode));
-            address = pair.Q<Label>("immersive-network-status").text.Split(' ').Last();
-            yield return Send("confirm", Field("managerInvite"));
+            lanAddress = address = pair.Q<Label>("immersive-network-status").text.Split(' ').Last();
+            if (openBoth)
+            {
+                // A loopback origin exercises the tunnel's real HTTP listener without provisioning a public URL.
+                const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+                var roomType = room.GetType();
+                var endpoint = roomType.GetField("remoteServer", fields);
+                var remote = Activator.CreateInstance(endpoint.FieldType, fields, null, new object[] { IPAddress.Loopback,
+                    Resources.Load<TextAsset>("ImmersiveController").text, roomType.GetField("pngs", fields).GetValue(room),
+                    Resources.Load<TextAsset>("StageHlsPlayer").bytes, true }, null);
+                endpoint.SetValue(room, remote);
+                wanAddress = (string)endpoint.FieldType.GetProperty("Address", fields).GetValue(remote);
+                roomType.GetMethod("PublishRemoteInvites", fields).Invoke(room, new object[] { new Uri(wanAddress) });
+                pair.Q<DropdownField>("immersive-network").index = 1;
+                Assert.That(code.image, Is.Not.EqualTo(managerCode));
+                pair.Q<DropdownField>("immersive-network").index = 0;
+                Assert.That(code.image, Is.EqualTo(managerCode));
+            }
+            if (managerOnWan) address = wanAddress;
+            yield return Send("confirm", Field(managerOnWan ? "remoteManagerInvite" : "managerInvite"));
             Assert.AreEqual("manager", reply.status, reply.error);
             manager = reply.token;
             Assert.IsNull(root.Q("immersive-pairing"));
@@ -194,6 +214,177 @@ namespace RaidPartyManager.Tests
         }
 
         Control Find(string label) => reply.desk.controls.FirstOrDefault(c => c.label == label && !c.disabled);
+
+        static readonly bool[] BothManagerNetworks = { false, true };
+        [UnityTest]
+        public IEnumerator MixedNetworksShareManagerInvitationsAndSeats([ValueSource(nameof(BothManagerNetworks))] bool managerOnWan)
+        {
+            yield return Pair(openBoth: true, managerOnWan: managerOnWan);
+            string managerAddress = address;
+            yield return Send("invite", manager);
+            Assert.AreEqual(managerOnWan ? "wan" : "lan", reply.inviteNetwork);
+            Assert.IsTrue(reply.hasWanInvite && reply.hasLanInvite);
+            string firstQr = reply.audienceQr;
+            yield return Send("invite", manager, text: managerOnWan ? "lan" : "wan");
+            Assert.AreNotEqual(firstQr, reply.audienceQr);
+            string localGuest = null;
+            foreach (var network in new[] { "lan", "wan" })
+            {
+                address = managerAddress;
+                yield return Send("invite", manager, text: network);
+                address = network == "lan" ? lanAddress : wanAddress;
+                string link = reply.audienceUrl;
+                StringAssert.StartsWith(address + "/#a.", link);
+                string invitation = new Uri(link).Fragment.Substring(3);
+                yield return Send("cast", invitation);
+                yield return Send("join", invitation, viewerId: network, avatar: reply.avatars[0].key);
+                string guest = reply.token;
+                yield return Send("seat", guest, seat: 1);
+                if (network == "lan") { Assert.AreEqual(1, reply.audience.seat); localGuest = guest; }
+                else
+                {
+                    Assert.AreEqual("error", reply.status);
+                    yield return Send("seat", guest, seat: 2);
+                    Assert.AreEqual(2, reply.audience.online.Length);
+                }
+            }
+            address = lanAddress;
+            yield return Send("state", localGuest);
+            Assert.AreEqual(2, reply.audience.online.Single(g => g.viewerId == "wan").seat);
+            address = managerAddress;
+            yield return State();
+            Assert.AreEqual("manager", reply.status);
+        }
+
+        [UnityTest]
+        public IEnumerator StreamStartsWithManagerAndOnlyEightAdmittedViewersCanWatch()
+        {
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null || Application.isEditor && Application.isBatchMode)
+                Assert.Ignore("舞台画面测试需要运行中的游戏窗口");
+            yield return Pair();
+            float deadline = Time.realtimeSinceStartup + 18;
+            while (string.IsNullOrEmpty(reply.stream) && Time.realtimeSinceStartup < deadline)
+            {
+                yield return new WaitForSecondsRealtime(.15f);
+                yield return State();
+            }
+            Assert.IsNotEmpty(reply.stream, reply.streamStatus);
+            var managerUrl = reply.stream;
+            using var client = new WebClient { Proxy = null };
+            StringAssert.Contains("#EXT-X-MAP", client.DownloadString(address + managerUrl));
+            string invitation = Field("guestInvite");
+            yield return Send("cast", invitation);
+            string avatar = reply.avatars[0].key, first = null, firstMedia = null;
+            for (int i = 0; i < 8; i++)
+            {
+                yield return Send("join", invitation, viewerId: "观众" + i, avatar: avatar);
+                Assert.AreEqual("audience", reply.status);
+                Assert.IsNotEmpty(reply.stream);
+                Assert.AreNotEqual(managerUrl, reply.stream);
+                if (i == 0) { first = reply.token; firstMedia = reply.stream; }
+            }
+            yield return Send("join", invitation, viewerId: "第九位", avatar: avatar);
+            Assert.AreEqual("audience", reply.status);
+            Assert.IsTrue(string.IsNullOrEmpty(reply.stream));
+            StringAssert.Contains("直播席已满", reply.streamStatus);
+            string waitingViewer = reply.token;
+            var init = client.DownloadData(new Uri(new Uri(address + firstMedia), "init.mp4"));
+            StringAssert.Contains("avc1", Encoding.ASCII.GetString(init));
+            StringAssert.Contains("mp4a", Encoding.ASCII.GetString(init));
+            yield return Send("leave", first);
+            var refused = Assert.Throws<WebException>(() => client.DownloadData(address + firstMedia));
+            Assert.AreEqual(HttpStatusCode.Forbidden, ((HttpWebResponse)refused.Response).StatusCode);
+            Assert.IsNotEmpty(client.DownloadData(address + managerUrl));
+            yield return Send("state", waitingViewer);
+            Assert.IsNotEmpty(reply.stream);
+            Assert.IsNotEmpty(client.DownloadData(address + reply.stream));
+        }
+
+        [UnityTest]
+        public IEnumerator InteractiveModeHostsAudienceWhileTheComputerControlsTheGame()
+        {
+            yield return SceneManager.LoadSceneAsync("Town");
+            yield return new WaitForSecondsRealtime(2);
+            root = UnityEngine.Object.FindAnyObjectByType<DockTown>().GetComponent<UIDocument>().rootVisualElement;
+            Press(root.Q("open-settings"));
+            Press(root.Q("settings-interactive"));
+            var pair = root.Q("immersive-pairing");
+            Assert.NotNull(pair);
+            room = GameObject.Find("互动模式").GetComponent<MonoBehaviour>();
+            var status = pair.Q<Label>("immersive-network-status").text;
+            if (status.Contains("未找到局域网地址")) Assert.Ignore("测试主机需要可用的局域网地址");
+            Assert.IsNull(pair.Q("immersive-role"));
+            Assert.IsNull(Field("managerInvite"));
+            Assert.IsNull(Field("manager"));
+            Assert.NotNull(pair.Q<Image>("immersive-invite-qr").image);
+            Assert.NotNull(room.GetComponent("StageBroadcast"));
+            address = status.Split(' ').Last();
+            string invite = Field("guestInvite");
+
+            yield return Send("confirm", invite);
+            Assert.AreEqual("error", reply.status);
+            yield return Send("cast", invite);
+            var avatar = reply.avatars[0];
+            yield return Send("join", invite, viewerId: "互动观众", avatar: avatar.key);
+            Assert.AreEqual("audience", reply.status);
+            Assert.That(reply.desk?.page, Is.Null.Or.Empty);
+            Assert.That(reply.desk?.controls, Is.Null.Or.Empty);
+            viewer = reply.token;
+            yield return Send("act", viewer, new Control { id = 1, label = "队伍编辑" });
+            Assert.AreEqual("error", reply.status);
+
+            Press(pair.Q("close-interactive-invite"));
+            yield return new WaitForSecondsRealtime(.45f);
+            Assert.IsFalse(root.panel.visualTree.ClassListContains("immersive-stage"));
+            Assert.That(root.Q("town-content").resolvedStyle.opacity, Is.GreaterThan(.99f));
+            Press(root.Q("open-town-editor"));
+            Assert.NotNull(root.Q("party-editor"));
+            Press(root.Q("back-party-editor"));
+            yield return Send("seat", viewer, seat: 1);
+            Assert.AreEqual(1, reply.audience.seat);
+            yield return Send("say", viewer, text: "电脑端开打");
+            Assert.That(reply.audience.messages.Any(line => line.text == "电脑端开打"), Is.True);
+            Assert.That(root.panel.visualTree.Q("audience-danmaku"), Is.Not.Null);
+            if (!Application.isBatchMode && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
+            {
+                float streamDeadline = Time.realtimeSinceStartup + 18;
+                while (string.IsNullOrEmpty(reply.stream) && Time.realtimeSinceStartup < streamDeadline)
+                {
+                    yield return new WaitForSecondsRealtime(.15f);
+                    yield return Send("state", viewer);
+                }
+                Assert.IsNotEmpty(reply.stream, reply.streamStatus);
+                using var client = new WebClient { Proxy = null };
+                StringAssert.Contains("#EXT-X-MAP", client.DownloadString(address + reply.stream));
+            }
+
+            Press(root.Q("town-service-Tavern"));
+            float deadline = Time.realtimeSinceStartup + 10;
+            while (SceneManager.GetActiveScene().name != "Tavern" && Time.realtimeSinceStartup < deadline)
+                yield return null;
+            Assert.AreEqual("Tavern", SceneManager.GetActiveScene().name);
+            yield return new WaitForSecondsRealtime(2);
+            root = UnityEngine.Object.FindAnyObjectByType<TavernRoom>().GetComponent<UIDocument>().rootVisualElement;
+            Assert.That(root.Q("tavern-content").resolvedStyle.opacity, Is.GreaterThan(.99f));
+            yield return Send("state", viewer);
+            Assert.AreEqual("audience", reply.status);
+            Assert.AreEqual(1, reply.audience.seat);
+
+            Press(root.Q("open-settings"));
+            Press(root.Q("settings-interactive"));
+            pair = root.Q("immersive-pairing");
+            Assert.NotNull(pair);
+            Assert.AreEqual(invite, Field("guestInvite"), "Reopening settings should preserve the invite and its viewers.");
+            yield return Send("leave", viewer);
+            Assert.AreEqual("ended", reply.status);
+            yield return Send("cast", invite);
+            Assert.AreEqual("cast", reply.status, "The last viewer leaving should not end the room.");
+            Press(pair.Q("end-interactive"));
+            yield return null;
+            Assert.IsNull(GameObject.Find("互动模式"));
+            Assert.IsNull(root.panel.visualTree.Q("audience-danmaku"));
+        }
+
         [UnityTest]
         public IEnumerator ManagerOpensPagesOnPhoneAndRestoresStageAfterDisconnect()
         {
@@ -216,20 +407,48 @@ namespace RaidPartyManager.Tests
             yield return Act(Find("返回"));
             yield return null;
             yield return State();
-            var quest = Find("委托");
-            Assert.NotNull(quest);
-            yield return Act(quest);
-            yield return null;
+            var tavern = Find("酒馆");
+            Assert.NotNull(tavern);
+            yield return Act(tavern);
+            yield return WaitForDeskPage("tavern-room", "德州扑克");
+            Assert.AreEqual("Tavern", SceneManager.GetActiveScene().name);
+            var document = UnityEngine.Object.FindAnyObjectByType<TavernRoom>().GetComponent<UIDocument>().rootVisualElement;
+            Assert.Zero(document.Q("tavern-content").resolvedStyle.opacity);
+            Vector3 wide = Camera.main.transform.position;
+            yield return Act(Find("德州扑克"));
+            yield return WaitForDeskPage("tavern-holdem-table", "付盲注并发牌");
+            Assert.That(Camera.main.transform.position.z, Is.GreaterThan(wide.z + 4));
+            yield return Act(Find("付盲注并发牌"));
             yield return State();
-            Assert.AreEqual("town-quest-board", reply.desk.page);
-            Assert.That(reply.desk.controls.Count(c => c.kind == "button" && !c.disabled), Is.GreaterThanOrEqualTo(2));
-            Assert.Zero(root.Q("town-content").resolvedStyle.opacity);
-            Assert.AreEqual(town, SceneManager.GetActiveScene());
+            Assert.That(reply.desk.controls.Any(c => c.kind == "note" && c.label.Contains("盖牌")));
+            Assert.That(reply.desk.controls.Count(c => c.kind == "note" &&
+                (c.label.Contains("盖牌") || c.label.Contains("弃牌"))), Is.EqualTo(3));
+            Assert.That(reply.desk.controls.Any(c => c.kind == "note" && c.label.Contains("金币")));
+            yield return Act(Find("离桌"));
+            yield return State();
+            yield return Act(Find("确认离桌"));
+            yield return WaitForDeskPage("tavern-room", "德州扑克");
+            Assert.That(Vector3.Distance(Camera.main.transform.position, wide), Is.LessThan(.01f));
+            Assert.That(reply.desk.controls.Any(c => c.kind == "town-return" && c.label == "返回城镇"));
             yield return Send("leave", manager);
             yield return null;
             Assert.AreEqual("ended", reply.status);
-            Assert.That(root.Q("town-content").resolvedStyle.opacity, Is.GreaterThan(.99f));
-            Assert.False(root.panel.visualTree.ClassListContains("immersive-stage"));
+            Assert.That(document.Q("tavern-content").resolvedStyle.opacity, Is.GreaterThan(.99f));
+            Assert.False(document.panel.visualTree.ClassListContains("immersive-stage"));
+        }
+
+        private IEnumerator WaitForDeskPage(string expected, string readyButton)
+        {
+            float deadline = Time.realtimeSinceStartup + 12;
+            do
+            {
+                yield return State();
+                if (reply.desk?.page == expected &&
+                    reply.desk.controls.Any(control => !control.disabled && control.label == readyButton))
+                    yield break;
+                yield return null;
+            } while (Time.realtimeSinceStartup < deadline);
+            Assert.Fail($"手机面板未就绪：{expected} / {readyButton}，当前页 {reply.desk?.page}");
         }
 
         [UnityTest]

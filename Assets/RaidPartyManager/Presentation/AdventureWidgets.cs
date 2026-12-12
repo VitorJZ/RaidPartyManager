@@ -10,6 +10,23 @@ namespace RaidPartyManager.Presentation
 {
     internal static class AdventureWidgets
     {
+        internal static VisualElement PlaceHeading(string text, int size, string emblem)
+        {
+            // A Label with a child badge loses its text measurement in UI Toolkit.
+            var title = new VisualElement { pickingMode = PickingMode.Ignore };
+            title.AddToClassList("adventure-place");
+            title.AddToClassList("toy-inset");
+            var caption = PrototypeStyle.Text(text, size, PrototypeStyle.Accent);
+            caption.style.whiteSpace = WhiteSpace.NoWrap;
+            caption.pickingMode = PickingMode.Ignore;
+            title.Add(caption);
+            var badge = new VisualElement { pickingMode = PickingMode.Ignore };
+            badge.AddToClassList("adventure-place-badge");
+            badge.AddToClassList(emblem);
+            title.Add(badge);
+            return title;
+        }
+
         private static void Note(VisualElement parent, VisualElement element)
         {
             if (parent is EventChoiceRack rack) rack.Note(element);
@@ -57,7 +74,9 @@ namespace RaidPartyManager.Presentation
                 if (caption.HasValue)
                 {
                     var clue = PrototypeStyle.Text(caption.Value.Description, 14);
-                    clue.style.backgroundColor = PrototypeStyle.PanelColor;
+                    clue.AddToClassList("rpm-caption");
+                    clue.AddToClassList("toy-inset");
+                    clue.AddToClassList("adventure-clue");
                     clue.style.position = Position.Absolute;
                     clue.style.paddingLeft = clue.style.paddingRight = 8;
                     var bounds = window.WorldToLocal(button.worldBound);
@@ -113,6 +132,7 @@ namespace RaidPartyManager.Presentation
         {
             CharacterCodexProgress.Record(character);
             var button = Action(parent, character.Name + "  ·  " + AdventureFlow.ProfessionName(character.Profession), name, click, enabled);
+            if (parent is not EventChoiceRack) button.AddToClassList("adventure-character-choice");
             var image = new Image { image = content.PortraitFor(character.Id), scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
             image.style.width = 48; image.style.height = 62;
             button.style.flexDirection = FlexDirection.RowReverse;

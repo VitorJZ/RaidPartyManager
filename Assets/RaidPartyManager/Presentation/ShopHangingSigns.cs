@@ -34,7 +34,7 @@ namespace RaidPartyManager.Presentation
                     TownSignWorldWidth, TownSignWorldHeight, PlankDepth, "Shop sign braided line", RopeThickness);
                 // The emblem keeps the panel sign's proportion: 44 of its 58 pixels, just proud of the carved panel.
                 float emblem = TownSignWorldHeight * 44f / HangingSign.TownSignHeight;
-                sign.Paint(Part(Flat("Route emblem", Vector3.zero, emblem, emblem, artwork), sign.Board,
+                sign.Paint(Part(Flat("Route emblem", Vector3.zero, emblem, emblem, artwork, Surface.PaperProp), sign.Board,
                     new Vector3(0, 0, -PlankDepth / 2 - .009f)), Color.white);
                 foreach (var (part, _) in sign.Painted) Dressing.Flown.Add(part);
                 foreach (var rope in sign.Ropes) Dressing.Flown.Add(rope);

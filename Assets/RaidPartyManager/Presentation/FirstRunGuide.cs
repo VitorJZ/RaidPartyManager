@@ -55,6 +55,7 @@ namespace RaidPartyManager.Presentation
         {
             var hint = PrototypeStyle.Text("", 14, PrototypeStyle.Accent);
             hint.name = "party-guide-hint";
+            hint.AddToClassList("toy-inset");
             hint.pickingMode = PickingMode.Ignore;
             hint.style.flexGrow = 1;
             hint.style.flexBasis = 0;
@@ -112,7 +113,7 @@ namespace RaidPartyManager.Presentation
 
         private static void Paper(VisualElement element, int pinSide)
         {
-            element.style.backgroundImage = MainMenuBoard.Load("MenuNoteTorn");
+            ChildrenInterface.Paint(element, MainMenuBoard.Load("MenuNoteTorn"));
             element.style.unitySliceLeft = pinSide;
             element.style.unitySliceRight = element.style.unitySliceTop = element.style.unitySliceBottom = 34;
             element.style.unitySliceScale = .5f;
@@ -143,6 +144,7 @@ namespace RaidPartyManager.Presentation
         private static Button NoteButton(string text, string name, Action click)
         {
             var button = PrototypeStyle.Button(text, name, click);
+            button.AddToClassList("toy-gold");
             button.style.flexShrink = 0;
             button.style.fontSize = 15;
             button.style.unityFontStyleAndWeight = FontStyle.Bold;
