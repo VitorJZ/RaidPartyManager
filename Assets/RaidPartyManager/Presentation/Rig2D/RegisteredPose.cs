@@ -407,8 +407,9 @@ namespace RaidPartyManager.Presentation
             float a = V.Distance(shoulder, elbow), b = V.Distance(elbow, wrist);
             float length = Math.Max(.01f, V.Distance(start, end));
             V unit = (end - start) / length;
-            float along = (length * length + a * a - b * b) / (2 * length);
-            if (length > a + b || length < Math.Abs(a - b)) along = length * a / Math.Max(1, a + b);
+            float reach = Math.Max(.01f, Math.Max(Math.Abs(a - b), Math.Min(a + b, length)));
+            float along = (reach * reach + a * a - b * b) / (2 * reach);
+            along = Math.Max(-a, Math.Min(a, along));
             float heightAtElbow = (float)Math.Sqrt(Math.Max(0, a * a - along * along));
             V restLine = wrist - shoulder, restArm = elbow - shoulder;
             float side = restLine.X * restArm.Y - restLine.Y * restArm.X >= 0 ? 1 : -1;
