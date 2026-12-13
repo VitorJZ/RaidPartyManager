@@ -32,7 +32,7 @@ namespace RaidPartyManager.Presentation
             this.leave = leave;
             name = table == TavernGame.Blackjack ? "tavern-blackjack-table" : "tavern-holdem-table";
             PrototypeStyle.Fill(this);
-            AddToClassList("phone-page");
+            AddToClassList("retro-page");
             pickingMode = PickingMode.Ignore;
 
             actions = new VisualElement();
@@ -272,7 +272,6 @@ namespace RaidPartyManager.Presentation
 
         internal sealed class CardRow : Label
         {
-            internal string DeskText => text;
 
             internal CardRow(string title, IReadOnlyList<PlayingCard> cards, int hidden)
             {

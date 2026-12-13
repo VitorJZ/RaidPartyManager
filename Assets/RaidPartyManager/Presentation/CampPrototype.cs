@@ -57,7 +57,6 @@ namespace RaidPartyManager.Presentation
             header.style.position = Position.Absolute;
             header.style.top = RunTopBar.Height + 7;
             header.style.left = header.style.right = 22;
-            header.AddToClassList("phone-interface");
             header.style.alignItems = Align.Center;
             header.pickingMode = PickingMode.Ignore;
             var title = AdventureWidgets.PlaceHeading("营地", 24, "adventure-compass");

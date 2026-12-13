@@ -97,6 +97,64 @@ namespace RaidPartyManager.Tests
         }
 
         [Test]
+        public void FusionBatchChecksTotalAndSlotsBeforeConsumingAnything()
+        {
+            var run = MakeRun();
+            run.AddGold(100);
+            var worn = run.Inventory.Single();
+            run.AddEquipment(Armor);
+            var book = new SkillBookDefinition("cry", "咆哮", "", SkillRequirement.None, 1, 2, SkillEffect.WarCry)
+                .WithQuality(ItemQuality.Gold);
+            run.AddEquipment(book);
+            run.AddEquipment(book);
+            Assert.That(run.TryEquip("a", 0, worn.Id), Is.True);
+            var batch = run.FusionRecipes().ToArray();
+            var before = run.Inventory.Concat(run.SkillBooks).ToArray();
+            int balance = run.Gold;
+            Assert.That(run.TryFuseBatchFromWallet(batch, 69, out var rejected, out var fee), Is.False);
+            Assert.That(rejected, Is.Empty);
+            Assert.That(fee, Is.Zero);
+            Assert.That(run.TryFuseBatch(new[] { batch[0], batch[0] }, out _), Is.False);
+            Assert.That(run.TryEquip("b", 1, worn.Id), Is.True);
+            Assert.That(run.TryFuseBatch(batch.Reverse().ToArray(), out _), Is.False);
+            Assert.That(run.Inventory.Concat(run.SkillBooks), Is.EqualTo(before));
+            Assert.That(run.Gold, Is.EqualTo(balance));
+
+            var fresh = run.FusionRecipes().ToArray();
+            Assert.That(run.TryFuseBatch(fresh, out var products), Is.True);
+            Assert.That(products.Select(p => p.Definition.Id), Is.EqualTo(fresh.Select(r => r.Product.Id)));
+            Assert.That(products.Select(p => p.Definition.Quality), Is.EqualTo(new[] { ItemQuality.Gold, ItemQuality.Diamond }));
+            Assert.That(run.Members[1].EquipmentIds[1], Is.EqualTo(products[0].Id));
+            Assert.That(run.BackpackItems.Single(), Is.SameAs(products[1]));
+            Assert.That(run.Gold, Is.EqualTo(balance - 70));
+            Assert.That(run.TryFuseBatch(fresh, out _), Is.False);
+            Assert.That(run.Gold, Is.EqualTo(balance - 70));
+        }
+
+        [Test]
+        public void FusionBatchRejectsTwoUsesOfSilkAndKeepsUnrelatedPairs()
+        {
+            var run = MakeRun();
+            run.AddGold(100);
+            run.AddEquipment(Loot);
+            var silk = run.AddEquipment(new EquipmentDefinition("silk", "血丝囊", default, effect: EquipmentEffect.SilkSac));
+            var gear = new EquipmentDefinition("third", "third", new Stats(0, 1, 0, 0));
+            run.AddEquipment(gear);
+            run.AddEquipment(gear);
+            var recipes = run.FusionRecipes().ToArray();
+            var pair = recipes.Single(r => r.Pair[1].Item.Definition == gear);
+            var substitutions = recipes.Where(r => r.Pair[1].Item == silk && r.Pair[0].Item.Definition != gear).ToArray();
+            var before = run.Inventory.ToArray();
+            Assert.That(substitutions, Has.Length.EqualTo(2));
+            Assert.That(run.TryFuseBatch(substitutions, out _), Is.False);
+            Assert.That(run.Inventory, Is.EqualTo(before));
+            Assert.That(run.TryFuseBatch(new[] { pair, substitutions[1] }, out var products), Is.True);
+            Assert.That(products.Length, Is.EqualTo(2));
+            Assert.That(run.Inventory.Contains(silk), Is.False);
+            Assert.That(run.Inventory.Contains(substitutions[0].Pair[0].Item), Is.True);
+        }
+
+        [Test]
         public void FusionOrdersEquippedCopiesByFormationThenSlotBeforeReservesAndBackpack()
         {
             var run = MakeRun();

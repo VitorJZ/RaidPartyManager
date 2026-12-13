@@ -107,6 +107,8 @@ namespace RaidPartyManager.Tests
                 button.SendEvent(send);
             }
             var toggle = host.Q<Toggle>("settings-retro-mode");
+            Assert.IsNull(host.Q("settings-immersive"));
+            Assert.IsNull(host.Q("settings-interactive"));
             Assert.That(toggle.text, Is.EqualTo("复古模式"));
             toggle.value = true;
             yield return new WaitForSecondsRealtime(.5f);
@@ -118,7 +120,7 @@ namespace RaidPartyManager.Tests
             Key(overlay, KeyCode.X);
             yield return new WaitForSecondsRealtime(.6f);
             Assert.That(host.Q("run-settings"), Is.Null);
-            Key(overlay, KeyCode.UpArrow);
+            Key(overlay, KeyCode.W);
             yield return null;
             Key(overlay, KeyCode.Z);
             yield return new WaitForSecondsRealtime(.25f);
@@ -131,12 +133,14 @@ namespace RaidPartyManager.Tests
             yield return new WaitForSecondsRealtime(.5f);
             Assert.That(host.Q("run-settings"), Is.Not.Null);
             Assert.That(Rows.Select(Name), Does.Contain("settings-quit-game"));
+            Assert.That(Rows.Select(Name), Does.Not.Contain("settings-immersive"));
+            Assert.That(Rows.Select(Name), Does.Not.Contain("settings-interactive"));
             var options = Rows;
             Assert.That(options.Where(row => Kind(row) == "toggle").Select(Label), Is.EqualTo(new[] { "复古模式" }));
             int retroIndex = Array.FindIndex(options, row => Kind(row) == "toggle");
             for (int i = 0; i < retroIndex; i++)
             {
-                Key(overlay, KeyCode.DownArrow);
+                Key(overlay, KeyCode.S);
                 yield return null;
             }
             Key(overlay, KeyCode.Z);
@@ -217,7 +221,22 @@ namespace RaidPartyManager.Tests
                     "The table rules should fit in the information panel before the deal.");
                 Assert.That(Name(Rows[(int)Field(Screen, "index")]), Does.Contain("deal"));
                 Key(overlay, KeyCode.Z);
-                yield return new WaitForSecondsRealtime(.2f);
+                yield return new WaitForSecondsRealtime(.12f);
+                Assert.That(Field(Screen, "deal"), Is.Not.Null);
+                Assert.That(Pixels(120, 151, 16, 24, 0x05), Is.GreaterThan(80), "Cards launch from a face-down deck");
+                if (game == "blackjack")
+                {
+                    var hand = games.Blackjack;
+                    int balance = games.Balance;
+                    Key(overlay, KeyCode.Z);
+                    yield return new WaitForSecondsRealtime(.15f);
+                    Assert.That(games.Blackjack, Is.SameAs(hand), "Skipping must not submit the next move");
+                    Assert.That(games.Balance, Is.EqualTo(balance));
+                }
+                else
+                    yield return new WaitForSecondsRealtime(1.45f);
+                Assert.That(Field(Screen, "deal"), Is.Null);
+                CheckFrame(overlay);
                 var notes = ((IEnumerable)Field(Screen, "notes")).Cast<string>().ToList();
                 Assert.That(notes, Is.Not.Empty);
                 Assert.That(notes.Any(note => note.IndexOfAny("♣♦♥♠".ToCharArray()) >= 0 || note.Contains("盖牌")), Is.False);
@@ -240,11 +259,95 @@ namespace RaidPartyManager.Tests
                 {
                     Assert.That(Name(Rows[(int)Field(Screen, "index")]), Is.EqualTo("tavern-keep-playing"));
                     Key(overlay, KeyCode.RightArrow);
+                    Assert.That(Name(Rows[(int)Field(Screen, "index")]), Is.EqualTo("tavern-keep-playing"));
+                    Key(overlay, KeyCode.D);
                     Key(overlay, KeyCode.Z);
                     yield return new WaitForSecondsRealtime(.2f);
                 }
                 Assert.That(Field(Screen, "page"), Is.EqualTo("tavern-room"));
             }
+        }
+
+        private static TavernGames SeededTable(int seed, int gold = 100)
+        {
+            var guest = new CharacterDefinition("guest", "guest", Profession.Warrior, Personality.Frank,
+                new Stats(1, 0, 0, 6), 1, new ActionDefinition("basic", "普攻", ActionKind.Attack, TargetRule.FrontEnemy, 0));
+            var party = new PartyRun(new[] { new PartyMemberStart("guest", guest, 1, 6) }, Array.Empty<EquipmentDefinition>(), false);
+            party.AddGold(gold);
+            return new TavernGames(party, new System.Random(seed));
+        }
+
+        private static object Sequence(string game, object before, object after) =>
+            Presentation("RetroDeal").GetMethod(game, Hidden).Invoke(null, new[] { before, after, 0f, "" });
+
+        private static (int launch, int flip) Motion(object deal, int seat, int index) =>
+            ((int, int))Presentation("RetroDeal").GetMethod("Card", Instance).Invoke(deal, new object[] { seat, index });
+
+        [Test]
+        public void BlackjackAddsOnlyTheNewCardAndRevealsTheHoleBeforeDealerDraws()
+        {
+            var table = SeededTable(41);
+            Assert.That(table.DealBlackjack(1), Is.True);
+            var opening = table.Blackjack;
+            Assert.That(Motion(Sequence("Blackjack", null, opening), 1, 1).flip, Is.EqualTo(-1));
+            Assert.That(table.PlayBlackjack(BlackjackAction.Hit), Is.True);
+            var hit = table.Blackjack;
+            var draw = Sequence("Blackjack", opening, hit);
+            Assert.That(Motion(draw, 0, 1), Is.EqualTo((-1, -1)));
+            Assert.That(Motion(draw, 0, 2).flip, Is.GreaterThan(0));
+            Assert.That(Motion(draw, 1, 1).flip, Is.EqualTo(-1));
+            Assert.That(table.PlayBlackjack(BlackjackAction.Stand), Is.True);
+            var finish = Sequence("Blackjack", hit, table.Blackjack);
+            Assert.That(Motion(finish, 1, 1), Is.EqualTo((-1, 0)));
+            Assert.That(Motion(finish, 1, 2).launch, Is.GreaterThan(0));
+            Assert.That(Motion(finish, 1, 3).launch, Is.GreaterThan(Motion(finish, 1, 2).flip));
+        }
+
+        [TestCase(17, 100)]
+        [TestCase(45, 2)]
+        public void HoldemRevealsEachStreetInOrderAndKeepsFoldedHandsHidden(int seed, int gold)
+        {
+            var table = SeededTable(seed, gold);
+            Assert.That(table.DealHoldem(), Is.True);
+            while (table.ActiveGame.HasValue)
+            {
+                var before = table.Holdem;
+                Assert.That(table.PlayHoldem(before.ToCall > 0 ? PokerAction.Call : PokerAction.Check), Is.True);
+                var after = table.Holdem;
+                var deal = Sequence("Holdem", before, after);
+                if (deal == null)
+                {
+                    Assert.That(after.Board.Count, Is.EqualTo(before.Board.Count));
+                    Assert.That(after.Result, Is.EqualTo(TableResult.Playing));
+                    continue;
+                }
+                int last = -1;
+                for (int i = 0; i < after.Board.Count; i++)
+                {
+                    var card = Motion(deal, TavernHoldem.SeatCount, i);
+                    if (i < before.Board.Count) Assert.That(card, Is.EqualTo((-1, -1)));
+                    else
+                    {
+                        Assert.That(card.flip, Is.GreaterThan(last));
+                        last = card.flip;
+                    }
+                }
+                for (int seat = 1; seat < TavernHoldem.SeatCount; seat++)
+                {
+                    var other = after.Opponent(seat - 1);
+                    var first = Motion(deal, seat, 0);
+                    var second = Motion(deal, seat, 1);
+                    if (other.Folded || after.Result == TableResult.Playing)
+                        Assert.That((first.flip, second.flip), Is.EqualTo((-1, -1)));
+                    else if (other.Hand.HasValue)
+                    {
+                        Assert.That(first.flip, Is.GreaterThan(last));
+                        Assert.That(second.flip, Is.GreaterThan(first.flip));
+                        last = second.flip;
+                    }
+                }
+            }
+            Assert.That(table.Holdem.Board.Count, Is.EqualTo(5));
         }
 
         [TestCase("MainMenu", "EventSelect", "Fade")]
@@ -474,6 +577,144 @@ namespace RaidPartyManager.Tests
         }
 
         [UnityTest]
+        public IEnumerator SidePanelClicksUseTheSameCommandsAsTheKeyboard()
+        {
+            Mode.SetValue(null, true);
+            yield return SceneManager.LoadSceneAsync("MainMenu");
+            yield return new WaitForSecondsRealtime(.7f);
+            var menu = Object.FindAnyObjectByType<PrototypeSceneMenu>().GetComponent<UIDocument>().rootVisualElement;
+            var overlay = menu.panel.visualTree.Q("retro-screen");
+            var guide = Screen.GetType().GetMethod("GuideKey", Instance);
+            KeyCode GuideKey(int x, int y) => (KeyCode)guide.Invoke(Screen, new object[] { x, y });
+            Assert.That(GuideKey(10, 50), Is.EqualTo(KeyCode.W));
+            Assert.That(GuideKey(28, 50), Is.EqualTo(KeyCode.S));
+            Key(overlay, KeyCode.M);
+            yield return new WaitForSecondsRealtime(.2f);
+            Assert.That(Field(Screen, "page"), Is.EqualTo("stage"));
+            int settings = Array.FindIndex(Rows, row => Name(row) == "open-settings");
+            Assert.That(settings, Is.InRange(0, 4));
+            var panel = overlay.Q<Image>("retro-shortcuts").worldBound;
+            var point = new Vector2(panel.center.x, panel.y + (50 + 19 * settings) * panel.height / 240);
+            using (var click = PointerDownEvent.GetPooled(new Event { type = EventType.MouseDown, mousePosition = point, button = 0 }))
+            {
+                click.target = overlay;
+                overlay.SendEvent(click);
+            }
+            yield return new WaitForSecondsRealtime(.3f);
+            Assert.That(Field(Screen, "page"), Is.EqualTo("run-settings"));
+            string music = (string)Field(Rows[1], "value");
+            Key(overlay, KeyCode.Alpha2);
+            Assert.That(Field(Screen, "index"), Is.EqualTo(1));
+            Key(overlay, KeyCode.LeftArrow);
+            yield return new WaitForSecondsRealtime(.2f);
+            Assert.That(Field(Rows[1], "value"), Is.EqualTo(music));
+            Key(overlay, KeyCode.C);
+            yield return new WaitForSecondsRealtime(.2f);
+            Assert.That(Field(Screen, "page"), Is.EqualTo("run-settings"));
+            FocusRow(overlay, "settings-open-codex");
+            Key(overlay, KeyCode.Return);
+            yield return new WaitForSecondsRealtime(.3f);
+            Assert.That(Field(Screen, "page"), Is.EqualTo("character-codex"));
+            Key(overlay, KeyCode.Escape);
+            yield return new WaitForSecondsRealtime(.25f);
+            Assert.That(Field(Screen, "page"), Is.EqualTo("run-settings"));
+        }
+
+        [UnityTest]
+        public IEnumerator WideFrameAndShortcutsFollowTheVisiblePageAndPartySlots()
+        {
+            typeof(BattlePrototype).GetMethod("ResetPlaySession", Hidden).Invoke(null, null);
+            Mode.SetValue(null, true);
+            yield return SceneManager.LoadSceneAsync("Town");
+            yield return new WaitForSecondsRealtime(.5f);
+            var root = Object.FindAnyObjectByType<DockTown>().GetComponent<UIDocument>().rootVisualElement;
+            var overlay = root.panel.visualTree.Q("retro-screen");
+            CheckFrame(overlay);
+            var wide = overlay.Q("retro-wide-frame").worldBound;
+            var game = overlay.Q<Image>("retro-game").worldBound;
+            var left = overlay.Q<Image>("retro-keys");
+            var right = overlay.Q<Image>("retro-shortcuts");
+            Assert.That(wide.width / wide.height, Is.EqualTo(16f / 9f).Within(.01f));
+            Assert.That(game.width / game.height, Is.EqualTo(256f / 240f).Within(.01f));
+            Assert.That(left.worldBound.xMax, Is.EqualTo(game.xMin).Within(2));
+            Assert.That(right.worldBound.xMin, Is.EqualTo(game.xMax).Within(2));
+            Assert.That(right.image.filterMode, Is.EqualTo(FilterMode.Point));
+
+            int Cursor() => (int)Field(Screen, "index");
+            int party = Array.FindIndex(Rows, row => Label(row) == "队伍编辑");
+            Assert.That(party, Is.InRange(4, 7));
+            Key(overlay, KeyCode.T);
+            yield return new WaitForSecondsRealtime(.2f);
+            Assert.That(Field(Screen, "page"), Is.EqualTo("stage"));
+            Key(overlay, KeyCode.S);
+            Assert.That(Cursor(), Is.EqualTo(1));
+            Key(overlay, KeyCode.W);
+            Assert.That(Cursor(), Is.Zero);
+            // Keep the row when possible, but clamp to the final command on a short page.
+            for (int i = 0; i < 3; i++) Key(overlay, KeyCode.S);
+            Key(overlay, KeyCode.RightArrow);
+            Assert.That(Cursor(), Is.EqualTo(Rows.Length - 1));
+            Key(overlay, KeyCode.S);
+            Assert.That(Cursor(), Is.Zero);
+            Key(overlay, KeyCode.RightArrow);
+            Assert.That(Cursor(), Is.EqualTo(4));
+            Key(overlay, KeyCode.LeftArrow);
+            Assert.That(Cursor(), Is.Zero);
+            Key(overlay, KeyCode.RightArrow);
+            Key(overlay, KeyCode.Alpha9);
+            Assert.That(Cursor(), Is.EqualTo(4));
+            Key(overlay, KeyCode.Keypad1 + (party - 4));
+            yield return new WaitForSecondsRealtime(.25f);
+            Assert.That(Field(Screen, "page"), Is.EqualTo("party-editor"));
+            Key(overlay, KeyCode.RightArrow);
+            Assert.That(Kind(Rows[Cursor()]), Is.EqualTo("portrait"));
+            Key(overlay, KeyCode.R);
+            Assert.That((IEnumerable)Field(Screen, "destinations"), Is.Empty);
+            Key(overlay, KeyCode.D);
+            Key(overlay, KeyCode.Q);
+            Assert.That((IEnumerable)Field(Screen, "destinations"), Is.Not.Empty);
+            Key(overlay, KeyCode.E);
+            int seat = (int)Field(Rows.First(row => Kind(row) == "portrait"), "seat");
+            Key(overlay, KeyCode.Alpha0 + seat);
+            yield return new WaitForSecondsRealtime(.25f);
+            Assert.That(Field(Screen, "page"), Is.EqualTo("loadout-popup"));
+            var page = root.panel.visualTree.Q<Label>("equipment-page");
+            Assert.That(page.text, Does.StartWith("1/"));
+            // Give even a randomly rolled short description a second page.
+            var lines = (IList)Field(Screen, "lines");
+            while (lines.Count < 5) lines.Add("说明");
+            int selected = Cursor();
+            Key(overlay, KeyCode.DownArrow);
+            Assert.That(Field(Screen, "leaf"), Is.EqualTo(1));
+            Key(overlay, KeyCode.PageUp);
+            Assert.That(Field(Screen, "leaf"), Is.Zero);
+            Key(overlay, KeyCode.PageDown);
+            Assert.That(Field(Screen, "leaf"), Is.EqualTo(1));
+            Key(overlay, KeyCode.UpArrow);
+            Assert.That(Field(Screen, "leaf"), Is.Zero);
+            Assert.That(Cursor(), Is.EqualTo(selected));
+            Assert.That(page.text, Does.StartWith("1/"));
+            Key(overlay, KeyCode.RightArrow);
+            yield return new WaitForSecondsRealtime(.25f);
+            Assert.That(root.panel.visualTree.Q<Label>("equipment-page").text, Does.StartWith("2/"));
+            Key(overlay, KeyCode.LeftArrow);
+            yield return new WaitForSecondsRealtime(.25f);
+            Assert.That(root.panel.visualTree.Q<Label>("equipment-page").text, Does.StartWith("1/"));
+            Key(overlay, KeyCode.F);
+            yield return new WaitForSecondsRealtime(.25f);
+            Assert.That(Rows.Any(row => Name(row) == "open-character-loadout" && (bool)Field(row, "selected")), Is.True);
+            Key(overlay, KeyCode.B);
+            yield return new WaitForSecondsRealtime(.25f);
+            Assert.That(Rows.Any(row => Label(row) == "装备" && (bool)Field(row, "selected")), Is.True);
+            Key(overlay, KeyCode.S);
+            if (Name(Rows[Cursor()]) != "open-employee-dossier") Key(overlay, KeyCode.D);
+            Assert.That(Name(Rows[Cursor()]), Is.EqualTo("open-employee-dossier"));
+            Key(overlay, KeyCode.Q);
+            yield return new WaitForSecondsRealtime(.25f);
+            Assert.That(Rows.Any(row => Name(row) == "open-employee-dossier" && (bool)Field(row, "selected")), Is.True);
+        }
+
+        [UnityTest]
         public IEnumerator TownBackKeyAlsoAsksBeforeLeavingAndAcceptsPointerInput()
         {
             Presentation("AdventureFlow").GetMethod("Reset", Hidden).Invoke(null, null);
@@ -485,6 +726,9 @@ namespace RaidPartyManager.Tests
             var click = Screen.GetType().GetMethod("Click", Instance);
             Key(overlay, KeyCode.E);
             Assert.That(Name(Field(Screen, "townExit")), Is.EqualTo("return-event-select"));
+            Key(overlay, KeyCode.Alpha1);
+            Assert.That(Field(Screen, "townExit"), Is.Null);
+            Key(overlay, KeyCode.E);
             click.Invoke(Screen, new object[] { 88, 119 });
             Assert.That(Field(Screen, "townExit"), Is.Null);
             Key(overlay, KeyCode.E);
@@ -544,7 +788,7 @@ namespace RaidPartyManager.Tests
             int target = Array.FindIndex(rows, r => Name(r) == element);
             Assert.That(target, Is.GreaterThanOrEqualTo(0), element + " missing from " + string.Join(", ", rows.Select(Name)));
             int current = (int)Field(Screen, "index");
-            for (int i = 0; i < (target - current + rows.Length) % rows.Length; i++) Key(overlay, KeyCode.DownArrow);
+            for (int i = 0; i < (target - current + rows.Length) % rows.Length; i++) Key(overlay, KeyCode.S);
         }
 
         private static void Choose(VisualElement overlay, string element)
@@ -619,12 +863,15 @@ namespace RaidPartyManager.Tests
             var party = (PartyRun)Field(shop, "party");
             var content = (RaidPartyManager.Content.EncounterData)Field(shop, "content");
             var armor = content.StartingEquipment.First(i => i.Effect == EquipmentEffect.StoneArmor);
+            var recipeBook = content.SkillBooks.First(i => i.CanFuse && !i.BossExclusive);
             foreach (string counter in new[] { "shop-books-counter", "shop-counter", "shop-fusion-counter" })
             {
                 if (counter == "shop-fusion-counter")
                 {
                     party.AddEquipment(armor);
                     party.AddEquipment(armor);
+                    for (int i = party.SkillBooks.Count(b => b.Definition.Id == recipeBook.Id); i < 2; i++)
+                        party.AddEquipment(recipeBook);
                     party.AddEquipment(new EquipmentDefinition("silk", "丝囊", default, effect: EquipmentEffect.SilkSac));
                 }
                 Choose(overlay, counter);
@@ -671,6 +918,7 @@ namespace RaidPartyManager.Tests
                     Choose(overlay, "fuse-item-" + armor.Id);
                     yield return new WaitForSecondsRealtime(.16f);
                     int armorIndex = (int)Field(Screen, "index");
+                    Assert.That((string)Field(Screen, "lastText"), Does.Contain("4点护盾"));
                     Assert.That(Name(Rows[armorIndex + 1]), Is.EqualTo(Name(Rows[armorIndex])));
                     Key(overlay, KeyCode.S);
                     Key(overlay, KeyCode.Q);
@@ -678,6 +926,19 @@ namespace RaidPartyManager.Tests
                     Assert.That((bool)Field(Rows[armorIndex], "selected"), Is.False);
                     Assert.That((bool)Field(Rows[armorIndex + 1], "selected"), Is.True);
                     Assert.That(Rows.Select(Name), Does.Contain("shop-confirm-fusion"));
+                    Choose(overlay, "fuse-item-" + recipeBook.Id);
+                    yield return new WaitForSecondsRealtime(.16f);
+                    Assert.That((string)Field(Screen, "lastText"), Does.Contain(recipeBook.WithQuality(ItemQuality.Gold).Description));
+                    Assert.That(Rows.Count(r => (bool)Field(r, "selected")), Is.EqualTo(2));
+                    Assert.That(Label(Rows.Single(r => Name(r) == "shop-confirm-fusion")), Does.Contain("40"));
+                    FocusRow(overlay, "shop-confirm-fusion");
+                    Assert.That((string)Field(Screen, "lastText"), Does.Contain("4点护盾")
+                        .And.Contain(recipeBook.WithQuality(ItemQuality.Gold).Description));
+                    Key(overlay, KeyCode.Q);
+                    yield return new WaitForSecondsRealtime(.16f);
+                    Assert.That(party.Inventory.Any(i => i.Definition.Id == armor.WithQuality(ItemQuality.Gold).Id), Is.True);
+                    Assert.That(party.SkillBooks.Any(i => i.Definition.Id == recipeBook.WithQuality(ItemQuality.Gold).Id), Is.True);
+                    Assert.That(Rows.Any(r => (bool)Field(r, "selected")), Is.False);
 
                     void AssertCleared()
                     {
@@ -700,7 +961,7 @@ namespace RaidPartyManager.Tests
                         string text = (string)Field(Screen, "lastText");
                         Assert.That(text, Does.Contain(book.Description), book.Name);
                         Assert.That(text, Does.Contain("消耗").Or.Contain("合成专用"), book.Name);
-                        Key(overlay, KeyCode.DownArrow);
+                        Key(overlay, KeyCode.S);
                     }
                 }
                 if (counter == "shop-counter")
@@ -757,7 +1018,7 @@ namespace RaidPartyManager.Tests
                 Assert.That(text, Does.Contain("生命" + form.BaseStats.Health).And.Contain("攻击" + form.BaseStats.Attack), form.Name);
                 Assert.That(text, Does.Contain("防御" + form.BaseStats.Defense).And.Contain("特防" + form.BaseStats.SpecialDefense), form.Name);
                 Assert.That(text, Does.Contain(form.TraitText), form.Name);
-                Key(overlay, KeyCode.DownArrow);
+                Key(overlay, KeyCode.S);
             }
             Assert.That(run.Party.Members.Single().Character.Id, Is.EqualTo(archer.Id));
             Assert.That(run.CanUseCamp, Is.True);

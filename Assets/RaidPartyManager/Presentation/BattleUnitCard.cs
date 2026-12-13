@@ -18,14 +18,6 @@ namespace RaidPartyManager.Presentation
         private readonly BattleSpriteView battleSprite;
         private readonly Color sideColor;
 
-        internal string DeskLine()
-        {
-            var parts = new List<string> { characterName.text, healthLabel.text };
-            foreach (var child in badges.Children())
-                if (child is StatusBadge badge) parts.Add(badge.Summary);
-            return string.Join(" · ", parts);
-        }
-
         public Rect BodyBounds => battleSprite?.Figure.worldBound ?? portrait.worldBound;
         public Rect RestingBodyBounds => battleSprite != null
             ? battleSprite.LocalToWorld(battleSprite.Figure.layout) : portrait.worldBound;
@@ -266,7 +258,6 @@ namespace RaidPartyManager.Presentation
             private readonly string unit;
             private readonly BattleStatusTooltip tooltip;
             private int count;
-            internal string Summary => title + " ×" + count + (unit ?? "");
 
             public StatusBadge(string elementName, string title, string description, Texture2D icon,
                 Color edge, bool shield, BattleStatusTooltip tooltip, BattleCountdownKind? countdown, string unit)

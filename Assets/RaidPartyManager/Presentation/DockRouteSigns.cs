@@ -58,7 +58,7 @@ namespace RaidPartyManager.Presentation
         private void AddBoard(string id, Texture icon, int direction, Func<bool> choose, RouteStop? stop)
         {
             var button = new Button(() => { if (landed && !committed) committed = choose(); }) { name = id, userData = stop };
-            ImmersiveDesk.Illustrate(button, icon as Texture2D,
+            RetroCommands.Describe(button,
                 caption: stop?.Kind is {} node ? AdventureFlow.NodeName(node) : "前往下一层");
             button.tooltip = (direction < 0 ? "向左 · " : "向右 · ") + (stop?.Kind is {} kind ? AdventureFlow.NodeName(kind) : "前往下一层");
             if (RetroMode.Enabled) landed = true;

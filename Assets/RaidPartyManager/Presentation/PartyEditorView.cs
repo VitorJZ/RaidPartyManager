@@ -188,8 +188,6 @@ namespace RaidPartyManager.Presentation
             return row;
         }
 
-        internal void RefreshRosterLayout() => RenderRoster();
-
         private void RenderRoster()
         {
             if (side == Side.Party) style.backgroundImage = showContracts ? MiniatureInk.Paint(contractsBackdrop) : statusBackdrop;
@@ -264,7 +262,7 @@ namespace RaidPartyManager.Presentation
             if (side == Side.Party)
             {
                 var reserves = members.Where(member => !displayed.Contains(member.Id)).ToArray();
-                int slots = ImmersiveRoom.Active ? DefaultReserveSlots : Mathf.Clamp(reserves.Length, DefaultReserveSlots, Rules.Positions);
+                int slots = Mathf.Clamp(reserves.Length, DefaultReserveSlots, Rules.Positions);
                 int pages = Math.Max(1, (reserves.Length + slots - 1) / slots);
                 reservePage = Mathf.Clamp(reservePage, 0, pages - 1);
                 var heading = PrototypeStyle.Row("editor-bench");
@@ -449,7 +447,7 @@ namespace RaidPartyManager.Presentation
                         showContracts && member.Contract != null ? $"查看{member.Character.Name}的合约" :
                         $"打开{member.Character.Name}的面板和背包"
                 };
-                ImmersiveDesk.Illustrate(open, art, tone: member.Character.Profession.ToString().ToLowerInvariant(),
+                RetroCommands.Describe(open, tone: member.Character.Profession.ToString().ToLowerInvariant(),
                     seat: seatOffset + position);
                 PrototypeStyle.Fill(open);
                 open.style.marginTop = open.style.marginRight = open.style.marginBottom = open.style.marginLeft = 0;
@@ -498,7 +496,7 @@ namespace RaidPartyManager.Presentation
                 target.tooltip = run.ContractsEnabled ? "右击查看合约" : "右击查看员工档案";
             bool replace = side != Side.Party || run.Day == 0;
             if (replace || run.ContractsEnabled && member.Contract != null)
-                ImmersiveDesk.Action(target, () => (replace ? "替换" : "查看合约 · ") + member.Character.Name,
+                RetroCommands.Action(target, () => (replace ? "替换" : "查看合约 · ") + member.Character.Name,
                     Secondary, () => memberId == null);
             void Secondary()
             {

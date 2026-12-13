@@ -299,6 +299,22 @@ namespace RaidPartyManager.Tests
         }
 
         [Test]
+        public void LegacySpectatorDataIsIgnoredWhenResumingAndSaving()
+        {
+            var run = Create(42, false);
+            run.AudienceSeats = new[] { "Fan", "Kid", "Teacher", "Mechanic", "Chess", "Drummer", "Coder", "Courier" };
+            var json = UnityEngine.JsonUtility.ToJson(run.CaptureProgressCheckpoint())
+                .Insert(1, "\"Predictions\":{\"Floors\":[{\"Floor\":1,\"Locked\":true}]},");
+            var checkpoint = UnityEngine.JsonUtility.FromJson<AdventureCheckpoint>(json);
+            var restored = AdventureRun.RestoreCheckpoint(checkpoint, content.CharacterCatalog, gear.Concat(content.SkillBooks));
+            Assert.That(restored.Party.Gold, Is.EqualTo(run.Party.Gold));
+            Assert.That(restored.Party.Members.Select(m => m.Id), Is.EqualTo(run.Party.Members.Select(m => m.Id)));
+            var resaved = restored.CaptureProgressCheckpoint();
+            Assert.That(resaved.AudienceSeats, Is.EqualTo(run.AudienceSeats));
+            Assert.That(UnityEngine.JsonUtility.ToJson(resaved), Does.Not.Contain("\"Predictions\""));
+        }
+
+        [Test]
         public void FusedEquipmentAndLearnedBooksRoundTripWithTheirQuality()
         {
             var run = Create(17, false);

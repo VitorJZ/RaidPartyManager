@@ -185,7 +185,7 @@ namespace RaidPartyManager.Presentation
             var active = rows.Find(t => t.section == "member-tabs" && t.selected)?.label;
             if (r.section == "member-tabs" && !r.selected) return "切换队员  " + r.label;
             if (root.Q("party-guide-hint") != null && !FirstRunGuide.Prepared)
-                return "选中物品和对应槽位即可装配。\n先选哪一个都可以，按 Q 确定。\n按 E 可返回队伍编辑。";
+                return "选中物品和对应槽位即可装配。\n先选哪一个都可以。";
             if (state.controls.Exists(s => s.kind == "ratings"))
                 return string.Join("\n", state.controls.Where(t => t.section is "dossier-thoughts" or "dossier-goals")
                     .Select(t => t.label + (t.kind == "goal" ? "  " + t.value : "")));
@@ -322,7 +322,6 @@ namespace RaidPartyManager.Presentation
             int accent = Focus.seat > 0 ? SeatColor(Focus.seat) : Gold;
             for (int i=0; i<4 && i+leaf*4<lines.Count; i++)
                 c.Text(9,162+i*14,lines[i+leaf*4],i==0?accent:Paper);
-            if (Leaves>1) c.Text(216,210,(leaf+1)+"/"+Leaves,Cyan);
         }
 
         private string BookText()
@@ -352,7 +351,6 @@ namespace RaidPartyManager.Presentation
             c.Text(10,106,name.Substring(split),Gold);
             for (int i=0; i<8 && i+leaf*8<lines.Count; i++)
                 c.Text(72,22+i*14,lines[i+leaf*8],i==0?Gold:Paper);
-            if (Leaves>1) c.Text(210,132,(leaf+1)+"/"+Leaves,Gold);
         }
 
         private void PartyHealth(NesCanvas c)
@@ -377,21 +375,6 @@ namespace RaidPartyManager.Presentation
             c.Window(15,40,226,96,Gold);
             c.Centre(53,"讨伐成功",Gold,2);
             c.Centre(90,"感谢游玩",Paper,2);
-            var award=finale.Q("audience-award-caption");
-            if (award == null) return;
-            c.Window(0,148,256,88);
-            int y=155;
-            foreach (var line in award.Query<Label>().ToList())
-            {
-                string text=line.text;
-                while (!string.IsNullOrEmpty(text) && y<222)
-                {
-                    int n=Prefix(text,38);
-                    c.Centre(y,text.Substring(0,n),y==155?Gold:Paper);
-                    text=text.Substring(n);
-                    y+=15;
-                }
-            }
         }
     }
 }

@@ -242,7 +242,7 @@ namespace RaidPartyManager.Run
             return true;
         }
 
-        internal static int Total(IEnumerable<PlayingCard> hand)
+        public static int Total(IEnumerable<PlayingCard> hand)
         {
             int total = 0;
             bool ace = false;

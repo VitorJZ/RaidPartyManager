@@ -37,7 +37,6 @@ namespace RaidPartyManager.Presentation
             stage = new TavernStage(transform, root, stageArt, run, content, opponents);
             GameAudio.SetScene("Tavern", run);
             room = new VisualElement { name = "tavern-content", pickingMode = PickingMode.Ignore };
-            room.AddToClassList("phone-interface");
             PrototypeStyle.Fill(room);
             root.style.backgroundColor = Color.clear;
             root.Add(room);

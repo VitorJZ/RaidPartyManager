@@ -30,10 +30,7 @@ namespace RaidPartyManager.Presentation
         internal static void OpenScene(string destination)
         {
             if (!Loading)
-            {
-                ImmersiveRoom.PreviewScene(destination);
                 loadingScene = SceneManager.LoadSceneAsync(destination);
-            }
         }
 
         internal static void AfterSceneLoad(System.Action callback)
@@ -57,7 +54,7 @@ namespace RaidPartyManager.Presentation
 
             if (showDestinations)
             {
-                string serif = System.Array.Find(Font.GetOSInstalledFontNames(), name => name == "Songti SC" ||
+                string serif = Application.platform == RuntimePlatform.WebGLPlayer ? null : System.Array.Find(Font.GetOSInstalledFontNames(), name => name == "Songti SC" ||
                     name == "STSong" || name == "SimSun" || name == "Noto Serif CJK SC" || name == "Source Han Serif SC");
                 noticeFont = serif == null ? null : Font.CreateDynamicFontFromOSFont(serif, 32);
                 noticeFontAsset = noticeFont == null ? null : FontAsset.CreateFontAsset(noticeFont);

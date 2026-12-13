@@ -84,15 +84,12 @@ namespace RaidPartyManager.Presentation
             AddVolume("主音量", "master-volume", VolumeChannel.Master);
             AddVolume("背景声", "ambience-volume", VolumeChannel.Ambience);
             AddVolume("音效", "effects-volume", VolumeChannel.Effects);
-            retro = AddMode("复古模式", "settings-retro-mode", "256×240 像素画面 · WASD 选择，Q 确认，E 返回",
-                RetroMode.Enabled, on => RetroMode.Enabled = on);
-            options.Add(retro);
-            #if UNITY_STANDALONE || UNITY_EDITOR
-            if (!ImmersiveRoom.InteractiveActive)
-                AddOption("沉浸模式", "settings-immersive", () => ImmersiveRoom.Pair(this));
-            AddOption(ImmersiveRoom.InteractiveActive ? "互动模式设置" : "互动模式", "settings-interactive",
-                () => ImmersiveRoom.Pair(this, interactive: true));
-#endif
+            if (!RetroMode.Locked)
+            {
+                retro = AddMode("复古模式", "settings-retro-mode", "16:9 像素画面 · W/S 选择，左右翻页，数字键快选",
+                    RetroMode.Enabled, on => RetroMode.Enabled = on);
+                options.Add(retro);
+            }
             var codex = AddOption("图鉴", "settings-open-codex", null);
             codex.clicked += () =>
             {
@@ -166,7 +163,7 @@ namespace RaidPartyManager.Presentation
             return toggle;
         }
 
-        private void RefreshStyle() => retro.SetValueWithoutNotify(RetroMode.Enabled);
+        private void RefreshStyle() => retro?.SetValueWithoutNotify(RetroMode.Enabled);
 
         private void AddVolume(string label, string id, VolumeChannel channel)
         {

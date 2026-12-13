@@ -225,17 +225,22 @@ namespace RaidPartyManager.Presentation
         private static string WriteCheckpoint(AdventureCheckpoint checkpoint)
         {
             string path = CheckpointPath;
-            string temporary = path + ".tmp";
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 if (checkpoint.HasShopVisit)
                     checkpoint.ShopVisit.InTalentMarket = destination == "TalentMarket";
+#if UNITY_WEBGL && !UNITY_EDITOR
+                // IDBFS persists the closed file on sync. File.Replace is not portable here.
+                File.WriteAllText(path, JsonUtility.ToJson(checkpoint));
+#else
+                string temporary = path + ".tmp";
                 File.WriteAllText(temporary, JsonUtility.ToJson(checkpoint));
                 if (File.Exists(path))
                     File.Replace(temporary, path, null);
                 else
                     File.Move(temporary, path);
+#endif
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
@@ -374,7 +379,6 @@ namespace RaidPartyManager.Presentation
         internal static void OpenNodeScene(string scene, bool fromTown = false, StageTurn turn = StageTurn.Automatic)
         {
             if (scene == "DockShop" && Active?.AtRecruitmentWheel == true) AutoSave(Active);
-            ImmersiveRoom.PreviewScene(scene);
             DockPlayhouse.ChangeSet(() =>
             {
                 origin = fromTown ? "Town" : "EventSelect";
@@ -431,17 +435,15 @@ namespace RaidPartyManager.Presentation
         }
 
         internal static void AddTownReturnSign(VisualElement parent, string buttonName,
-            Action returnToTown, Func<bool> visible = null, Action<Action> preparePhoneReturn = null)
+            Action returnToTown, Func<bool> visible = null, Action<Action> prepareRetroReturn = null)
         {
             var sign = HangingSign.Exit(buttonName, () => { if (visible == null || visible()) returnToTown(); }, icon: routeArt.NodeIcon(NodeKind.Town));
             sign.tooltip = "点击返回城镇";
             var mask = new StageSignMask(sign) { name = "town-return-sign" };
-            ImmersiveDesk.Illustrate(mask, routeArt.NodeIcon(NodeKind.Town));
-            ImmersiveDesk.Action(mask, () => "返回城镇", () =>
+            RetroCommands.Action(mask, () => "返回城镇", () =>
             {
-                ImmersiveRoom.PreviewScene("Town");
-                if (preparePhoneReturn == null) returnToTown();
-                else preparePhoneReturn(returnToTown);
+                if (prepareRetroReturn == null) returnToTown();
+                else prepareRetroReturn(returnToTown);
             }, kind: "town-return");
             parent.Add(mask);
             if (visible != null)
@@ -449,10 +451,10 @@ namespace RaidPartyManager.Presentation
         }
 
         internal static void AddServiceNavigation(VisualElement parent, RunTopBar bar, Func<bool> visible = null,
-            Action<Action> preparePhoneReturn = null)
+            Action<Action> prepareRetroReturn = null)
         {
             if (FromTownFacility)
-                AddTownReturnSign(parent, "return-event-select", () => bar.WhenRewardsArrive(ReturnFromNode), visible, preparePhoneReturn);
+                AddTownReturnSign(parent, "return-event-select", () => bar.WhenRewardsArrive(ReturnFromNode), visible, prepareRetroReturn);
             else if (OnRoute && Active.CanChooseFollowing)
                 AddFollowingSigns(parent, bar);
             else
@@ -483,7 +485,6 @@ namespace RaidPartyManager.Presentation
             // A district change must turn to the incoming set instead of holding the outgoing battle behind its signs.
             bool signs = origin != "Town" && Active?.CrossingChapter != true &&
                 (!IsBattleScene(destination) || Active?.Current?.Resolved == true);
-            ImmersiveRoom.PreviewScene(origin == "Town" ? "Town" : "EventSelect");
             DockPlayhouse.ChangeSet(FinishReturn, signs, destination == "TalentMarket" ? StageTurn.Reverse : StageTurn.Automatic);
         }
 

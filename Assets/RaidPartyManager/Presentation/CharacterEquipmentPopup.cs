@@ -71,7 +71,6 @@ namespace RaidPartyManager.Presentation
         private Vector2 pointer;
 
         internal string SelectedMemberId => memberId;
-        internal void RefreshLayout() => Render();
 
         public CharacterEquipmentPopup(PartyRun run, string memberId, Func<string, Texture2D> portraitFor,
             Func<string, Texture2D> iconFor, List<string> bag, Action changed, Action close,
@@ -183,7 +182,7 @@ namespace RaidPartyManager.Presentation
             frame.Add(dialog);
             Add(frame);
 
-            if (displayDossier && (!ImmersiveRoom.Active || selected.IsAway))
+            if (displayDossier)
             {
                 frame.style.height = Length.Percent(90);
                 dialog.Add(BuildDossier());
@@ -207,13 +206,8 @@ namespace RaidPartyManager.Presentation
             profile.Add(BuildCharacter(selected));
             profile.Add(BuildSlots(selected, inventory));
             body.Add(profile);
-            if (displayDossier)
-                body.Add(BuildDossier());
-            else
-            {
-                body.Add(BuildBackpack(inventory, members, selected.EquipmentIds.Any(id => id != null)));
-                body.Add(BuildBookmarks());
-            }
+            body.Add(BuildBackpack(inventory, members, selected.EquipmentIds.Any(id => id != null)));
+            body.Add(BuildBookmarks());
             dialog.Add(body);
 
             EmployeeDossier BuildDossier() => new(selected, run.EmployeeProfileFor(memberId),
@@ -229,7 +223,7 @@ namespace RaidPartyManager.Presentation
                     Render();
                     this.Q<Button>(id).Focus();
                 }, showEmployeeDossier == dossier);
-                button.EnableInClassList("phone-selected-tab", showEmployeeDossier == dossier);
+                button.EnableInClassList("retro-selected-tab", showEmployeeDossier == dossier);
                 button.style.marginRight = 6;
                 button.style.whiteSpace = WhiteSpace.NoWrap;
                 tabs.Add(button);
@@ -285,7 +279,6 @@ namespace RaidPartyManager.Presentation
             portrait.style.overflow = Overflow.Hidden;
             PrototypeStyle.Outline(portrait, PrototypeStyle.Edge, 5);
             var portraitArt = portraitFor(member.Character.Id);
-            ImmersiveDesk.Illustrate(portrait, portraitArt);
             ProfessionFrame.AddTo(portrait, member.Character.Profession, portraitArt);
             if (portraitArt == null)
             {
@@ -362,7 +355,7 @@ namespace RaidPartyManager.Presentation
                     this.Q<Button>(name).Focus();
                 });
                 bookmark.tooltip = member == null ? "空位" : member.Character.Name + (member.IsAway ? " · 外出中" : "");
-                ImmersiveDesk.Illustrate(bookmark, portraitFor(member?.Character.Id), tone: "#" +
+                RetroCommands.Describe(bookmark, tone: "#" +
                     ColorUtility.ToHtmlStringRGB(MemberColors[i % MemberColors.Length]), caption: bookmark.tooltip,
                     seat: member == null ? 0 : seats[member.Id]);
                 bookmark.EnableInClassList("loadout-member-selected", selected);
@@ -405,7 +398,7 @@ namespace RaidPartyManager.Presentation
                     ChangePage();
                     this.Q(name)?.Focus();
                 });
-                tab.EnableInClassList("phone-selected-tab", active);
+                tab.EnableInClassList("retro-selected-tab", active);
                 tab.AddToClassList(active ? "toy-button" : "toy-inset");
                 tab.style.width = 62;
                 tab.style.height = 36;
@@ -518,19 +511,19 @@ namespace RaidPartyManager.Presentation
                     .Where(text => !string.IsNullOrWhiteSpace(text)));
                 string tone = wearer.Label != null ? "#" + ColorUtility.ToHtmlStringRGB(wearer.Color) :
                     definition.Quality == ItemQuality.Standard ? null : definition.Quality.ToString().ToLowerInvariant();
-                ImmersiveDesk.Illustrate(view, iconFor(definition.Id), detail, tone,
+                RetroCommands.Describe(view, detail, tone,
                     seat: kind == CellKind.EquipmentSlot ? seats[memberId] : wearer.Seat);
             }
             if (cell.IsSlot)
-                ImmersiveDesk.Action(view, () => $"选择{place} · {cell.Definition?.Name ?? "空"}",
-                    () => ImmersiveDesk.Submit(view), kind: "slot", selected: () => keyboardSlot == (kind, index));
+                RetroCommands.Action(view, () => $"选择{place} · {cell.Definition?.Name ?? "空"}",
+                    () => RetroCommands.Submit(view), kind: "slot", selected: () => keyboardSlot == (kind, index));
             else if (item != null)
             {
-                ImmersiveDesk.Action(view, () => item.Definition.Name, () => { }, () => !CanUseItem(), "inspect");
-                ImmersiveDesk.Action(view, () => $"放入{item.Definition.Name}", () => ImmersiveDesk.Submit(view), CanUseItem, "item");
+                RetroCommands.Action(view, () => item.Definition.Name, () => { }, () => !CanUseItem(), "inspect");
+                RetroCommands.Action(view, () => $"放入{item.Definition.Name}", () => RetroCommands.Submit(view), CanUseItem, "item");
             }
             if (kind == CellKind.EquipmentSlot && item != null)
-                ImmersiveDesk.Action(view, () => "卸下" + item.Definition.Name, () =>
+                RetroCommands.Action(view, () => "卸下" + item.Definition.Name, () =>
                 {
                     if (run.TryEquip(memberId, index, null)) { keyboardSlot = null; GameAudio.Play(SoundCue.Unequip); changed(); Render(); }
                 }, kind: "unequip");

@@ -70,12 +70,14 @@ namespace RaidPartyManager.Tests
             {
                 Press(panel, "fuse-item-" + item.Id);
                 Assert.That(panel.Q<Button>("shop-confirm-fusion").text, Does.Contain("20"));
+                Assert.That(panel.Q<Label>("shop-fusion-effect").text, Does.Contain(item.WithQuality(ItemQuality.Gold).Description));
                 Press(panel, "shop-confirm-fusion");
                 Assert.That(panel.Q("shop-fusion-preview").Q(className: "item-quality-gold"), Is.Not.Null);
                 Press(panel, "fuse-item-" + item.Id);
                 Press(panel, "shop-confirm-fusion");
                 Press(panel, "fuse-item-" + item.WithQuality(ItemQuality.Gold).Id);
                 Assert.That(panel.Q<Button>("shop-confirm-fusion").text, Does.Contain("50"));
+                Assert.That(panel.Q<Label>("shop-fusion-effect").text, Does.Contain(item.WithQuality(ItemQuality.Diamond).Description));
                 Press(panel, "shop-confirm-fusion");
                 Assert.That(panel.Q("shop-fusion-preview").Q(className: "item-quality-diamond"), Is.Not.Null);
                 string product = item.WithQuality(ItemQuality.Diamond).Id;
@@ -89,6 +91,62 @@ namespace RaidPartyManager.Tests
             Assert.That(root.Q<Label>("shop-gold").text, Is.EqualTo("金币  819"));
             Press(panel, "shop-close-fusion");
             Assert.That(root.Q("shop-fusion-panel"), Is.Null);
+        }
+
+        [UnityTest]
+        public IEnumerator FusionBasketReplacesOnlySilkChoiceAndConfirmsAllProductsOnce()
+        {
+            yield return SceneManager.LoadSceneAsync("DockShop");
+            yield return null;
+            var shop = Object.FindAnyObjectByType<DockShop>();
+            var root = shop.GetComponent<UIDocument>().rootVisualElement;
+            var party = (PartyRun)typeof(DockShop).GetField("party", Private).GetValue(shop);
+            var content = (EncounterData)typeof(DockShop).GetField("content", Private).GetValue(shop);
+            var armor = content.StartingEquipment.First(item => item.Effect == EquipmentEffect.StoneArmor);
+            var other = content.StartingEquipment.First(item => !item.BossExclusive && item.CanFuse && item.Id != armor.Id);
+            var book = content.SkillBooks.First(item => !item.BossExclusive && item.CanFuse);
+            party.AddEquipment(armor);
+            party.AddEquipment(other);
+            party.AddEquipment(book);
+            var silk = party.AddEquipment(new EquipmentDefinition("silk", "血丝囊", default, effect: EquipmentEffect.SilkSac));
+            typeof(DockShop).GetField("coins", Private).SetValue(shop, 40);
+            Press(root, "shop-fusion-counter");
+            var panel = root.Q("shop-fusion-panel");
+            float deadline = Time.realtimeSinceStartup + 5;
+            while (panel.resolvedStyle.display != DisplayStyle.Flex && Time.realtimeSinceStartup < deadline)
+                yield return null;
+            var confirm = panel.Q<Button>("shop-confirm-fusion");
+            var first = panel.Query<Button>("fuse-item-" + armor.Id).ToList();
+            var second = panel.Query<Button>("fuse-item-" + other.Id).ToList();
+            Assert.That(first.Count, Is.EqualTo(2));
+            Assert.That(second.Count, Is.EqualTo(2));
+            Press(panel, "fuse-item-" + book.Id);
+            Choose(first[1]);
+            Choose(second[1]);
+            yield return null;
+            Assert.That(first[1].ClassListContains("fusion-selected"), Is.False);
+            Assert.That(second[1].ClassListContains("fusion-selected"), Is.True);
+            Assert.That(panel.Query<Label>("shop-fusion-effect").ToList(), Has.Count.EqualTo(2));
+            Assert.That(panel.Q<Label>("shop-fusion-effect").worldBound.height, Is.GreaterThan(0));
+            Assert.That(panel.Q("shop-fusion-recipes").worldBound.height, Is.GreaterThan(0));
+            Assert.That(confirm.text, Does.Contain("40"));
+            Choose(first[0]);
+            Assert.That(confirm.enabledSelf, Is.False);
+            Assert.That(panel.Q<Label>("shop-fusion-status").text, Does.Contain("还差 20"));
+            Choose(first[0]);
+            Assert.That(confirm.enabledSelf, Is.True);
+            Press(panel, "shop-confirm-fusion");
+            Assert.That(root.Q<Label>("shop-gold").text, Is.EqualTo("金币  0"));
+            Assert.That(party.Inventory.Contains(silk), Is.False);
+            Assert.That(party.BackpackItems.Where(i => i.Definition.Quality == ItemQuality.Gold)
+                .Select(i => i.Definition.CatalogId), Is.EquivalentTo(new[] { book.Id, other.Id }));
+            Assert.That(panel.Query<Label>("shop-fusion-effect").ToList(), Has.Count.EqualTo(2));
+
+            static void Choose(Button button)
+            {
+                using var evt = NavigationSubmitEvent.GetPooled();
+                Send(button, evt);
+            }
         }
 
         [UnityTest]

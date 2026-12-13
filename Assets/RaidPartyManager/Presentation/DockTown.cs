@@ -97,14 +97,6 @@ namespace RaidPartyManager.Presentation
         {
             // The same hanging sign as everywhere else; its board hangs in the scenery and mirrors it.
             var button = new HangingSign("town-service-" + service, title, click);
-            var icon = service switch
-            {
-                TownService.Tavern => null,
-                TownService.Camp => assets.NodeIcon(NodeKind.Camp),
-                TownService.Shop => assets.NodeIcon(NodeKind.Shop),
-                _ => Resources.Load<Texture2D>("Codex/IconCharacters")
-            };
-            ImmersiveDesk.Illustrate(button, icon);
             serviceSigns[index] = button;
             stage.MountService(button, index);
             button.style.whiteSpace = WhiteSpace.NoWrap;

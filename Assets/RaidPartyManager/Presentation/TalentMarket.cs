@@ -180,7 +180,7 @@ namespace RaidPartyManager.Presentation
                         return true;
                     }
                 });
-                ImmersiveDesk.Illustrate(entry, assets.Encounter.PortraitFor(c.Id), details,
+                RetroCommands.Describe(entry, details,
                     tone: isSpecial ? "special" : null, caption: c.Name,
                     badge: isSpecial ? $"{special} · {signingPrice} 金币" : $"{signingPrice} 金币");
                 entry.tooltip = $"{c.Name} · {signingPrice} 金币\n{info}";
@@ -214,7 +214,7 @@ namespace RaidPartyManager.Presentation
             {
                 if (dialogue != null || !run.BrokerOpen) return;
                 HideProfile();
-                if (!ImmersiveRoom.Active) stage.ShowBroker(false);
+                stage.ShowBroker(false);
                 overlay.style.display = DisplayStyle.None;
                 topBar.style.display = DisplayStyle.None;
                 dialogue = new MarketDialogue(run, topBar.Refresh, () =>

@@ -12,23 +12,28 @@ namespace RaidPartyManager.Presentation
     internal sealed class RetroMode : MonoBehaviour
     {
         private const string Preference = "Art.RetroMode";
+#if RPM_RETRO_ONLY
+        internal static bool Locked => true;
+#else
+        internal static bool Locked => false;
+#endif
         internal static event Action Changed;
         private static RetroMode instance;
-        private readonly ImmersiveDesk commands = new() { LocalScreen = true };
+        private readonly RetroCommands commands = new();
         private readonly RetroScreen screen = new();
         private readonly RetroTransition transition = new();
         private string paintedPlace;
         private int paintedFloor;
         private StageTurn nextTurn;
-        private VisualElement host, overlay;
-        private Image display;
+        private VisualElement host, overlay, frame;
+        private Image display, leftGuide, rightGuide;
         private BattlePrototype battle;
         private Camera cameraSource;
         private PanelSettings panelSettings;
         private int mask;
         private bool aa, hdr;
-        private Texture2D buffer;
-        private NesCanvas canvas;
+        private Texture2D buffer, guideBuffer;
+        private NesCanvas canvas, guides;
         private string scene;
         private double pollAt;
         private bool pending;
@@ -43,10 +48,10 @@ namespace RaidPartyManager.Presentation
 
         internal static bool Enabled
         {
-            get => PlayerPrefs.GetInt(Preference, 0) == 1;
+            get => Locked || PlayerPrefs.GetInt(Preference, 0) == 1;
             set
             {
-                if (Enabled == value) return;
+                if (Locked || Enabled == value) return;
                 PlayerPrefs.SetInt(Preference, value ? 1 : 0);
                 PlayerPrefs.Save();
                 if (value) StartConsole();
@@ -74,18 +79,38 @@ namespace RaidPartyManager.Presentation
         private void OnEnable()
         {
             canvas = new NesCanvas();
-            buffer = new Texture2D(NesCanvas.W, NesCanvas.H, TextureFormat.RGBA32, false)
+            guides = new NesCanvas();
+            buffer = Surface("FC 256x240");
+            guideBuffer = Surface("FC Controls");
+            static Texture2D Surface(string title) => new(NesCanvas.W, NesCanvas.H, TextureFormat.RGBA32, false)
             {
-                filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, name = "FC 256x240"
+                filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, name = title
             };
             overlay = new VisualElement { name = "retro-screen", focusable = true, tabIndex = 0 };
             PrototypeStyle.Fill(overlay);
             overlay.style.backgroundColor = Color.black;
-            display = new Image { image = buffer, scaleMode = ScaleMode.StretchToFill, pickingMode = PickingMode.Ignore };
-            display.style.position = Position.Absolute;
-            overlay.Add(display);
+            frame = new VisualElement { name = "retro-wide-frame", pickingMode = PickingMode.Ignore };
+            frame.style.position = Position.Absolute;
+            overlay.Add(frame);
+            display = Picture("retro-game", buffer, 0, NesCanvas.W);
+            leftGuide = Picture("retro-keys", guideBuffer, 0, RetroScreen.Wing);
+            rightGuide = Picture("retro-shortcuts", guideBuffer, RetroScreen.Wing, RetroScreen.Wing);
+
+            Image Picture(string id, Texture2D source, int x, int width)
+            {
+                var image = new Image
+                {
+                    name = id, image = source, scaleMode = ScaleMode.StretchToFill,
+                    uv = new Rect((float)x / NesCanvas.W, 0, (float)width / NesCanvas.W, 1),
+                    pickingMode = PickingMode.Ignore
+                };
+                image.style.position = Position.Absolute;
+                image.style.top = image.style.bottom = 0;
+                frame.Add(image);
+                return image;
+            }
             overlay.RegisterCallback<PointerDownEvent>(Pointer);
-            overlay.RegisterCallback<WheelEvent>(e => { Key(e.delta.y < 0 ? KeyCode.UpArrow : KeyCode.DownArrow); e.StopPropagation(); });
+            overlay.RegisterCallback<WheelEvent>(e => { Key(e.delta.y < 0 ? KeyCode.W : KeyCode.S); e.StopPropagation(); });
             overlay.RegisterCallback<KeyDownEvent>(e =>
             {
                 if (e.keyCode == KeyCode.F8) Enabled = false;
@@ -94,10 +119,11 @@ namespace RaidPartyManager.Presentation
             });
             overlay.RegisterCallback<NavigationMoveEvent>(e =>
             {
+                // Physical arrows arrive via KeyDown. Keep generic navigation on the menu.
                 var key = e.direction switch
                 {
-                    NavigationMoveEvent.Direction.Up => KeyCode.UpArrow,
-                    NavigationMoveEvent.Direction.Down => KeyCode.DownArrow,
+                    NavigationMoveEvent.Direction.Up => KeyCode.W,
+                    NavigationMoveEvent.Direction.Down => KeyCode.S,
                     NavigationMoveEvent.Direction.Left => KeyCode.LeftArrow,
                     NavigationMoveEvent.Direction.Right => KeyCode.RightArrow,
                     _ => KeyCode.None
@@ -128,6 +154,7 @@ namespace RaidPartyManager.Presentation
             overlay?.RemoveFromHierarchy();
             RestoreCamera();
             if (buffer != null) Destroy(buffer);
+            if (guideBuffer != null) Destroy(guideBuffer);
             if (instance == this) instance = null;
         }
 
@@ -145,8 +172,20 @@ namespace RaidPartyManager.Presentation
             evt.StopImmediatePropagation();
             if (state == null || PrototypeSceneMenu.Loading) return;
             if (evt.button == 1) { Key(KeyCode.X); return; }
+            if (evt.button != 0) return;
+            var guide = leftGuide.worldBound.Contains(evt.position) ? leftGuide :
+                rightGuide.worldBound.Contains(evt.position) ? rightGuide : null;
+            if (guide != null)
+            {
+                var box = guide.worldBound;
+                var key = screen.GuideKey((guide == rightGuide ? RetroScreen.Wing : 0) +
+                    (int)((evt.position.x - box.x) * RetroScreen.Wing / box.width),
+                    (int)((evt.position.y - box.y) * NesCanvas.H / box.height));
+                if (key != KeyCode.None) Key(key);
+                return;
+            }
             var b = display.worldBound;
-            if (evt.button != 0 || !b.Contains(evt.position)) return;
+            if (!b.Contains(evt.position)) return;
             transition.Finish();
             screen.Click((int)((evt.position.x - b.x) * NesCanvas.W / b.width),
                          (int)((evt.position.y - b.y) * NesCanvas.H / b.height));
@@ -205,7 +244,8 @@ namespace RaidPartyManager.Presentation
             // the real destination. Keep the last frame through that hand-off.
             if (paintedPlace != null && PrototypeSceneMenu.Loading) return;
             double now = Time.unscaledTimeAsDouble;
-            if (pending || now >= pollAt)
+            bool refresh = pending || now >= pollAt;
+            if (refresh)
             {
                 // Re-read once after UI Toolkit has resolved the new layout. A counter
                 // opened this frame should not have to wait for the idle polling timer.
@@ -213,11 +253,20 @@ namespace RaidPartyManager.Presentation
                 pending = false;
                 if (battle == null && host.Q("battlefield") != null) battle = FindAnyObjectByType<BattlePrototype>();
                 bool first = state == null;
-                state = commands.Read(host, battle, null, scene);
+                state = commands.Read(host, battle, scene);
                 screen.Sync(state, commands, host, battle);
                 UpdatePlace(first);
             }
+            bool dealing = screen.Dealing;
             screen.Draw(canvas, (float)now);
+            // Only the playfield participates in scene wipes. The two wings share one texture.
+            if (refresh || dealing != screen.Dealing)
+            {
+                screen.DrawGuides(guides);
+                guides.Present(guideBuffer);
+                leftGuide.MarkDirtyRepaint();
+                rightGuide.MarkDirtyRepaint();
+            }
             canvas.Apply(transition, Time.timeScale == 1 ? Time.deltaTime : Time.unscaledDeltaTime);
             canvas.Present(buffer);
             display.MarkDirtyRepaint();
@@ -254,12 +303,20 @@ namespace RaidPartyManager.Presentation
                 height = target.height;
             }
             if (width < 1 || height < 1) return;
-            int scale = Math.Max(1, Math.Min(width / NesCanvas.W, height / NesCanvas.H));
+            float fit = Mathf.Min(height, width * (9f / 16)) / NesCanvas.H;
+            float scale = fit >= 1 ? Mathf.Floor(fit) : fit;
+            float h = NesCanvas.H * scale, w = h * (16f / 9);
+            float centre = NesCanvas.W * scale, wing = (w - centre) / 2;
             float x = host.layout.width / width, y = host.layout.height / height;
-            display.style.width = NesCanvas.W * scale * x;
-            display.style.height = NesCanvas.H * scale * y;
-            display.style.left = ((width - NesCanvas.W * scale) / 2) * x;
-            display.style.top = ((height - NesCanvas.H * scale) / 2) * y;
+            frame.style.width = w * x;
+            frame.style.height = h * y;
+            frame.style.left = (width - w) * .5f * x;
+            frame.style.top = (height - h) * .5f * y;
+            display.style.width = centre * x;
+            display.style.left = wing * x;
+            float guideWidth = RetroScreen.Wing * scale;
+            leftGuide.style.left = rightGuide.style.right = (wing - guideWidth) * x;
+            leftGuide.style.width = rightGuide.style.width = guideWidth * x;
         }
     }
 }

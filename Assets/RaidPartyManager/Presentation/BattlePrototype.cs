@@ -1925,7 +1925,7 @@ namespace RaidPartyManager.Presentation
             settlementEntering = previous == null;
             previous?.RemoveFromHierarchy();
             var overlay = new VisualElement { name = overlayId };
-            overlay.AddToClassList("phone-page");
+            overlay.AddToClassList("retro-page");
             PrototypeStyle.Fill(overlay);
             overlay.style.top = RunTopBar.Height;
             int split = title.IndexOf(" · ", StringComparison.Ordinal);
@@ -2058,7 +2058,7 @@ namespace RaidPartyManager.Presentation
                 var texture = content.IconFor(item.Id);
                 string kicker = item is SkillBookDefinition ? "技能书" : item.BossExclusive ? "首领专属" : null;
                 var button = RewardButton(item.Name, kicker, id, new EquipmentIcon(item, texture), source => Claim(source, grant));
-                ImmersiveDesk.DescribeInRetro(button, EquipmentTooltip.RetroDescription(item));
+                RetroCommands.DescribeInRetro(button, EquipmentTooltip.RetroDescription(item));
                 RegisterEquipmentTooltip(button, item, texture);
                 parent.Add(button);
             }

@@ -150,7 +150,7 @@ namespace RaidPartyManager.Presentation
 
             topBar = new RunTopBar(root, party, content, OpenEditor, "open-shop-editor",
                 () => Gold, "shop-gold", expenseOverride: adventure == null ? standaloneExpenses : null);
-            if (adventure != null) AdventureFlow.AddServiceNavigation(root, topBar, () => stage.WideView, ReturnFromPhone);
+            if (adventure != null) AdventureFlow.AddServiceNavigation(root, topBar, () => stage.WideView, ReturnFromRetroMenu);
             else root.Add(new StageSignMask(HangingSign.Exit("leave-shop", () => PrototypeSceneMenu.OpenStandalone("MainMenu"))));
             RunTopBar.PlaceAtTop(root, topBar);
             stage.MountShopSigns(root);
@@ -176,7 +176,6 @@ namespace RaidPartyManager.Presentation
                 AddGoodsControls();
                 var title = AdventureWidgets.PlaceHeading("商店", 24, "adventure-ship");
                 title.name = "shop-heading";
-                title.AddToClassList("phone-interface");
                 title.style.position = Position.Absolute;
                 title.style.top = RunTopBar.Height + 8;
                 title.style.left = 28;
@@ -211,7 +210,7 @@ namespace RaidPartyManager.Presentation
             counterBackdrop = new VisualElement { name = "shop-counter-background" };
             PrototypeStyle.Fill(counterBackdrop);
             counterBackdrop.style.display = DisplayStyle.None;
-            ImmersiveDesk.Action(counterBackdrop, () => "离开柜台", CloseCounter, () => stage.CounterFocused);
+            RetroCommands.Action(counterBackdrop, () => "离开柜台", CloseCounter, () => stage.CounterFocused);
             counterBackdrop.RegisterCallback<PointerDownEvent>(OnBackgroundDown);
             root.Add(counterBackdrop);
 
@@ -227,7 +226,7 @@ namespace RaidPartyManager.Presentation
         private Button CounterButton(string text, string name, ShopStage.Counter counter)
         {
             var button = PrototypeStyle.Button(text, name, () => OpenCounter(counter));
-            ImmersiveDesk.ShowWhen(button, () => CanOpenCounter(counter));
+            RetroCommands.ShowWhen(button, () => CanOpenCounter(counter));
             button.style.justifyContent = Justify.FlexEnd;
             button.style.paddingBottom = 8;
             button.style.marginTop = button.style.marginBottom = 0;
@@ -236,12 +235,6 @@ namespace RaidPartyManager.Presentation
             button.style.unityTextOutlineColor = (Color)new Color32(35, 23, 20, 255);
             button.style.unityTextOutlineWidth = 1f;
             PrototypeStyle.Outline(button, Color.clear, 0);
-            ImmersiveDesk.Illustrate(button, Resources.Load<Texture2D>(counter switch
-            {
-                ShopStage.Counter.Equipment => "Codex/IconEquipment",
-                ShopStage.Counter.Books => "Codex/IconSkills",
-                _ => "EquipmentQualityGold"
-            }));
             stage.PlaceCounterVisit(button, counter);
             root.Add(button);
             return button;
@@ -273,7 +266,7 @@ namespace RaidPartyManager.Presentation
         private static void DescribeRetroBook(VisualElement view, EquipmentDefinition item)
         {
             if (item is SkillBookDefinition book)
-                ImmersiveDesk.DescribeInRetro(view, EquipmentTooltip.RetroDescription(book));
+                RetroCommands.DescribeInRetro(view, EquipmentTooltip.RetroDescription(book));
         }
 
         private VisualElement BuildOffer(Offer offer)
@@ -300,9 +293,9 @@ namespace RaidPartyManager.Presentation
             offer.HoldFill = AddHoldProgress(price, "shop-hold-progress");
             view.RegisterCallback<PointerEnterEvent>(_ => { if (CanInspect(offer) && heldOffer == null) Hover(offer); });
             view.RegisterCallback<PointerLeaveEvent>(_ => { if (heldOffer == null && hovered == offer) Hover(null); });
-            ImmersiveDesk.Illustrate(view, offer.Icon, offer.Item.Description);
+            RetroCommands.Describe(view, offer.Item.Description);
             DescribeRetroBook(view, offer.Item);
-            ImmersiveDesk.Action(view, () => $"购买{offer.Item.Name} · {offer.Price} 金币", () => Purchase(offer),
+            RetroCommands.Action(view, () => $"购买{offer.Item.Name} · {offer.Price} 金币", () => Purchase(offer),
                 () => !offer.Sold && stage.CounterFocused && IsCounterOffer(offer) && saleWindow == null, "hold",
                 enabled: () => CanInspect(offer));
             view.RegisterCallback<PointerDownEvent>(evt => BeginPurchaseHold(evt, offer));
@@ -331,7 +324,7 @@ namespace RaidPartyManager.Presentation
 
         private bool CanInspect(Offer offer) => stage.CounterReady && IsCounterOffer(offer);
 
-        private void ReturnFromPhone(Action leave)
+        private void ReturnFromRetroMenu(Action leave)
         {
             CloseSale();
             CloseRecruitment();
@@ -634,12 +627,9 @@ namespace RaidPartyManager.Presentation
 
         private void OpenEditor()
         {
-            if (!ImmersiveRoom.Active)
-            {
-                CloseSale();
-                CloseRecruitment();
-                if (fusionPanel != null) CloseCounter();
-            }
+            CloseSale();
+            CloseRecruitment();
+            if (fusionPanel != null) CloseCounter();
             CancelPurchaseHold();
             topBar.EditParty(() => stage.ShowCompany(party, content), edited: adventure == null ? BattlePrototype.MarkPartyEdited : null);
         }

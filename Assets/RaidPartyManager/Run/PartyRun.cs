@@ -504,12 +504,11 @@ namespace RaidPartyManager.Run
             return default;
         }
 
-        private void FinishEquipmentChange(Member receiver, Member other = null)
+        private void FinishEquipmentChange(params Member[] changed)
         {
             foreach (var member in members)
                 member.Health = Math.Min(member.Health, PersonalStats(member).Health);
-            RefreshEmployeeGoals(receiver);
-            if (other != null && other != receiver) RefreshEmployeeGoals(other);
+            foreach (var member in changed.Distinct()) RefreshEmployeeGoals(member);
         }
 
         public bool CanLearnSkill(string memberId, int slot, string bookId)
@@ -826,6 +825,13 @@ namespace RaidPartyManager.Run
             public (EquipmentInstance Item, string WearerId, int Slot)[] Pair { get; }
             public ItemQuality Quality { get; }
             public int Fee => Quality == ItemQuality.Gold ? 20 : 50;
+            public EquipmentDefinition Product => Pair[0].Item.Definition.WithQuality(Quality);
+            private bool UsesSilk => Pair[1].Item.Definition.Effect == EquipmentEffect.SilkSac;
+
+            // A batch can use one silk substitution. Other alternatives compete only for actual copies.
+            public bool ConflictsWith(FusionRecipe other) =>
+                (UsesSilk && other.UsesSilk) || Pair.Any(a => other.Pair.Any(b => a.Item == b.Item));
+
             internal FusionRecipe((EquipmentInstance Item, string WearerId, int Slot) target,
                 (EquipmentInstance Item, string WearerId, int Slot) other, ItemQuality quality)
             { Pair = new[] { target, other }; Quality = quality; }
@@ -879,25 +885,65 @@ namespace RaidPartyManager.Run
             var recipe = FusionRecipes().FirstOrDefault(r => r.Pair[0].Item.Definition.Id == definitionId &&
                 (expectedIds == null || r.Pair.Select(m => m.Item.Id).SequenceEqual(expectedIds)));
             if (recipe == null || availableGold < recipe.Fee) return false;
-            var pair = recipe.Pair;
-            var item = pair[0].Item.Definition;
-            int cost = recipe.Fee;
-            output = AddEquipment(item.WithQuality(recipe.Quality));
-            Member receiver = null, other = null;
-            foreach (var material in pair)
-            {
-                if (material.WearerId != null)
-                {
-                    var wearer = FindMember(material.WearerId);
-                    wearer.Slots[material.Slot] = receiver == null && item is not SkillBookDefinition ? output.Id : null;
-                    if (receiver == null) receiver = wearer;
-                    else other = wearer;
-                }
-                inventory.Remove(material.Item.Id);
-            }
-            if (receiver != null) FinishEquipmentChange(receiver, other);
-            fee = cost;
+            output = ApplyFusions(new[] { recipe })[0];
+            fee = recipe.Fee;
             return true;
+        }
+
+        public bool TryFuseBatch(IReadOnlyList<FusionRecipe> selected, out EquipmentInstance[] results)
+        {
+            if (!TryFuseBatchFromWallet(selected, Gold, out results, out int fee)) return false;
+            return TrySpendGold(fee, "合成 · " + string.Join("、", results.Select(i => i.Definition.Name)));
+        }
+
+        public bool TryFuseBatchFromWallet(IReadOnlyList<FusionRecipe> selected, int availableGold,
+            out EquipmentInstance[] results, out int fee)
+        {
+            results = Array.Empty<EquipmentInstance>();
+            fee = 0;
+            if (activeBattle != null || selected == null || selected.Count == 0) return false;
+
+            // Resolve the whole order against one inventory snapshot, including worn slots.
+            // A product must never become another recipe's input in the same confirmation.
+            var available = FusionRecipes().ToArray();
+            var batch = new List<FusionRecipe>();
+            long total = 0;
+            foreach (var request in selected)
+            {
+                if (request == null) return false;
+                var recipe = available.FirstOrDefault(r => r.Quality == request.Quality && r.Pair.SequenceEqual(request.Pair));
+                if (recipe == null || batch.Any(recipe.ConflictsWith)) return false;
+                total += recipe.Fee;
+                if (total > availableGold) return false;
+                batch.Add(recipe);
+            }
+            results = ApplyFusions(batch);
+            fee = (int)total;
+            return true;
+        }
+
+        private EquipmentInstance[] ApplyFusions(IReadOnlyList<FusionRecipe> batch)
+        {
+            var changed = new List<Member>();
+            var results = new EquipmentInstance[batch.Count];
+            for (int i = 0; i < batch.Count; i++)
+            {
+                var output = results[i] = AddEquipment(batch[i].Product);
+                string destination = output.Definition is SkillBookDefinition ? null : output.Id;
+                foreach (var material in batch[i].Pair)
+                {
+                    if (material.WearerId != null)
+                    {
+                        var wearer = FindMember(material.WearerId);
+                        wearer.Slots[material.Slot] = destination;
+                        destination = null;
+                        changed.Add(wearer);
+                    }
+                    inventory.Remove(material.Item.Id);
+                }
+            }
+            if (changed.Count > 0) FinishEquipmentChange(changed.ToArray());
+            return results;
         }
 
         public bool TrySellItems(IReadOnlyCollection<string> ids, out int proceeds)

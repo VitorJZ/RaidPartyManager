@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>讨伐队经理 · 复古版</title>
+  <link rel="icon" href="data:,">
+  <style>
+    body { margin:0; background:#000; color:#fff1c1; font:16px system-ui,sans-serif; overflow:hidden }
+    main { height:100vh; height:100dvh; display:grid; place-items:center }
+    canvas { width:min(100vw,177.77778vh); max-height:100%; aspect-ratio:16/9; height:auto;
+             outline:none; image-rendering:pixelated; touch-action:none }
+    section { position:absolute; text-align:center; max-width:90vw; background:#000; padding:1em }
+    strong { letter-spacing:.18em; font-size:clamp(20px,4vw,36px); text-shadow:3px 3px #841c23 }
+    progress { display:block; margin:22px auto 14px; width:min(62vw,320px); height:14px;
+               appearance:none; border:2px solid #efbe70; padding:2px; background:#000 }
+    progress::-webkit-progress-bar { background:#000 }
+    progress::-webkit-progress-value { background:#efbe70 }
+    progress::-moz-progress-bar { background:#efbe70 }
+    small { color:#c8c4b8 }
+  </style>
+</head>
+<body>
+  <main id="unity-fullscreen-container">
+    <canvas id="unity-canvas" width="1280" height="720" tabindex="0" aria-label="讨伐队经理"></canvas>
+    <section role="status">
+      <strong>讨伐队经理</strong>
+      <progress max="1" value="0" aria-label="加载进度"></progress>
+      <small>正在装入卡带…</small>
+    </section>
+  </main>
+  <script src="Build/{{{ LOADER_FILENAME }}}"></script>
+  <script>
+    const canvas = document.querySelector("canvas");
+    const panel = document.querySelector("section");
+    const bar = document.querySelector("progress");
+    function message(text) {
+      panel.hidden = false;
+      bar.style.display = "none";
+      document.querySelector("small").textContent = text;
+      document.querySelector("small").style.display = "block";
+    }
+    if (location.protocol === "file:") {
+      message("请通过本地 HTTP 服务器或静态网站打开游戏。");
+    } else if (typeof createUnityInstance !== "function") {
+      message("找不到游戏文件，请检查 Build 目录是否完整。");
+    } else {
+      createUnityInstance(canvas, {
+#if PROGRESSIVE_ASSET_LOADING
+        primaryDataUrls: {{{ JSON.stringify(PRIMARY_DATA_FILES) }}},
+        secondaryDataUrls: {{{ JSON.stringify(SECONDARY_DATA_FILES) }}},
+#else
+        dataUrl: "Build/{{{ DATA_FILENAME }}}",
+#endif
+        frameworkUrl: "Build/{{{ FRAMEWORK_FILENAME }}}",
+        codeUrl: "Build/{{{ CODE_FILENAME }}}",
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+        productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+        productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+        autoSyncPersistentDataPath: true,
+        matchWebGLToCanvasSize: false,
+        fullscreenElementID: "unity-fullscreen-container"
+      }, value => { bar.value = value; }).then(() => {
+        panel.hidden = true;
+        canvas.focus();
+      }).catch(error => {
+        console.error(error);
+        message("启动失败，请使用支持 WebGL 2 的浏览器，并检查游戏文件。");
+      });
+    }
+  </script>
+</body>
+</html>

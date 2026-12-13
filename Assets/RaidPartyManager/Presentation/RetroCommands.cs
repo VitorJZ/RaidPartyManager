@@ -13,7 +13,7 @@ namespace RaidPartyManager.Presentation
     internal sealed class DeskMember
     {
         public int position, hp, maxHp, energy, capacity;
-        public string name, portrait;
+        public string name;
         public string[] equipment, skills;
     }
 
@@ -24,7 +24,7 @@ namespace RaidPartyManager.Presentation
         [NonSerialized] internal bool preview;
         [NonSerialized] internal int seat;
         public int id;
-        public string kind, label, value, detail, art, section, tone, badge, slot;
+        public string kind, label, value, detail, section, tone, badge;
         public DeskRating[] ratings;
         public string[] choices;
         public bool disabled, toolbar, selected;
@@ -40,20 +40,18 @@ namespace RaidPartyManager.Presentation
     [Serializable]
     internal sealed class DeskState
     {
-        public string page, title, location, banner, pennant, scroll;
+        public string page, title, location;
         [NonSerialized] internal string deadline;
         public bool battleStatus;
-        public string[] top, bag, combatants;
+        public string[] top;
         public List<DeskControl> controls = new();
         public List<DeskMember> members = new();
     }
 
-    // Project the current game's controls, including modal scopes and live guards, into touch controls.
+    // The retro screen uses the live scene controls and the topmost open dialog.
     // Stable IDs belong to the actual view instances. Commands from a dismissed page cannot hit their replacements.
-    internal sealed class ImmersiveDesk
+    internal sealed class RetroCommands
     {
-        // The native 8-bit screen also navigates the local-only connection dialog.
-        internal bool LocalScreen;
         // One local recruiter list per visit. IDs belong to the live market view,
         // so returning to the town and opening a new market starts at its entrance.
         private int recruitmentList, closeRecruitmentId;
@@ -70,7 +68,6 @@ namespace RaidPartyManager.Presentation
         {
             public readonly List<TouchAction> Extra = new();
             public int Id;
-            public Texture2D Picture;
             public Func<bool> Visible;
             public string Detail, RetroDetail, Tone, Caption, Badge;
             public int Seat;
@@ -94,10 +91,9 @@ namespace RaidPartyManager.Presentation
         internal static void ShowWhen(VisualElement view, Func<bool> visible) => For(view).Visible = visible;
         internal static void DescribeInRetro(VisualElement view, string text) => For(view).RetroDetail = text;
 
-        internal static void Illustrate(VisualElement view, Texture2D picture, string detail = null, string tone = null, string caption = null, string badge = null, int seat = 0)
+        internal static void Describe(VisualElement view, string detail = null, string tone = null, string caption = null, string badge = null, int seat = 0)
         {
             var binding = For(view);
-            binding.Picture = picture;
             binding.Detail = detail;
             binding.Tone = tone;
             binding.Caption = caption;
@@ -105,11 +101,9 @@ namespace RaidPartyManager.Presentation
             binding.Seat = seat;
         }
 
-        internal Func<Texture2D, string> Thumbnail;
         readonly Dictionary<int, (string label, Action<string> run)> actions = new();
         static readonly Dictionary<string, string> Pages = new()
         {
-            ["immersive-pairing"] = "联机",
             ["run-settings"] = "设置",
             ["character-codex"] = "图鉴",
             ["party-editor"] = "队伍编辑",
@@ -136,14 +130,14 @@ namespace RaidPartyManager.Presentation
             ["starter-draft"] = "选择初始队员"
         };
         static readonly HashSet<string> StageOnly =
-            new() { "battlefield", "battle-teller",      "battle-number-layer",  "battle-meteor-layer", "audience-speech", "audience-danmaku",
+            new() { "battlefield", "battle-teller", "battle-number-layer", "battle-meteor-layer", "audience-speech",
                     "menu-march", "run-backpack-items", "run-settings-closing", "selected-sign-flight", "tavern-heading", "tavern-table-heading" };
         static readonly Regex Rich = new("</?(?:color|b|i|size|br)(?:=[^>]*)?>", RegexOptions.IgnoreCase);
         static string Clean(string s) => string.IsNullOrWhiteSpace(s) ? "" : Rich.Replace(s.Trim(), "");
         static bool Shown(VisualElement e) => e.style.display != DisplayStyle.None && e.resolvedStyle.display != DisplayStyle.None
                                               && e.style.visibility.value != Visibility.Hidden;
         static bool IsPage(VisualElement e) => e is CharacterEquipmentPopup
-                                               || e.ClassListContains("phone-page") || Pages.ContainsKey(e.name ?? "");
+                                               || e.ClassListContains("retro-page") || Pages.ContainsKey(e.name ?? "");
         static VisualElement FrontPage(VisualElement e)
         {
             if (!Shown(e) || !e.enabledInHierarchy || StageOnly.Contains(e.name ?? ""))
@@ -154,25 +148,18 @@ namespace RaidPartyManager.Presentation
             return IsPage(e) ? e : null;
         }
 
-        internal DeskState Read(VisualElement root, BattlePrototype battle, string incomingScene, string currentScene)
+        internal DeskState Read(VisualElement root, BattlePrototype battle, string currentScene)
         {
             actions.Clear();
             var state = new DeskState
             {
                 page = "stage",
-                title = SceneTitle(incomingScene ?? currentScene),
-                banner = Art("Miniatures/Ui/ChartRoom"),
-                pennant = Art("Settlement/PennantAlly"),
-                scroll = Art("SkillBookScroll")
+                title = SceneTitle(currentScene)
             };
             if (root == null)
                 return state;
             var bar = root.Q<RunTopBar>();
-            if (battle != null && battle.isActiveAndEnabled)
-            {
-                state.battleStatus = battle.DeskBattleStatus;
-                state.combatants = root.Query<BattleUnitCard>().ToList().Select(c => c.DeskLine()).ToArray();
-            }
+            state.battleStatus = battle != null && battle.isActiveAndEnabled && battle.DeskBattleStatus;
             var party = bar?.Company;
             var run = party != null && AdventureFlow.Active?.Party == party ? AdventureFlow.Active : null;
             state.location = run == null ? "" : $"{run.RegionName} · 第 {run.Floor} 层";
@@ -184,12 +171,11 @@ namespace RaidPartyManager.Presentation
                     return label != null && Shown(label) ? label.text : null;
                 }
                 var deadline = TopLabel("run-payroll-deadline");
-                if (LocalScreen) state.deadline = deadline?.Replace(" ", "");
+                state.deadline = deadline?.Replace(" ", "");
                 state.top = new[] { TopLabel("run-day") ?? $"第 {party.Day} 天", bar.DisplayedGold,
-                                    LocalScreen ? null : deadline, TopLabel("run-commission-progress"), TopLabel("battle-phase") }
+                                    TopLabel("run-commission-progress"), TopLabel("battle-phase") }
                                 .Where(s => !string.IsNullOrWhiteSpace(s))
                                 .ToArray();
-                state.bag = party.BackpackItems.Select(i => i.Definition.Name).ToArray();
                 var inventory = party.Inventory.ToDictionary(i => i.Id, i => i.Definition);
                 var members = party.Members;
                 for (int position = 1; position <= Rules.Positions; position++)
@@ -203,7 +189,6 @@ namespace RaidPartyManager.Presentation
                     var equipment = ids.Select(id => id != null ? inventory.GetValueOrDefault(id) : null).ToArray();
                     var energy = battle?.DeskEnergy(m.Id) ??
                                  BattleEnergy.Full(equipment.Where(i => i != null), m.BonusEnergy, m.Character);
-                    row.portrait = Thumbnail?.Invoke(bar?.Portrait(m.Character.Id));
                     row.name = m.Character.Name;
                     row.hp = battle?.DeskHealth(m.Id) ?? m.Health;
                     row.maxHp = battle?.DeskMaxHealth(m.Id) ?? m.EffectiveStats.Health;
@@ -213,25 +198,19 @@ namespace RaidPartyManager.Presentation
                     row.skills = m.LearnedSkills.Take(m.SkillSlotCount).Where(s => s != null).Select(s => s.Name).ToArray();
                 }
             }
-            if (incomingScene != null)
-            {
-                state.battleStatus = false;
-                return state;
-            }
-
             bool stageBusy = DockPlayhouse.Moving;
             var scope = FrontPage(root) ?? root;
             if (scope != root)
             {
                 state.page = scope.name ?? "page";
-                state.title = LocalScreen && state.page == "market-dialogue" ? "队员转会" :
+                state.title = state.page == "shop-fusion-panel" && scope.Q<Label>("shop-fusion-title") is {} fusion ? fusion.text :
+                    state.page == "market-dialogue" ? "队员转会" :
                     Pages.GetValueOrDefault(state.page) ?? scope.Q<Label>()?.text ?? "队伍详情";
             }
             var townExit = root.Q("town-return-sign");
             // The facility exit belongs to the stage. It must not become an extra
             // row in nested formation, equipment or other local modal screens.
-            if ((!LocalScreen || state.page is "stage" or "tavern-room") &&
-                state.page is not ("run-settings" or "character-codex" or "quit-game-confirmation") &&
+            if (state.page is ("stage" or "tavern-room") &&
                 townExit != null && bindings.TryGetValue(townExit, out var exit)
                 && exit.Extra.FirstOrDefault() is {} leave)
             {
@@ -241,31 +220,32 @@ namespace RaidPartyManager.Presentation
             Walk(scope, "");
             if (bar != null && state.page is ("tavern-room" or "tavern-blackjack-table" or "tavern-holdem-table"))
                 Walk(bar, "");
-            if (LocalScreen) ArrangeTrades(state, root, currentScene);
+            ArrangeTrades(state, root, currentScene);
             return state;
 
             void Walk(VisualElement e, string section)
             {
+                // Each controller recipe already carries its effect and materials. Keep the receipt after crafting.
+                if (e.name == "shop-fusion-preview" && e.ClassListContains("fusion-selection-preview")) return;
                 // Keep the original settlement intact for a mid-screen switch back to normal mode.
-                if (LocalScreen && (e is BattleScoreboard or FloorRatingChart ||
+                if (e is BattleScoreboard or FloorRatingChart ||
                     e.name is "settlement-recovery" or "settlement-defeat-recap" ||
-                    e.name?.StartsWith("settlement-heading-", StringComparison.Ordinal) == true))
+                    e.name?.StartsWith("settlement-heading-", StringComparison.Ordinal) == true)
                     return;
                 // The retro header already announces victory. Show the pick limit with its own item group.
-                if (LocalScreen && state.page == "victory-rewards" &&
+                if (state.page == "victory-rewards" &&
                     e.name is "settlement-banner" or "settlement-subtitle" or "claim-hint" or
                         "loot-choice-count" or "regular-loot-choice-count")
                     return;
                 // Once the trial is won, keep the evolution prompt and any gardener news.
-                if (LocalScreen && state.page == "stage" &&
+                if (state.page == "stage" &&
                     run?.Current is { NeedsEvolution: true, Battle: { Settled: true } trial } &&
                     (e.name == "event-description" || e.name == "event-battle-recap" &&
                         !trial.BloomWaitingForRoom && trial.BloomWearer == null))
                     return;
-                bool pagedChoice = e.ClassListContains("phone-event-choice");
+                bool pagedChoice = e.ClassListContains("retro-event-choice");
                 if ((!Shown(e) && !pagedChoice) || StageOnly.Contains(e.name ?? "") || e.name == "retro-screen" ||
-                    (LocalScreen && e.name == "shop-recruit-price") ||
-                    (!LocalScreen && e.name is "settings-immersive" or "settings-interactive") ||
+                    e.name == "shop-recruit-price" ||
                     e.name is "earlier-event-options" or "later-event-options" or "town-return-sign" or
                         "shop-item-price" or "shop-counter-hint" or "market-candidate-profile" ||
                     e.name?.StartsWith("town-price-") == true || e is Scroller || e is RepeatButton)
@@ -294,12 +274,7 @@ namespace RaidPartyManager.Presentation
                         "employee-goals" => "dossier-goals",
                         _ => section
                     };
-                if (loadout && e.name == "details-portrait")
-                {
-                    if (Picture(e) is {} portrait)
-                        state.controls.Add(new DeskControl { kind = "art", art = portrait, section = section });
-                    return;
-                }
+                if (loadout && e.name == "details-portrait") return;
                 if (loadout && e is EmployeeAttributeChart chart)
                 {
                     state.controls.Add(new DeskControl
@@ -347,8 +322,8 @@ namespace RaidPartyManager.Presentation
                                                            .Where(s => s.Length > 0)
                                                            .Distinct());
                     string label = Clean(b.text);
-                    if (LocalScreen && b.name == "market-broker") label = "队员转会";
-                    if (LocalScreen && b.name == "broker-accept") label = label.Replace("接受她的", "接受报价");
+                    if (b.name == "market-broker") label = "队员转会";
+                    if (b.name == "broker-accept") label = label.Replace("接受她的", "接受报价");
                     if (b.name == "open-settings")
                         label = "设置";
                     if (b.name?.Contains("editor") == true && b.GetFirstAncestorOfType<RunTopBar>() != null &&
@@ -376,15 +351,15 @@ namespace RaidPartyManager.Presentation
                     }
                     if (b.GetFirstAncestorOfType<DockRouteSigns>() != null)
                     {
-                        if (LocalScreen) label = "向前·" + label;
+                        label = "向前·" + label;
                         detail = null;
                     }
                     var control = Add(For(e).Id, kind, label,
                         _ => Submit(b), disabled, detail: detail == label ? null : detail);
                     Decorate(control, b, section);
                     control.toolbar = b.GetFirstAncestorOfType<RunTopBar>() != null;
-                    control.selected = b.ClassListContains("loadout-member-selected") || b.ClassListContains("phone-selected-tab") || b.ClassListContains("starter-candidate-selected");
-                    if (LocalScreen && b.ClassListContains("retro-fusion-selected")) control.selected = true;
+                    control.selected = b.ClassListContains("loadout-member-selected") || b.ClassListContains("retro-selected-tab") || b.ClassListContains("starter-candidate-selected");
+                    if (b.ClassListContains("fusion-selected")) control.selected = true;
 
                     return;
                 }
@@ -398,7 +373,7 @@ namespace RaidPartyManager.Presentation
                                 d.value = v;
                         },
                         disabled, d.value, choices: d.choices.ToArray());
-                    if (LocalScreen) picker.detail = d.formatSelectedValueCallback?.Invoke(d.value);
+                    picker.detail = d.formatSelectedValueCallback?.Invoke(d.value);
                     return;
                 case Toggle t:
                     Add(For(e).Id, "toggle", FieldName(string.IsNullOrEmpty(t.label) ? t.text : t.label, e),
@@ -431,22 +406,15 @@ namespace RaidPartyManager.Presentation
                 case TextField f:
                     Add(For(e).Id, "text", FieldName(f.label, e), v => f.value = v, disabled, f.value);
                     return;
-                case Image img when img.name is "codex-portrait" or "codex-item-art":
-                    if (img.image is Texture2D picture && img.sourceRect.width >= picture.width - 1 &&
-                        Thumbnail?.Invoke(picture) is {} art)
-                        state.controls.Add(new DeskControl { kind = "art", art = art });
-                    return;
-                case TavernTable.CardRow cards:
-                    // The local retro table draws the visible hands directly, outside the notes panel.
-                    if (!LocalScreen)
-                        state.controls.Add(new DeskControl { kind = "note", label = cards.DeskText, section = section });
+                case TavernTable.CardRow:
+                    // The retro table draws hands directly, outside the notes panel.
                     return;
                 case Label l:
                     if (e.GetFirstAncestorOfType<RunTopBar>() == null && !string.IsNullOrWhiteSpace(l.text))
                     {
-                        if (LocalScreen && state.page == "market-dialogue" && l.text == "说书人") return;
+                        if (state.page == "market-dialogue" && l.text == "说书人") return;
                         string note = Clean(l.text);
-                        if (LocalScreen && state.page == "tavern-blackjack-table")
+                        if (state.page == "tavern-blackjack-table")
                             note = note.Replace("与说书人一对一。", "");
                         state.controls.Add(new DeskControl { kind = "note", label = note, section = section });
                     }
@@ -545,61 +513,15 @@ namespace RaidPartyManager.Presentation
         {
             control.element = element.name;
             control.section = section;
-            if (control.kind is "slot" or "unequip")
-                control.slot = element.name;
-            if (control.kind != "move" && (section.Length == 0 || !section.Contains("-position-") || control.kind == "portrait"))
-                control.art = Picture(element);
             if (bindings.TryGetValue(element, out var binding))
             {
-                control.preview = LocalScreen && binding.RetroDetail != null;
-                if (LocalScreen) control.seat = binding.Seat;
+                control.preview = binding.RetroDetail != null;
+                control.seat = binding.Seat;
                 string detail = control.preview ? binding.RetroDetail : binding.Detail;
                 if (detail != null) control.detail = Clean(detail);
                 control.tone = binding.Tone;
                 control.badge = binding.Badge;
             }
-        }
-
-        string Picture(VisualElement view)
-        {
-            if (Thumbnail == null)
-                return null;
-            if (bindings.TryGetValue(view, out var binding) && binding.Picture != null)
-                return Thumbnail(binding.Picture);
-
-            var artwork = view.Q<Image>("skill-scroll-symbol") ?? view.Query<Image>().ToList().FirstOrDefault(
-                image => image.image is Texture2D tex && image.sourceRect.width >= tex.width - 1);
-            if (artwork?.image is Texture2D texture)
-                return Thumbnail(texture);
-
-            var icon = view.Q("quest-note-icon")?.style.backgroundImage.value.texture;
-            if (icon != null)
-                return Thumbnail(icon);
-            return Art(view.name switch
-            {
-                "backpack-equipment-tab" or "shop-sell" => "Codex/IconEquipment",
-                "backpack-skill-tab" => "Codex/IconSkills",
-                "event-collect-coins" => "Settings/Coin",
-                "open-treasure-chest" => "Codex/IconEquipment",
-                "camp-evolve" => "Camp/EmblemAscend",
-                "camp-rest" => "Camp/EmblemRest",
-                "camp-train" => "Camp/EmblemTrain",
-                "market-super-training" => "Camp/EmblemTrain",
-                "open-settings" => "Miniatures/Ui/Cog",
-                _ when view.name?.StartsWith("hat-") == true => "QuestBoard/IconLean",
-                _ when view.ClassListContains("phone-event-choice") => "HangingSign/SignSquareBoard",
-                _ => null
-            });
-        }
-
-        readonly Dictionary<string, Texture2D> artAssets = new();
-        string Art(string resource)
-        {
-            if (resource == null || Thumbnail == null)
-                return null;
-            if (!artAssets.TryGetValue(resource, out var image))
-                artAssets[resource] = image = Resources.Load<Texture2D>(resource);
-            return Thumbnail(image);
         }
 
         static string SceneTitle(string scene) => scene switch

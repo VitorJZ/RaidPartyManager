@@ -112,9 +112,7 @@ namespace RaidPartyManager.Presentation
                 topBar.Refresh();
                 return;
             }
-            choices = new EventChoiceRack(notes, eventKind.HasValue
-                ? art.EventArt(eventKind.Value) ?? art.NodeIcon(NodeKind.Event)
-                : art.NodeIcon(run.Current.Kind));
+            choices = new EventChoiceRack(notes);
             if (eventKind.HasValue)
             {
                 choices.style.left = Length.Percent(8);
@@ -480,7 +478,7 @@ namespace RaidPartyManager.Presentation
                 int index = i;
                 var clue = PotionClue(visit.Potions[i].Effect);
                 var bottle = new Button { name = "event-potion-" + index };
-                ImmersiveDesk.Illustrate(bottle, content.IconFor(visit.Potions[index].Id), clue.Description, caption: clue.Name);
+                RetroCommands.Describe(bottle, clue.Description, caption: clue.Name);
                 bottle.tooltip = clue.Name + " · " + clue.Description;
                 bottle.style.position = Position.Absolute;
                 bottle.style.marginLeft = bottle.style.marginTop = 0;

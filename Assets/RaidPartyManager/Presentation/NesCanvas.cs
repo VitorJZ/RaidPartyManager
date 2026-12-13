@@ -53,6 +53,21 @@ namespace RaidPartyManager.Presentation
                 Array.Fill(pixels, (byte)(color & 63), row * W + left, right - left);
         }
 
+        // Compress an already painted tile about its centre, sampling only palette indices.
+        internal void SqueezeX(int x, int y, int width, int height, int to, int background)
+        {
+            if (to >= width || x < 0 || y < 0 || x + width > W || y + height > H) return;
+            Span<byte> source = stackalloc byte[width];
+            for (int row = y; row < y + height; row++)
+            {
+                var line = pixels.AsSpan(row * W + x, width);
+                line.CopyTo(source);
+                line.Fill((byte)background);
+                for (int i = 0; i < to; i++)
+                    line[(width - to) / 2 + i] = source[(2 * i + 1) * width / (2 * to)];
+            }
+        }
+
         internal void Line(int x, int y, int endX, int endY, int color)
         {
             int dx = Math.Abs(endX-x), sx = x < endX ? 1 : -1;

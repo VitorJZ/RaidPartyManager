@@ -12,11 +12,9 @@ namespace RaidPartyManager.Presentation
         private readonly List<HangingSign> signs = new();
         private int page;
 
-        private readonly Texture2D artwork;
-        internal EventChoiceRack(VisualElement notes, Texture2D artwork = null)
+        internal EventChoiceRack(VisualElement notes)
         {
             this.notes = notes;
-            this.artwork = artwork;
             name = "event-options";
             pickingMode = PickingMode.Ignore;
             style.position = Position.Absolute;
@@ -61,9 +59,7 @@ namespace RaidPartyManager.Presentation
         internal HangingSign Choice(string text, string id, Action select, bool enabled = true)
         {
             var sign = new HangingSign(id, text, select);
-            sign.AddToClassList("phone-event-choice");
-            if (id != "event-collect-coins")
-                ImmersiveDesk.Illustrate(sign, artwork);
+            sign.AddToClassList("retro-event-choice");
             sign.style.height = 61;
             sign.style.marginLeft = sign.style.marginRight = 4;
             sign.SetEnabled(enabled);

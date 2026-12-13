@@ -52,7 +52,7 @@ namespace RaidPartyManager.Presentation
         {
             slots.Add(slot.View, slot);
             if (slot.CanDrag)
-                ImmersiveDesk.Drag(slot.View, () => "移动" + slot.Name, key =>
+                RetroCommands.Drag(slot.View, () => "移动" + slot.Name, key =>
                 {
                     var targetView = formation.Q(key);
                     if (targetView != null && slots.TryGetValue(targetView, out var target) && target != slot && target.CanDrop)

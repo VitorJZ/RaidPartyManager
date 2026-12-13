@@ -1502,6 +1502,7 @@ namespace RaidPartyManager.Presentation
 
         private void MakeSerif()
         {
+            if (Application.platform == RuntimePlatform.WebGLPlayer) return;
             string name = Array.Find(Font.GetOSInstalledFontNames(), font => font == "Songti SC" ||
                 font == "STSong" || font == "SimSun" || font == "Noto Serif CJK SC" || font == "Source Han Serif SC");
             if (name == null) return;

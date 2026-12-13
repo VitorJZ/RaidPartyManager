@@ -51,7 +51,6 @@ namespace RaidPartyManager.Presentation
             if (!caption.HasValue) CharacterCodexProgress.RecordItem(item);
             var icon = content.IconFor(item.Id);
             var button = rack.Choice("", name, click);
-            ImmersiveDesk.Illustrate(button, icon);
             button.tooltip = caption?.Description ?? item.Description;
             if (selected) PrototypeStyle.Outline(button, PrototypeStyle.Accent, 4);
             var image = EquipmentIcon.CreateArtwork(item, icon);
@@ -159,7 +158,7 @@ namespace RaidPartyManager.Presentation
                 string id = "claim-loot-" + i;
                 var item = run.Current.Rewards[index];
                 var option = Item(parent, item, content, id, () => collect(id, () => run.ClaimReward(index)));
-                ImmersiveDesk.DescribeInRetro(option, EquipmentTooltip.RetroDescription(item));
+                RetroCommands.DescribeInRetro(option, EquipmentTooltip.RetroDescription(item));
             }
             if (run.Current.NeedsEvolution)
                 EvolutionChoices(parent, run, content, run.Evolve, refresh, run.Current.EvolutionMemberId, run.ChooseEvolutionMember);
@@ -209,7 +208,7 @@ namespace RaidPartyManager.Presentation
                             completed();
                         }
                     });
-                    ImmersiveDesk.DescribeInRetro(option, CharacterChoicePreview.RetroEvolution(form));
+                    RetroCommands.DescribeInRetro(option, CharacterChoicePreview.RetroEvolution(form));
                 }
                 Action(choices, "返回队员选择", "back-to-evolution-members", () =>
                 {

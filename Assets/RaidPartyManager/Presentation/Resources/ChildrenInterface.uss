@@ -45,8 +45,7 @@
 .miniature-world #contract-paper.toy-paper,
 .miniature-world .toy-inset,
 .miniature-world #equipment-tooltip,
-.miniature-world #party-replacement,
-.miniature-world #immersive-pairing {
+.miniature-world #party-replacement {
     background-size: 100% 100%;
     -unity-slice-top: 100;
     -unity-slice-bottom: 100;
@@ -61,8 +60,7 @@
 }
 .miniature-world .rpm-panel,
 .miniature-world .toy-panel,
-.miniature-world #party-replacement,
-.miniature-world #immersive-pairing {
+.miniature-world #party-replacement {
     background-image: url("../../Art/MiniatureWorld/Resources/Miniatures/Ui/Panel.png");
 }
 .miniature-world .toy-paper,
@@ -175,25 +173,10 @@
     border-radius: 5px;
 }
 
-/* Shared form controls. Leave QR pixels, icons and list entries untouched. */
-.miniature-world #immersive-pairing {
-    -unity-slice-scale: 0.36px;
-}
-.miniature-world #immersive-pairing .unity-base-field__label {
-    color: #ffefce;
-}
-.miniature-world #immersive-pairing .unity-base-field {
-    margin-top: 5px;
-    margin-bottom: 5px;
-}
-.miniature-world #immersive-network-status {
-    margin-top: 6px;
-    margin-bottom: 7px;
-}
+/* Shared form controls. */
 .miniature-world #contract-paper.toy-paper .unity-base-text-field__input,
 .miniature-world #contract-paper.toy-paper .unity-base-popup-field__input,
 .miniature-world #broker-asking .unity-base-text-field__input,
-.miniature-world #immersive-pairing .unity-base-popup-field__input,
 .miniature-world #enemy-formation .unity-base-popup-field__input {
     color: #352017;
     background-color: #fff5d2;
@@ -207,8 +190,7 @@
 }
 .miniature-world #contract-paper.toy-paper .unity-base-text-field__input:focus,
 .miniature-world #contract-paper.toy-paper .unity-base-popup-field__input:hover,
-.miniature-world #broker-asking .unity-base-text-field__input:focus,
-.miniature-world #immersive-pairing .unity-base-popup-field__input:hover {
+.miniature-world #broker-asking .unity-base-text-field__input:focus {
     border-color: #007182;
     background-color: #fffbea;
 }

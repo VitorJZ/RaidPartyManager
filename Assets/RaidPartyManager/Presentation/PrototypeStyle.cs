@@ -26,6 +26,13 @@ namespace RaidPartyManager.Presentation
         {
             InterfaceSounds.Bind(root);
             ChildrenInterface.Bind(root);
+            if (Application.platform == RuntimePlatform.WebGLPlayer)
+            {
+                // The browser has no OS font enumeration. Retro draws its own bitmap glyphs.
+                font = null;
+                fontAsset = null;
+                return;
+            }
             string fontName = Array.Find(Font.GetOSInstalledFontNames(), name => name == "Microsoft YaHei" ||
                 name == "Microsoft YaHei UI" || name == "Noto Sans CJK SC" || name == "PingFang SC");
             font = fontName == null ? null : Font.CreateDynamicFontFromOSFont(fontName, 16);

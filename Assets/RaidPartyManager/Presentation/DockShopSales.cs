@@ -62,7 +62,7 @@ namespace RaidPartyManager.Presentation
             actions.Add(PrototypeStyle.Button("返回柜台", "shop-close-sale", () =>
             {
                 CloseSale();
-                if (RetroMode.Enabled && !ImmersiveRoom.Active) CloseCounter();
+                if (RetroMode.Enabled) CloseCounter();
             }));
             panel.Add(actions);
             saleWindow.Add(panel);

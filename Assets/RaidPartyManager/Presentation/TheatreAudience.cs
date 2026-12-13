@@ -47,25 +47,6 @@ namespace RaidPartyManager.Presentation
         private AudienceMoment moment;
         private double hiddenSince = -1;
         private string pendingSubject, subject;
-        private sealed class HumanPatron
-        {
-            internal Patron Figure;
-            internal int Seat = -1;
-            internal float From, To;
-            internal double Started;
-            internal bool Walking;
-        }
-
-        private readonly Dictionary<ImmersiveRoom.Guest, HumanPatron> humanCast = new();
-        private readonly List<ImmersiveRoom.Guest> finishedWalks = new();
-        private bool quietAudience;
-        private readonly HashSet<string> awardCast = new();
-
-        internal void CallWinners(IEnumerable<AudienceContest.Viewer> winners)
-        {
-            awardCast.Clear();
-            foreach (var winner in winners) awardCast.Add(winner.Identity);
-        }
         private enum Exchange { Quiet, Comment, Reply, Farewell, Argument, Leaving, Arriving }
         private Exchange exchange;
         private int speaker = -1, first, neighbour, priority, reason, previousSpeaker = -1;
@@ -118,7 +99,6 @@ namespace RaidPartyManager.Presentation
 
         internal void Unbind()
         {
-            awardCast.Clear();
             if (active == this) active = null;
             if (battleHighlights != null) SetBattle(false);
             panel = null;
@@ -128,7 +108,6 @@ namespace RaidPartyManager.Presentation
         private void OnDestroy()
         {
             Unbind();
-            ClearHumanCast();
             if (paper != null) Destroy(paper);
         }
 
@@ -212,102 +191,6 @@ namespace RaidPartyManager.Presentation
             patron.Figure.localScale = Vector3.one * .82f;
         }
 
-        private void ClearHumanCast()
-        {
-            foreach (var visitor in humanCast.Values)
-                if (visitor.Figure.Figure != null) Destroy(visitor.Figure.Figure.gameObject);
-            humanCast.Clear();
-        }
-
-        private void SyncHumanCast(double now)
-        {
-            for (int i = 0; i < people.Length; i++)
-            {
-                var visitor = ImmersiveRoom.SeatAt(i);
-                if (visitor == null) continue;
-                var chair = people[i].Seat;
-                if (!humanCast.TryGetValue(visitor, out var walker))
-                {
-                    var figure = CreatePatron(chair);
-                    figure.Figure.name = "观众 " + visitor.Id;
-                    figure.Voice = visitor.Voice;
-                    figure.Sheet = Resources.Load<Texture2D>("Audience/" + AudienceVoice.Cast[visitor.Voice].Art);
-                    figure.Figure.localPosition = new Vector3(AisleExit(chair), .66f, AisleDepth);
-                    walker = new HumanPatron { Figure = figure };
-                    humanCast.Add(visitor, walker);
-                }
-                if (walker.Figure.Voice != visitor.Voice)
-                {
-                    walker.Figure.Voice = visitor.Voice;
-                    walker.Figure.Sheet = Resources.Load<Texture2D>("Audience/" + visitor.Avatar.key);
-                    walker.Figure.LastFrame = -1;
-                }
-                if (walker.Seat != i)
-                {
-                    walker.Figure.Figure.SetParent(chair, true);
-                    walker.Figure.Seat = chair;
-                    StartWalk(walker, i, 0, now);
-                }
-            }
-
-            foreach (var (visitor, walker) in humanCast)
-            {
-                if (visitor.Seat < 0 && walker.Seat >= 0)
-                    StartWalk(walker, -1, AisleExit(walker.Figure.Seat), now);
-                var patron = walker.Figure;
-                patron.Ink.forceRenderingOff = awardCast.Contains(visitor.Identity);
-                if (walker.Walking)
-                {
-                    float distance = Mathf.Max(.1f, Mathf.Abs(walker.To - walker.From));
-                    float time = (float)(now - walker.Started);
-                    float progress = Mathf.Clamp01(time * AisleSpeed / distance);
-                    if (progress >= 1)
-                    {
-                        if (walker.Seat < 0)
-                        {
-                            finishedWalks.Add(visitor);
-                            continue;
-                        }
-                        walker.Walking = false;
-                        Sit(patron);
-                    }
-                    else
-                    {
-                        patron.Figure.localPosition = new Vector3(Mathf.Lerp(walker.From, walker.To, progress), .66f, AisleDepth);
-                        patron.Figure.localScale = new Vector3(walker.To > walker.From ? -1.38f : 1.38f, 1.38f, 1);
-                        SetFrame(patron, 12 + (int)(time * 5.8f) % 4);
-                        continue;
-                    }
-                }
-
-                SetFrame(patron, (int)(now * 1.65 + walker.Seat * 1.37) % 4);
-            }
-            foreach (var visitor in finishedWalks)
-            {
-                Destroy(humanCast[visitor].Figure.Figure.gameObject);
-                humanCast.Remove(visitor);
-            }
-            finishedWalks.Clear();
-
-            static void StartWalk(HumanPatron walker, int seat, float destination, double start)
-            {
-                walker.Seat = seat;
-                walker.From = walker.Figure.Figure.localPosition.x;
-                walker.To = destination;
-                walker.Started = start;
-                walker.Walking = true;
-            }
-        }
-
-        private float AisleExit(Transform chair)
-        {
-            if (eye == null) return -8f;
-            var aisle = chair.TransformPoint(Vector3.forward * AisleDepth);
-            var screen = eye.WorldToViewportPoint(aisle);
-            var edge = eye.ViewportToWorldPoint(new Vector3(-.12f, screen.y, Mathf.Max(eye.nearClipPlane, screen.z)));
-            return Mathf.Min(-8f, chair.InverseTransformPoint(edge).x);
-        }
-
         internal static void Discuss(AudienceTopic topic, string subject = "") => active?.Offer(topic, subject);
 
         internal static bool ReactIf(bool accepted, AudienceDecision tone, string action, AudienceMoment moment = AudienceMoment.Other)
@@ -318,7 +201,7 @@ namespace RaidPartyManager.Presentation
 
         internal static void React(AudienceDecision tone, string action, AudienceMoment moment = AudienceMoment.Other)
         {
-            if (ImmersiveRoom.AudienceActive || active == null || active.battleHighlights != null) return;
+            if (active == null || active.battleHighlights != null) return;
             // A fast sequence of clicks should leave one current choice to discuss when the camera pulls back.
             active.nextDecision = (tone, action, moment, Time.unscaledTimeAsDouble);
         }
@@ -348,7 +231,7 @@ namespace RaidPartyManager.Presentation
             int maximumHealth, IReadOnlyList<StatusStack> previous)
         {
             var house = active;
-            if (ImmersiveRoom.AudienceActive || house?.battleHighlights == null) return;
+            if (house?.battleHighlights == null) return;
             if (HuntDialogue.For(e) != null)
             {
                 house.Offer(AudienceTopic.HuntMove, e.ActionName);
@@ -369,7 +252,6 @@ namespace RaidPartyManager.Presentation
 
         private void Offer(AudienceTopic topic, string who = "", AudienceHighlight? highlight = null)
         {
-            if (ImmersiveRoom.AudienceActive) return;
             double now = Time.unscaledTimeAsDouble;
             if (now - lastTopic[(int)topic] < (highlight.HasValue ? 10 : 18)) return;
             int weight = topic switch
@@ -396,32 +278,6 @@ namespace RaidPartyManager.Presentation
             if (occupants == null) return;
             if (panel != null && eye != null && AdventureFlow.Active != null && run != AdventureFlow.Active) Bind(panel, eye);
             double now = Time.unscaledTimeAsDouble;
-            if (ImmersiveRoom.AudienceActive)
-            {
-                if (!quietAudience || exchange != Exchange.Quiet)
-                {
-                    foreach (var patron in people) patron.Ink.forceRenderingOff = true;
-                    if (exchange is Exchange.Leaving or Exchange.Arriving) Sit(people[first]);
-                    quietAudience = true;
-                    speaker = -1;
-                    exchange = Exchange.Quiet;
-                    pending = null;
-                    currentHighlight = pendingHighlight = null;
-                    decision = null;
-                    nextDecision = null;
-                    bubble.RemoveFromHierarchy();
-                }
-                SyncHumanCast(now);
-                return;
-            }
-            if (quietAudience)
-            {
-                quietAudience = false;
-                ClearHumanCast();
-                foreach (var patron in people) patron.Ink.forceRenderingOff = false;
-                nextLine = now + 1.4;
-                nextDeparture = now + random.Next(85, 146);
-            }
             if (exchange is Exchange.Leaving or Exchange.Arriving) Walk(now);
             AnimatePatrons(now);
 

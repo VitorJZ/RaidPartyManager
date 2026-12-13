@@ -37,7 +37,7 @@ namespace RaidPartyManager.Presentation
             var player = new GameObject("Game audio");
             DontDestroyOnLoad(player);
             instance = player.AddComponent<GameAudio>();
-            instance.bank = Resources.Load<SoundBank>("MistboundSounds");
+            if (!RetroMode.Locked) instance.bank = Resources.Load<SoundBank>("MistboundSounds");
             instance.effects = instance.Source(false);
             instance.atmosphere = instance.Source(true);
             instance.ApplyVolumes();
@@ -141,6 +141,13 @@ namespace RaidPartyManager.Presentation
         internal static void BeginBattleMusic(BattlePrototype battle, string bossId)
         {
             if (instance == null) return;
+            instance.battleMusicOwner = battle;
+            instance.bossTheme = bossId;
+            if (RetroMode.Locked)
+            {
+                instance.SwitchAtmosphere(instance.CurrentTrack());
+                return;
+            }
             var boss = bossId == null ? null : Resources.Load<AudioClip>("BossMusic/" + bossId);
             if (boss == null && BloodMoonHunt.IsBoss(bossId))
             {
@@ -156,8 +163,6 @@ namespace RaidPartyManager.Presentation
                 };
                 boss = Resources.Load<AudioClip>("BossMusic/" + theme);
             }
-            instance.battleMusicOwner = battle;
-            instance.bossTheme = bossId;
             instance.battleMusic = boss != null ? boss : LoadRegionalMusic(instance.region, MusicSetting.Battle);
             if (boss != null || instance.retro)
                 instance.SwitchAtmosphere(instance.CurrentTrack());
@@ -190,7 +195,7 @@ namespace RaidPartyManager.Presentation
             {
                 instance.region = region;
                 instance.sceneSetting = setting;
-                instance.sceneMusic = setting.HasValue ? LoadRegionalMusic(region, setting.Value) : null;
+                instance.sceneMusic = !RetroMode.Locked && setting.HasValue ? LoadRegionalMusic(region, setting.Value) : null;
             }
             instance.environment = SceneCue(wheel ? "EventSelect" : scene, region == MusicRegion.Capital, region == MusicRegion.Graveyard);
         }
