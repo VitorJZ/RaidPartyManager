@@ -141,7 +141,11 @@ namespace RaidPartyManager.Presentation
                 }
 
                 float t = Mathf.Clamp01((float)(elapsed / arrival.Duration));
-                if (arrival.Figure is StageActorImage rider) rider.RideHeight = RidingWave.Envelope(t);
+                if (arrival.Figure is StageActorImage rider)
+                {
+                    rider.BattleScale = card.RigScale;
+                    rider.RideHeight = RidingWave.Envelope(t);
+                }
                 var cue = arrival.Cue;
                 if (cue != null)
                 {

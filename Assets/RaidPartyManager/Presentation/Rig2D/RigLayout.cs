@@ -78,6 +78,34 @@ namespace RaidPartyManager.Presentation
         }
 
         [NonSerialized] internal int[] solveOrder;
+
+        // Fit once per card layout. Using the current pose here would make the actor
+        // shrink when a weapon swings out and grow again on the return stroke.
+        internal (float scale, float captionOffset) BattleFrame(int slots, float cardWidth, float height, float bottom)
+        {
+            float radius = 0, above = span, below = 0;
+            foreach (var layer in layers)
+            {
+                if (layer.visibility == 2 || layer.visibility == 4 || layer.drawnOnly || layer.bowPart == 2 ||
+                    (layer.faces != 0 && (layer.faces & (int)FacePose.Rest) == 0)) continue;
+                radius = Math.Max(radius, Math.Max(rootX - layer.x, layer.x + layer.w - rootX));
+                above = Math.Max(above, ground - layer.y);
+                below = Math.Max(below, layer.y + layer.h - ground);
+            }
+            float unit = height * unitsPerPixel / cellHeight;
+            float inset = height * footInset / cellHeight;
+            float foot = bottom - inset;
+            // Allow for the idle sweep above a raised wing and sideways tail motion
+            // on large rigs. Each card already has 4 points of margin on both sides.
+            float gap = template == "wing" ? 12f : 5f;
+            float halfWidth = cardWidth * .5f + (slots > 1 ? -5f : 1f);
+            float scale = slots > 1 ? 1.12f : 1.24f;
+            if (radius > 0) scale = Math.Min(scale, halfWidth / (radius * unit));
+            scale = Math.Min(scale, (foot - gap) / (above * unit));
+            if (below > 0) scale = Math.Min(scale, (inset + 3f) / (below * unit));
+            scale = Math.Max(0, scale);
+            return (scale, Math.Max(0, foot - above * unit * scale - gap));
+        }
     }
 
     internal enum RigRole
