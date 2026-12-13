@@ -33,6 +33,7 @@ namespace RaidPartyManager.Presentation
         private Vector2 metresPerTile;
         private float framedAspect;
         private readonly Dictionary<int, MeshRenderer> company = new();
+        private readonly Dictionary<int, SceneTravel> companyModels = new();
         private int idleCel = -1;
         protected DockSet Dressing => house.Set;
 
@@ -55,7 +56,9 @@ namespace RaidPartyManager.Presentation
                 SuperAura.Set(actor, unit.Character.IsSuper ? unit.Character.Id : null);
                 actor.enabled = true;
                 if (idle == null) SetFrame(actor, image, 1, 0);
-                Dressing.Cast[actor] = new DockSet.Player(false, content.BattleWalkFor(unit.Character.Id), idle);
+                companyModels[place] = SceneTravel.For(actor, unit.Character.Id);
+                Dressing.Cast[actor] = new DockSet.Player(false, content.BattleWalkFor(unit.Character.Id), idle,
+                    stageModel: unit.Character.Id);
             }
             idleCel = -1;
             AnimateCompany();
@@ -76,12 +79,15 @@ namespace RaidPartyManager.Presentation
         {
             if (company.Count == 0) return;
             int frame = AnimationCels.Loop(Time.unscaledTimeAsDouble, 1.6);
-            if (frame == idleCel) return;
+            bool change = frame != idleCel;
             idleCel = frame;
             foreach (var pair in company)
             {
                 var actor = pair.Value;
-                if (!actor.enabled || Dressing.Cast[actor].Idle == null) continue;
+                if (!actor.enabled) continue;
+                if (companyModels.TryGetValue(pair.Key, out var rig) && rig != null &&
+                    rig.Paint(Time.unscaledTimeAsDouble + pair.Key * .385, false)) continue;
+                if (!change || Dressing.Cast[actor].Idle == null) continue;
                 int cel = (frame + 2 * pair.Key) % AnimationCels.Count;
                 actor.GetPropertyBlock(properties);
                 properties.SetTexture("_MainTex", Dressing.Cast[actor].Idle);

@@ -54,6 +54,7 @@ namespace RaidPartyManager.Presentation
                 // Scene transitions can unload textures referenced only by a property block.
                 dealerPaint = new Material(dealer.sharedMaterial) { mainTexture = portrait };
                 dealer.sharedMaterial = dealerPaint;
+                ScenePuppet.Bind(dealer, SceneRole.Teller, dealer: portrait);
                 Dressing.Cast[dealer] = new DockSet.Player(false);
             }
             CaptureWide();
@@ -102,8 +103,9 @@ namespace RaidPartyManager.Presentation
             var pigment = guestPaint[index] = new Material(actor.sharedMaterial) { mainTexture = image };
             actor.sharedMaterial = pigment;
             if (idle != null) SetFrame(actor, idle, AnimationCels.Count, index);
+            if (sheet != null) ScenePuppet.Bind(actor, SceneRole.Seated);
             Dressing.Cast[actor] = new DockSet.Player(index > 0, content.BattleWalkFor(character.Id),
-                content.BattleSpriteFor(character.Id), sheet != null);
+                content.BattleSpriteFor(character.Id), sheet != null, stageModel: character.Id);
         }
 
         private void Stool(float x, float z, Color cushion)
@@ -151,7 +153,7 @@ namespace RaidPartyManager.Presentation
             var mark = dealer.transform.localPosition;
             mark.x = (x + (table == 1 ? -2.3f : 0)) * t;
             mark.z = DealerZ + (table == 1 ? .70f * t : 0);
-            mark.y = dealer.transform.localScale.y * .5f + .018f * Mathf.Sin(Time.unscaledTime * 2.2f);
+            mark.y = dealer.transform.localScale.y * .5f;
             dealer.transform.localPosition = mark;
         }
 

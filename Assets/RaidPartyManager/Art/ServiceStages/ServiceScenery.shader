@@ -24,10 +24,10 @@ Shader "Raid Party Manager/Service Scenery"
             #include "../Stagecraft/RidingFoam.cginc"
             #include "../Stagecraft/StageLighting.cginc"
             sampler2D _MainTex;
-            float4 _MainTex_ST, _Color, _FireLight, _Walk;
-            float _Surface, _FlameTime, _FireRange, _BackEdge, _Desaturation, _CutoutThreshold;
+            float4 _MainTex_ST, _Color, _FireLight, _Walk, _RigWaveCel;
+            float _Surface, _FlameTime, _FireRange, _BackEdge, _Desaturation, _CutoutThreshold, _ScenePaperCrop;
             struct vertex { float4 pos:POSITION; float3 normal:NORMAL; float2 uv:TEXCOORD0; };
-            struct fragment { float4 pos:SV_POSITION; float2 uv:TEXCOORD0; float3 world:TEXCOORD1; float3 normal:TEXCOORD2; };
+            struct fragment { float4 pos:SV_POSITION; float2 uv:TEXCOORD0; float3 world:TEXCOORD1; float3 normal:TEXCOORD2; float2 card:TEXCOORD3; };
             fragment vert(vertex v)
             {
                 fragment o;
@@ -37,12 +37,14 @@ Shader "Raid Party Manager/Service Scenery"
                     v.pos.xy += GaitOffset(v.uv, _Walk);
                 o.pos = UnityObjectToClipPos(v.pos);
                 o.uv = TRANSFORM_TEX(v.uv,_MainTex);
+                o.card = v.pos.xy + .5;
                 o.world = mul(unity_ObjectToWorld,v.pos).xyz;
                 o.normal = UnityObjectToWorldNormal(v.normal);
                 return o;
             }
             half4 frag(fragment i):SV_Target
             {
+                if (_ScenePaperCrop > .5) clip(min(i.card.y, 1 - i.card.y));
                 if (_Surface == 3) // soft contact shadow
                     return half4(.021,.014,.018, _Color.a * (1-smoothstep(.08,1,length(i.uv*2-1))));
                 if (_Surface == 5) // translucent amber atmosphere and rising sparks
@@ -59,7 +61,9 @@ Shader "Raid Party Manager/Service Scenery"
                     }
                     return half4(1,.26+.34*saturate(sparks),.055,saturate(.20*bloom*_FireLight.w+sparks));
                 }
-                half4 ink = WithRidingFoam(tex2D(_MainTex,i.uv), i.uv, _MainTex_ST) * _Color;
+                float4 wave = _RigWaveCel.x > 0 ? _RigWaveCel : _MainTex_ST;
+                float2 waterUV = _RigWaveCel.x > 0 ? i.card * wave.xy + wave.zw : i.uv;
+                half4 ink = WithRidingFoam(tex2D(_MainTex,i.uv), waterUV, wave) * _Color;
                 half luminance = dot(ink.rgb, half3(.299,.587,.114));
                 ink.rgb = lerp(ink.rgb, half3(luminance,luminance,luminance), _Desaturation);
                 if (_Surface == 8) ink = SawnFlat(ink, _MainTex, i.uv);
@@ -67,8 +71,8 @@ Shader "Raid Party Manager/Service Scenery"
                 clip(ink.a-_CutoutThreshold);
                 if (_Surface == 0) return half4(StageAir(CycloramaWash(ink.rgb, i.world), i.world), ink.a);
                 if (_Surface == 4) return half4(StageAir(ink.rgb, i.world), ink.a);
-                float3 n=normalize(i.normal);
                 bool paper = _Surface == 2 || _Surface == 8;
+                float3 n=paper ? float3(0,0,-1) : normalize(i.normal);
                 float2 edgeDirection = mul((float3x3)unity_WorldToObject, BackLamp() - i.world).xy;
                 half rim = paper ? CutEdge(_MainTex, i.uv, _MainTex_ST,
                     edgeDirection / max(.001, length(edgeDirection)), ink.a) : 0;

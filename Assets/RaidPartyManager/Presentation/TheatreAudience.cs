@@ -179,6 +179,7 @@ namespace RaidPartyManager.Presentation
             renderer.sortingOrder = sortingOrder;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
+            ScenePuppet.Bind(renderer, SceneRole.Audience);
             return new Patron { Seat = chair, Figure = figure.transform, Ink = renderer };
         }
 

@@ -16,6 +16,16 @@ namespace RaidPartyManager.Presentation
         internal RigView Rig { get; private set; }
         internal bool UseRig { get; private set; }
         internal RigView ActiveRig => UseRig && Rig?.Art.Atlas != null ? Rig : null;
+        internal SceneMotion SceneTrack { get; private set; }
+        internal int SceneCel { get; private set; }
+        internal double SceneSeconds { get; private set; }
+
+        internal void StageMotion(SceneMotion track, int cel, double seconds)
+        {
+            SceneTrack = track;
+            SceneCel = cel;
+            SceneSeconds = seconds;
+        }
 
         internal void BindRig(RigArt art)
         {

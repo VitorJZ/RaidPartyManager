@@ -71,6 +71,7 @@ namespace RaidPartyManager.Presentation
             if (teller == null)
             {
                 teller = Sheet("Battle commentator", -15);
+                ScenePuppet.Bind(teller, SceneRole.Teller, bottomPivot: true);
                 tellerShadow = Sheet("Commentator foot shadow", -17);
                 Shape(tellerShadow, Texture2D.whiteTexture, new Vector4(1, 1, 0, 0), new Color(.03f, .02f, .04f, .4f), shadow: true);
                 house?.Set.Atmosphere.Add(teller);
@@ -96,6 +97,7 @@ namespace RaidPartyManager.Presentation
             public MeshRenderer body, shadow, castShadow;
             public RidingWave wave;
             public RigStageMesh rig;
+            public SceneMesh scene;
             public MeshFilter bodyFilter, castFilter, groundFilter;
             public RigGround contacts;
         }
@@ -635,6 +637,12 @@ namespace RaidPartyManager.Presentation
                     frameUV = new Vector4(1, 1, 0, 0);
                     gait = default;
                 }
+                else if (image.SceneTrack is { } track && track.Matches(ink))
+                {
+                    actor.scene ??= new SceneMesh();
+                    actor.scene.Draw(track, image.SceneCel, image.SceneSeconds, 1f);
+                    pattern = actor.scene.Mesh;
+                }
                 if (actor.bodyFilter.sharedMesh != pattern) actor.bodyFilter.sharedMesh = pattern;
                 if (actor.castFilter != null && actor.castFilter.sharedMesh != pattern) actor.castFilter.sharedMesh = pattern;
                 Shape(actor.body, ink, frameUV, tint, gait, surface: Surface.Paper);
@@ -732,8 +740,13 @@ namespace RaidPartyManager.Presentation
             {
                 actor.contacts?.Release();
                 actor.rig?.Dispose();
+                actor.scene?.Dispose();
             }
-            foreach (var actor in spare) actor.rig?.Dispose();
+            foreach (var actor in spare)
+            {
+                actor.rig?.Dispose();
+                actor.scene?.Dispose();
+            }
             actors.Clear();
             spare.Clear();
         }

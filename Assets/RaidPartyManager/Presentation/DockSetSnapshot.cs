@@ -40,6 +40,7 @@ namespace RaidPartyManager.Presentation
             internal DockSet.Player player;
             internal MaterialPropertyBlock rest;
             internal RigView rig;
+            internal SceneTravel travel;
             internal Mesh pattern;
             internal Vector3[] vertices;
             internal Mesh waterQuad;
@@ -59,6 +60,11 @@ namespace RaidPartyManager.Presentation
                 if (source.TryGetComponent<RidingWave>(out _) || !source.enabled || source.forceRenderingOff || castOnly && !set.Cast.ContainsKey(source)) continue;
                 if (!source.TryGetComponent<MeshFilter>(out var filter) || filter.sharedMesh == null) continue;
                 var mesh = filter.sharedMesh;
+                // A transition can replace a seated or front cel with its walk
+                // sheet. Only the neutral card is valid for both UV layouts.
+                if (source.TryGetComponent<ScenePuppet>(out var puppet) && puppet.SourceMesh != null &&
+                    set.Cast.TryGetValue(source, out var traveler) && traveler.Walk != null)
+                    mesh = puppet.SourceMesh;
                 var copy = new GameObject(source.name, typeof(MeshFilter), typeof(MeshRenderer)).GetComponent<MeshRenderer>();
                 copy.transform.SetParent(root.transform, false);
                 copy.transform.SetPositionAndRotation(source.transform.position, source.transform.rotation);
@@ -66,7 +72,9 @@ namespace RaidPartyManager.Presentation
                 if (!patterns.TryGetValue(mesh, out var pattern))
                     resources.Add(patterns[mesh] = pattern = Object.Instantiate(mesh));
                 var ink = source.sharedMaterial;
-                source.GetPropertyBlock(block);
+                bool layered = puppet != null && puppet.PartsVisible && mesh == filter.sharedMesh;
+                if (layered) source.GetPropertyBlock(block, 0);
+                else source.GetPropertyBlock(block);
                 var texture = block.GetTexture("_MainTex");
                 var keyInk = (ink, texture);
                 if (!inks.TryGetValue(keyInk, out var printing))
@@ -86,7 +94,8 @@ namespace RaidPartyManager.Presentation
                 else if (set.Cast.TryGetValue(source, out var player))
                 {
                     var rest = new MaterialPropertyBlock();
-                    source.GetPropertyBlock(rest);
+                    if (layered) source.GetPropertyBlock(rest, 0);
+                    else source.GetPropertyBlock(rest);
                     var actor = new Performer { ink = copy, player = player, position = copy.transform.position,
                         scale = copy.transform.lossyScale, rest = rest };
                     if (player.Rig != null && texture == player.Rig.Atlas && pattern.vertexCount == player.Rig.Grid.Rest.Length)
@@ -96,6 +105,12 @@ namespace RaidPartyManager.Presentation
                         actor.vertices = new Vector3[pattern.vertexCount];
                         if (player.Walk != null && player.Walk.name == "DeepSeaWhisper-Walk")
                             resources.Add(actor.waterQuad = BattleStage.MakeSheet(1, 1));
+                    }
+                    if (actor.rig == null && !string.IsNullOrEmpty(player.StageModel) && player.Walk != null)
+                    {
+                        actor.travel = SceneTravel.For(copy, player.StageModel);
+                        if (actor.travel != null && player.Walk.name == "DeepSeaWhisper-Walk")
+                            resources.Add(actor.waterQuad = ShopStage.MakeRecruitWalkMesh());
                     }
                     cast.Add(actor);
                 }
@@ -155,6 +170,7 @@ namespace RaidPartyManager.Presentation
                 var scale = actor.scale;
                 if (!entering) scale.x *= -1;
                 bool walking = progress < .999f || !entering;
+                if (!walking) actor.travel?.Finish();
                 if (actor.rig != null)
                 {
                     // A travelling copy must keep its packed texture and matching UVs.
@@ -166,12 +182,15 @@ namespace RaidPartyManager.Presentation
                 }
                 else if (walking && actor.player.Walk != null)
                 {
-                    int cel = AnimationCels.Loop(seconds + i / 13f, 6f / 13f);
-                    view.GetPropertyBlock(block);
-                    block.SetTexture("_MainTex", actor.player.Walk);
-                    block.SetVector("_MainTex_ST", AnimationCels.UV(cel));
-                    block.SetColor("_Color", Color.white);
-                    view.SetPropertyBlock(block);
+                    if (actor.travel == null || !actor.travel.Paint(seconds + i / 13f, true))
+                    {
+                        int cel = AnimationCels.Loop(seconds + i / 13f, 6f / 13f);
+                        view.GetPropertyBlock(block);
+                        block.SetTexture("_MainTex", actor.player.Walk);
+                        block.SetVector("_MainTex_ST", AnimationCels.UV(cel));
+                        block.SetColor("_Color", Color.white);
+                        view.SetPropertyBlock(block);
+                    }
                     // All player travel sheets are painted facing stage right. Seated cards may be mirrored.
                     if (actor.player.WalkHeight > 0)
                     {

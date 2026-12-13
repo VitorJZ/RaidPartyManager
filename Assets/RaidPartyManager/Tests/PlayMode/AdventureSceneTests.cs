@@ -834,6 +834,8 @@ namespace RaidPartyManager.Tests
             float exitDeadline = Time.realtimeSinceStartup + 6f;
             bool sawFall = false, sawWalk = false, sawNextCel = false;
             Vector4 firstCel = default;
+            Vector3[] firstStride = null;
+            var registered = Resources.Load<Texture2D>("Rig2D/" + candidate.Id + "/atlas");
             while (bodies[0].enabled && Time.realtimeSinceStartup < exitDeadline)
             {
                 float angle = Vector3.Angle(placards[0].transform.up, Vector3.up);
@@ -841,6 +843,18 @@ namespace RaidPartyManager.Tests
                 bodies[0].GetPropertyBlock(ink);
                 var uv = ink.GetVector("_MainTex_ST");
                 var cel = synthesized ? ink.GetVector("_Walk") : uv;
+                if (registered != null && ink.GetTexture("_MainTex") == registered &&
+                    bodies[0].transform.position.x < firstMark.x && bodies[0].transform.position.z < firstMark.z)
+                {
+                    var model = bodies[0].GetComponent<MeshFilter>().sharedMesh;
+                    Assert.That(model.name, Is.EqualTo("Rig2D " + candidate.Id));
+                    Assert.That(uv, Is.EqualTo(new Vector4(1, 1, 0, 0)));
+                    var vertices = model.vertices;
+                    Assert.That(vertices.Length, Is.GreaterThan(100));
+                    firstStride ??= vertices;
+                    sawWalk = true;
+                    sawNextCel |= vertices.Where((p, k) => (p - firstStride[k]).sqrMagnitude > .00001f).Take(8).Count() == 8;
+                }
                 if (travel != null && ink.GetTexture("_MainTex") == travel && uv.x < 0 &&
                     bodies[0].transform.position.x < firstMark.x && bodies[0].transform.position.z < firstMark.z)
                 {

@@ -30,6 +30,7 @@ namespace RaidPartyManager.Presentation
         private sealed class RecruitActor
         {
             public MeshRenderer Body, Shadow;
+            public SceneTravel Travel;
             public Texture2D Front, Walk, Battle;
             public Vector3 Mark, Entrance;
             public PoseFraming Framing;
@@ -71,7 +72,9 @@ namespace RaidPartyManager.Presentation
                 FrontQuadHeight = frontHeight, FrontWidth = frontWidth,
                 Elapsed = enter ? 0 : ArrivalTime, Stride = EntranceWalkPose.MotionFor(character.Profession).Stride
             };
-            if (walk == null && battle != null)
+            if (front != null) ScenePuppet.Bind(actor.Body, SceneRole.Recruit);
+            if (enter) actor.Travel = SceneTravel.For(actor.Body, character.Id);
+            if (actor.Travel == null && walk == null && battle != null)
                 actor.Body.GetComponent<MeshFilter>().sharedMesh = recruitWalkMesh ??= MakeRecruitWalkMesh();
             recruitCast.Add(character, actor);
             PoseRecruit(actor, character.RosterNumber, 0);
@@ -113,7 +116,15 @@ namespace RaidPartyManager.Presentation
             float progress = Mathf.SmoothStep(0, 1, actor.Elapsed / ArrivalTime);
             var foot = Vector3.Lerp(actor.Entrance, actor.Mark, progress);
             var texture = walking ? actor.Walk ?? actor.Battle : actor.Front ?? actor.Battle;
-            if (texture != null)
+            if (!walking) actor.Travel?.Finish();
+            if (walking && actor.Travel != null && actor.Travel.Paint(actor.Elapsed, true, reverse: true,
+                phase: Mathf.Repeat(progress * 3, 1)))
+            {
+                actor.Body.GetPropertyBlock(properties);
+                properties.SetFloat("_PlayingZ", actor.Mark.z + .65f);
+                actor.Body.SetPropertyBlock(properties);
+            }
+            else if (texture != null)
             {
                 bool front = !walking && actor.Front != null;
                 bool synthesizedWalk = walking && actor.Walk == null;

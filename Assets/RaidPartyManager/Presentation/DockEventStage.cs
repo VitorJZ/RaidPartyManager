@@ -327,6 +327,7 @@ namespace RaidPartyManager.Presentation
             if (kind == AdventureEventKind.SoulWard) mark = new Vector3(3.5f, .95f, .05f);
             resident = Flat("Dock storyteller", mark, 1.9f*tellerStrip.width/tellerStrip.height,1.9f,tellerStrip);
             SetFrame(resident,tellerStrip,AnimationCels.Count,0);
+            ScenePuppet.Bind(resident, SceneRole.Teller);
             residentMark = mark;
             residentShadow = Shadow(new Vector3(mark.x,kind == AdventureEventKind.Auction ? .41f : 0,mark.z),.85f,.44f);
             Dressing.Cast[resident] = new DockSet.Player(true);
@@ -361,6 +362,7 @@ namespace RaidPartyManager.Presentation
                 tideFront = assets.EventInkArt(AdventureEventKind.TidePact);
                 tideSinger = Flat("Deep sea visitor", new Vector3(.1f, 1.08f, -2.4f), 2.25f, 2.25f, tideFront);
                 SetFrame(tideSinger, tideFront, AnimationCels.Count, 0);
+                ScenePuppet.Bind(tideSinger, SceneRole.Seated);
                 Dressing.Cast[tideSinger] = new DockSet.Player(true);
                 return;
             }
@@ -386,6 +388,9 @@ namespace RaidPartyManager.Presentation
             if (lab) { width = .60f; height = width*propArt.height/propArt.width; x = Table.x-1.47f; y = Table.y+.03f; z = Table.z+.15f; }
             if (kind == AdventureEventKind.AscensionTrial) y = .24f;
             var prop = Flat("Event prop " + kind,new Vector3(x,y+height*.5f,z),width,height,propArt);
+            if (kind is AdventureEventKind.ClaimDesk or AdventureEventKind.HoundWalk or AdventureEventKind.Ravens
+                or AdventureEventKind.ClinicQueue or AdventureEventKind.SpareHands or AdventureEventKind.FoundCoins)
+                ScenePuppet.Bind(prop, SceneRole.Event);
             if (y == 0) Shadow(new Vector3(x,0,z),width*.91f,.52f);
             if (cemetery)
             {

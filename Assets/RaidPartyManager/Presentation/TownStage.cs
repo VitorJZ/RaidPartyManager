@@ -65,6 +65,7 @@ namespace RaidPartyManager.Presentation
                 float castWidth = i == ShopSlot ? size * 410f / 512f : size;
                 cast[i] = Flat("Resident " + i, foot + Vector3.up * (size / 2), castWidth, size, art.residents[i]);
                 Dressing.Cast[cast[i]] = new DockSet.Player(true);
+                ScenePuppet.Bind(cast[i], SceneRole.Town);
                 Shadow(foot, size * .65f, .50f);
             }
             if (graveyard)
