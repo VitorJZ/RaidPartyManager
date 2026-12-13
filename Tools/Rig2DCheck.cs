@@ -153,6 +153,57 @@ internal static class Rig2DCheck
             "insufficient draw or rebound");
     }
 
+    private static void CheckLayerOrder(RigLayout rig, RigGrid grid)
+    {
+        // An alternate order may only permute intact layer ranges. In particular
+        // two users of the same atlas can be standing and falling simultaneously.
+        var initial = (ushort[])grid.Indices.Clone();
+        var fallen = RigDepth.Fallen(rig, grid);
+        Check(initial.SequenceEqual(grid.Indices), "fall order mutated the shared rest grid");
+        Check(fallen.Length == initial.Length, "fall order lost indices");
+        var offsets = new int[rig.layers.Length];
+        var order = new int[rig.layers.Length];
+        Array.Fill(order, -1);
+        int n = 0;
+        foreach (var layer in rig.layers)
+        {
+            offsets[layer.order] = n;
+            n += layer.cols * layer.rows * 6;
+        }
+        for (int i = 0, rank = 0; i < fallen.Length; ++rank)
+        {
+            int key = grid.Layer[fallen[i]];
+            var layer = rig.layers[key];
+            int count = layer.cols * layer.rows * 6;
+            Check(order[key] < 0 && i + count <= fallen.Length, "repeat or split layer");
+            order[key] = rank;
+            for (int j = 0; j < count; ++j)
+                Check(fallen[i+j] == initial[offsets[key]+j], "layer geometry changed with depth");
+            i += count;
+        }
+        Check(order.All(i => i >= 0), "missing layer");
+        foreach (RigAction action in Enum.GetValues(typeof(RigAction)))
+        {
+            Check(!RigDepth.Falling(new RigSample(action, 0, 0)), "order changed on first sample");
+            Check(RigDepth.Falling(new RigSample(action, 1, 1)) == (action == RigAction.Death),
+                "alternate order leaked outside fall");
+        }
+        var sk = rig.skeleton;
+        if (sk.pairedIndex >= 0) Check(fallen == grid.Indices, "split paired prop");
+        if (rig.template != "bow" || sk.bow == null || sk.bow.mechanical) return;
+        int Rank(string file) => order[Array.FindIndex(rig.layers, v => v.file == file)];
+        int torso = Rank("torso");
+        bool nearGrip = rig.id == "WhiteFeatherArcher";
+        int grip = sk.propIndex, other = sk.bow.drawIndex;
+        foreach (var l in rig.layers)
+            if (l.jointIndex == grip || l.jointIndex == other)
+                Check((order[l.order] > torso) == (l.jointIndex == grip ? nearGrip : !nearGrip),
+                    "hand is on the wrong side of the torso: " + l.file);
+        int bow = order[Array.FindIndex(rig.layers, v => v.bowPart == 1)];
+        Check(Rank("string") < bow && Rank("base" + sk.propJoint) < bow && bow < Rank(sk.propJoint),
+            "palm, string and fingers do not straddle the grip");
+    }
+
     private static object Verify(Entry entry)
     {
         string raw = File.ReadAllText(entry.layout);
@@ -171,6 +222,7 @@ internal static class Rig2DCheck
         Check(!broken.Bind(entry.id), "unbound layer");
 
         var grid = new RigGrid(rig);
+        CheckLayerOrder(rig, grid);
         Check(grid.Indices.Length % 3 == 0 && grid.Indices.All(i => i < grid.Rest.Length), "invalid indices");
         Check(grid.UV.All(v => v.X >= 0 && v.X <= 1 && v.Y >= 0 && v.Y <= 1), "invalid UV");
         var motion = new RigMotion(rig);
@@ -187,6 +239,8 @@ internal static class Rig2DCheck
         long triangles = 0;
         var painted = new Vector2[grid.Rest.Length];
         bool standingHowl = rig.id == "EnemyRedEyeWolf";
+        int skull = standingHowl ? Array.FindIndex(joints, j => j.id == "head") : -1;
+        float chestClearance = float.MaxValue;
         var releases = rig.layers.Where(l => l.releaseOnContact).ToArray();
         bool rigid = rig.layers.Any(l => l.jointIndex == data.propIndex &&
             l.bone is "Weapon" or "Bow" or "Shield" or "Orb");
@@ -263,6 +317,17 @@ internal static class Rig2DCheck
                 }
                 else
                 {
+                    if (standingHowl && l.file == "body")
+                    {
+                        // Test the whole support polygon in head coordinates. Its
+                        // leading edge must stay behind the jaw even when tilted.
+                        Vector2 hinge = Joint(skull);
+                        Vector2 back = Vector2.Normalize(
+                            pose.Joint(skull, Pivot(skull) + Vector2.UnitX * 64) - hinge);
+                        for (int n = first; n < first+count; ++n)
+                            chestClearance = Math.Min(chestClearance,
+                                Vector2.Dot(painted[n]-hinge,back) + .085f * rig.span);
+                    }
                     float rest = l.w * (float)l.h / (l.cols * l.rows);
                     for (int i=cell; i<last; i+=3)
                     {
@@ -320,6 +385,7 @@ internal static class Rig2DCheck
         }
         Check(plant < .01f && support < .01f && grip < .01f && length < .01f &&
             menu < .002f && actions.Count == 6, "pose tolerance or incomplete actions");
+        if (standingHowl) Check(chestClearance > 0 && chestClearance < float.MaxValue, "chest in front of the jaw");
         if (!entry.enemy || standingHowl)
             Check(localBend > .01f, "missing local torso deformation");
         return new { entry.id, frames, hidden, vertices = grid.Rest.Length, layers = rig.layers.Length,

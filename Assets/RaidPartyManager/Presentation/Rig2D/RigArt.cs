@@ -13,12 +13,14 @@ namespace RaidPartyManager.Presentation
         private static readonly Dictionary<string, WeakReference<RigArt>> loaded = new();
         internal readonly RigLayout Layout;
         internal readonly RigGrid Grid;
+        internal readonly ushort[] FallenIndices;
         internal readonly Texture2D Atlas;
 
         private RigArt(RigLayout layout, Texture2D texture)
         {
             Layout = layout;
             Grid = new RigGrid(layout);
+            FallenIndices = RigDepth.Fallen(layout, Grid);
             Atlas = texture;
         }
 
@@ -93,6 +95,7 @@ namespace RaidPartyManager.Presentation
         private readonly RigMotion motion;
         private Vertex[] ui;
         internal RigSample Sample { get; private set; }
+        internal ushort[] DrawIndices => RigDepth.Falling(Sample) ? Art.FallenIndices : Art.Grid.Indices;
 
         internal RigView(RigArt art)
         {
@@ -133,7 +136,7 @@ namespace RaidPartyManager.Presentation
                 ui[i].tint = c;
             }
             mesh.SetAllVertices(ui);
-            mesh.SetAllIndices(grid.Indices);
+            mesh.SetAllIndices(DrawIndices);
         }
 
         // Keep the original actor box and foot pivot even on a wider attack canvas.
@@ -160,6 +163,7 @@ namespace RaidPartyManager.Presentation
         internal readonly Mesh Mesh;
         private readonly RigGrid grid;
         private readonly Vector3[] vertices;
+        private ushort[] drawIndices;
         public RigStageMesh(RigArt art)
         {
             grid = art.Grid;
@@ -170,15 +174,38 @@ namespace RaidPartyManager.Presentation
             Mesh.MarkDynamic();
             Mesh.vertices = vertices;
             Mesh.uv = uv;
-            Mesh.SetIndices(grid.Indices, MeshTopology.Triangles, 0, false);
+            drawIndices = grid.Indices;
+            Mesh.SetIndices(drawIndices, MeshTopology.Triangles, 0, false);
             Mesh.bounds = new Bounds(Vector3.up * .5f, new Vector3(2.8f, 2.8f, .10f));
         }
 
         internal bool Matches(RigView view) => view.Art.Grid == grid;
+        internal void UpdateCard(RigView view, bool reverse)
+        {
+            var d = view.Art.Layout;
+            view.Project(vertices, d.cellWidth, d.cellHeight);
+            for (int i = 0; i < vertices.Length; ++i)
+            {
+                if (reverse) vertices[i].x = -vertices[i].x;
+                vertices[i].y -= .5f;
+                // Service cards write depth. Coplanar pieces can alternate
+                // which layer wins when the perspective camera looks down.
+                vertices[i].z = -.00028f * grid.Layer[i];
+            }
+            Mesh.vertices = vertices;
+            Mesh.bounds = new Bounds(Vector3.zero, new Vector3(1, 1, .042f));
+        }
+
         internal void Update(RigView view, float w, float h)
         {
             view.Project(vertices, w, h);
             Mesh.vertices = vertices;
+            // Each stage instance can be at a different phase on a shared grid.
+            if (drawIndices != view.DrawIndices)
+            {
+                drawIndices = view.DrawIndices;
+                Mesh.SetIndices(drawIndices, MeshTopology.Triangles, 0, false);
+            }
         }
         public void Dispose() => Object.Destroy(Mesh);
     }

@@ -303,6 +303,7 @@
     "positionX": 927,
     "positionY": 1292,
     "dropAngle": -1.572,
+    "landingRoll": -0.42,
     "dropX": 29.412,
     "stride": 0.222,
     "propJoint": "hand_l",

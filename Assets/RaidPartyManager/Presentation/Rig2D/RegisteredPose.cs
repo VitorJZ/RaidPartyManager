@@ -14,6 +14,8 @@ namespace RaidPartyManager.Presentation
         public BowSpec bow = null;
         public ContactSpec[] feet = null;
         public float dropAngle = 0, dropX = 0, positionX = 0, positionY = 0;
+        // Additional roll from first contact to the resting pose, in facing-local radians.
+        public float landingRoll = 0;
         public float stride = 0;
         public string propJoint = "";
         public float gripX = 0, gripY = 0, emitterX = 0, emitterY = 0;
@@ -137,7 +139,8 @@ namespace RaidPartyManager.Presentation
         {
             var r = data.skeleton;
             if (r == null || r.joints == null || r.joints.Length == 0 || r.joints.Length > 64 ||
-                r.feet == null || r.feet.Length > 12 || !(Math.Abs(r.dropAngle) <= 3.15f)) return false;
+                r.feet == null || r.feet.Length > 12 || !(Math.Abs(r.dropAngle) <= 3.15f &&
+                Math.Abs(r.landingRoll) <= 1 && Math.Abs(r.dropAngle + r.landingRoll) <= 3.15f)) return false;
             r.propIndex = r.pairedIndex = -1;
             var names = new Dictionary<string, int>(StringComparer.Ordinal);
             for (int i = 0; i < r.joints.Length; i++)
@@ -401,9 +404,13 @@ namespace RaidPartyManager.Presentation
             bool settleTogether = down && skeleton.coordinatedFall;
             if (skeleton.pairedIndex >= 0) PoseTwoHands(settleTogether);
             V origin = new V(skeleton.positionX, skeleton.positionY);
+            float landing = down ? skeleton.landingRoll * Ease(.45f, .79f, t) : 0;
             collapse = Frame.Around(origin, origin + new V(skeleton.dropX,
-                layout.ground - skeleton.positionY - height * .137f) * folded, d * skeleton.dropAngle * folded);
-            if (folded > 0 || settleTogether)
+                layout.ground - skeleton.positionY - height * .137f) * folded, d * (skeleton.dropAngle * folded + landing));
+            // Several creatures use the head as their effect origin. It is still
+            // solid anatomy, including during the crouch before a fall.
+            bool headContact = down && skeleton.propIndex >= 0 && skeleton.joints[skeleton.propIndex].id == "head";
+            if (folded > 0 || settleTogether || headContact)
             {
                 // Rotate all solid pieces in the same frame before resolving contacts.
                 // No screen-space scaling, skew or squashing of the actor.
@@ -411,7 +418,9 @@ namespace RaidPartyManager.Presentation
                 foreach (var b in layout.layers)
                 {
                     if (b.contactHull == null || b.bowPart == 2 || b.drawnOnly || (b.faces != 0 && (b.faces & (int)Expression) == 0) || (b.flow != 0 && !(settleTogether && (b.role == RigRole.Tail || b.role == RigRole.Wing))) || b.role == RigRole.Lids || b.visibility == 4 || skeleton.joints[b.jointIndex].planted ||
-                        (!settleTogether && skeleton.pairedIndex < 0 && (b.jointIndex == skeleton.propIndex || skeleton.joints[b.jointIndex].keepAboveFloor))) continue;
+                        (!settleTogether && skeleton.pairedIndex < 0 &&
+                         ((b.jointIndex == skeleton.propIndex && b.role != RigRole.Head) ||
+                          skeleton.joints[b.jointIndex].keepAboveFloor))) continue;
                     var h = b.contactHull;
                     for (int n = 0; n + 1 < h.Length; n += 2)
                     {
@@ -424,7 +433,7 @@ namespace RaidPartyManager.Presentation
                     float correction = layout.ground - deepest;
                     // A suspended body descends continuously. A held object or long tail
                     // can share the contact plane without snapping the torso up or down.
-                    if (settleTogether)
+                    if (settleTogether || headContact)
                         correction *= correction > 0 ? Ease(0, .35f, folded) : Ease(0, .115f, t);
                     collapse.Offset.Y += correction;
                 }
@@ -730,7 +739,11 @@ namespace RaidPartyManager.Presentation
                 if (q.Y > edge)
                 {
                     float k = (q.Y - edge) / (height * .056f);
-                    q.Y = L(q.Y, edge + height * .056f * (1 - (float)Math.Exp(-k)), Ease(0, .16f, folded));
+                    // Preserve the value and first derivative at two band widths.
+                    // A long cloak otherwise collapses several rows onto one
+                    // floating-point coordinate late in a rolling landing.
+                    float gap = k <= 2 ? (float)Math.Exp(-k) : .13533528f / (k - 1);
+                    q.Y = L(q.Y, edge + height * .056f * (1 - gap), Ease(0, .16f, folded));
                     q.X -= d * height * .014f * Math.Max(0, k - 1) * folded;
                 }
             }

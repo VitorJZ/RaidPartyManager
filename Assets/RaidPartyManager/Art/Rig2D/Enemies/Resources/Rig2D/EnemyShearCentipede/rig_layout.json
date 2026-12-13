@@ -809,6 +809,7 @@
     "positionX": 1477,
     "positionY": 796,
     "dropAngle": 0.114,
+    "landingRoll": -0.155,
     "dropX": 33.9,
     "stride": 0.165,
     "propJoint": "head",

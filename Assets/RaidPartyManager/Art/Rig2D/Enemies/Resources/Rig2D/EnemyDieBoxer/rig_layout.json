@@ -231,6 +231,7 @@
     "positionX": 1002,
     "positionY": 1101,
     "dropAngle": 1.41,
+    "landingRoll": 0.71,
     "dropX": 40.375,
     "stride": 0.196,
     "propJoint": "glove1",

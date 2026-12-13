@@ -14,6 +14,7 @@ namespace RaidPartyManager.Presentation
         private float stretchBack, rollBack, archBack, weightBack, waveBack, wavePhase;
         private float jointTurn, liftArm, relaxArm, strength;
         private bool fourFeet, braceForefeet, archer, opposite, plate, wolf;
+        private bool seaSleeve, tunicSleeve, stitchElbow, stitchCollar, shortCap;
         private int IndexOfJoint(string name)
         {
             for (int i = 0; i < skeleton.joints.Length; ++i)
@@ -46,6 +47,11 @@ namespace RaidPartyManager.Presentation
                 layout.template == "colossus" || layout.id == "IntelligenceOfficer";
             fourFeet = steps.Length == 4 && (layout.template == "beast" || layout.template == "rider");
             wolf = layout.id == "EnemyRedEyeWolf";
+            seaSleeve = layout.id == "DeepSeaWhisper";
+            tunicSleeve = layout.id == "Apocalypse";
+            stitchElbow = seaSleeve || layout.id == "RadiantMixer";
+            shortCap = tunicSleeve || layout.id == "EnemyDeckSailor";
+            stitchCollar = shortCap || layout.id == "AbyssKeeper" || layout.id == "RadiantMixer";
             bool shoulders = nearShoulder >= 0 && farShoulder >= 0;
             if (fourFeet) form = Form.Runner;
             else if (shoulders) form = Form.Upright;
@@ -207,6 +213,22 @@ namespace RaidPartyManager.Presentation
             // Keep the fringe dynamic. Its root belongs to the back rather than the skull.
             float along = U((p.X - frontX) / (hindX - frontX));
             return V.Lerp(q, DeformTrunk(p), (.14f + .83f * Ease(0, .83f, along)) * weightBack);
+        }
+
+        // The wolf was painted with a rounded, hidden continuation of the chest.
+        // Raising the head uncovers it at the mouth. Constrain ONLY this drawing,
+        // in the moving neck frame. The skull, jaw, antlers, paws, anchors and
+        // shoulder origins must keep their solved positions.
+        private V TuckChest(V q)
+        {
+            Frame headFrame = frames[neck];
+            V hinge = headFrame.Apply(Pivot(neck));
+            V inward = -d * headFrame.X;
+            float beyond = -V.Dot(q - hinge, inward) - .0012f * height;
+            if (beyond <= 0) return q;
+            V slide = V.Lerp(-d * frames[spine].X, inward, .47f);
+            float gain = .82f / Math.Max(.5f, V.Dot(slide, inward));
+            return q + slide * (beyond * gain);
         }
 
         private V AttachLeg(int n, V p, V q)

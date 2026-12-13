@@ -308,6 +308,7 @@
     "positionX": 1258,
     "positionY": 928,
     "dropAngle": 0.159,
+    "landingRoll": -0.1375,
     "dropX": 39.25,
     "stride": 0.196,
     "propJoint": "fore",

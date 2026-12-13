@@ -194,12 +194,48 @@ namespace RaidPartyManager.Presentation
             float aligned = U(.5f + .5f * V.Dot(upper.X, lower.X));
             float carry = .33f + .65f * aligned;
             if (archer) carry *= 1 - .95f * jointTurn;
+            if (stitchElbow) carry = 1;
             V soft = V.Lerp(upper.Apply(p), lower.Apply(p), mix);
             return V.Lerp(own, soft, carry);
         }
 
         private V ShapeTrim(RigLayer b, V p, V q)
         {
+            if (wolf && neck >= 0 && b.jointIndex == spine && b.file == "body") return TuckChest(q);
+            // Secondary arm silhouettes painted onto the chest need to tuck
+            // underneath the independently moving sleeve on an inward turn.
+            if ((seaSleeve || tunicSleeve) &&
+                b.jointIndex == spine && nearShoulder >= 0 && b.file == "torso")
+            {
+                V offset = p - Pivot(nearShoulder);
+                float margin = (seaSleeve ? .039f : .012f) * height;
+                float excess = Math.Max(0, margin - offset.X);
+                if (excess <= 0) return q;
+                float excursion = V.Distance(frames[nearShoulder].X, frames[spine].X);
+                float gate = Ease(.055f, .55f, excursion) *
+                    Ease(-.025f * height, .030f * height, offset.Y) *
+                    (1 - Ease(.10f * height, .165f * height, offset.Y));
+                V tucked = DeformTrunk(p + V.UnitX * (.825f * excess * gate));
+                if (!seaSleeve) return tucked;
+                V axis = frames[spine].X, sleeve = frames[nearShoulder].X;
+                float inward = axis.Y * sleeve.X - axis.X * sleeve.Y;
+                float link = (1 - Ease(-.049f * height, .012f * height, offset.X)) *
+                    (1 - Ease(.086f * height, .17f * height, offset.Y));
+                V joined = V.Lerp(q, frames[nearShoulder].Apply(p), link);
+                return V.Lerp(joined, tucked, Ease(.08f, .54f, inward));
+            }
+            // These sleeve caps include some collarbone or repeat trim on the
+            // chest. Release its influence progressively, well before the elbow.
+            if (stitchCollar && b.hingeIndex >= 0 && form == Form.Upright)
+            {
+                int root = skeleton.joints[b.hingeIndex].parentIndex;
+                float offset = p.Y - Pivot(root).Y;
+                float length = Math.Min((shortCap ? .071f : .112f) * height,
+                    .75f * V.Distance(Pivot(root), Pivot(b.hingeIndex)));
+                if (offset < length)
+                    q = V.Lerp(DeformTrunk(p), q, Ease((shortCap ? -.028f : .002f) * height, length, offset));
+            }
+            if (wrists != null) q = FitWrist(b, p, q);
             if (!archer || jointTurn <= 0 || b.hingeIndex < 0) return q;
             int drawElbow = skeleton.joints[Bow.drawIndex].parentIndex;
             V target = Pivot(b.hingeIndex);

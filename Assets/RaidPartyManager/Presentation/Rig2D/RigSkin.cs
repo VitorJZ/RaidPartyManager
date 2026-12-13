@@ -3,6 +3,68 @@ using V = System.Numerics.Vector2;
 
 namespace RaidPartyManager.Presentation
 {
+    // Resolve a change of depth using the painted upper arms. The joint names
+    // refer to positions in the drawing, not to anatomical left and right.
+    internal static class RigDepth
+    {
+        internal static bool Falling(RigSample pose) =>
+            pose.Action == RigAction.Death && pose.Phase >= .22f;
+
+        internal static ushort[] Fallen(RigLayout layout, RigGrid grid)
+        {
+            var sk = layout.skeleton;
+            if (layout.schema != 2 || sk == null || sk.pairedIndex >= 0) return grid.Indices;
+            var art = layout.layers;
+            int armA = -1, armB = -1, chest = -1;
+            foreach (var part in art)
+            {
+                if (part.file == "upper_l") armA = part.order;
+                if (part.file == "upper_r") armB = part.order;
+                if (part.file == "torso") chest = part.order;
+            }
+            int rear = Math.Min(armA, armB);
+            if (rear < 0 || rear >= chest || Math.Max(armA, armB) <= chest) return grid.Indices;
+            int shoulder = art[rear].jointIndex;
+            bool FarSide(int joint)
+            {
+                for (int j = joint; j >= 0; j = sk.joints[j].parentIndex)
+                    if (j == shoulder) return true;
+                return false;
+            }
+
+            // Keep palm, prop, cord, fingers and trailing sleeves in their own
+            // internal order. They must travel together with the same forearm.
+            // The cloak and hair remain behind the arm. The legs fall in front.
+            int cut = chest;
+            bool moved = false;
+            foreach (var layer in art)
+            {
+                if (layer.file == "thigh_l" || layer.file == "thigh_r")
+                    cut = Math.Min(cut, layer.order);
+                if (layer.order > chest && FarSide(layer.jointIndex)) moved = true;
+            }
+            if (!moved) return grid.Indices;
+            var sorted = new ushort[grid.Indices.Length];
+            int write = 0;
+            for (int pass = 0; pass < 3; ++pass)
+            {
+                int read = 0;
+                foreach (var layer in art)
+                {
+                    int count = layer.rows * layer.cols * 6;
+                    int band = FarSide(layer.jointIndex) ? 1 : layer.order < cut ? 0 : 2;
+                    if (band == pass)
+                    {
+                        Array.Copy(grid.Indices, read, sorted, write, count);
+                        write += count;
+                    }
+                    read += count;
+                }
+            }
+            return sorted;
+        }
+    }
+
     internal sealed partial class RegisteredPose
     {
         // A complex silhouette can cross both sides of a bent joint. Limit local
@@ -191,9 +253,117 @@ namespace RaidPartyManager.Presentation
             return point;
         }
 
+        // These artwork sets contain part of the same wrist on both cels. Use
+        // one painted-space transition across the overlap, independent of facing.
+        private sealed class WristOverlap
+        {
+            internal int Hand, Fore;
+            internal V Pivot, Along;
+            internal float Radius, PalmTail, CuffTip, Local;
+        }
+
+        private WristOverlap[] wrists;
+
+        private void BindWrists()
+        {
+            // Select the painted overlaps, never the props on the same joints.
+            // Wide hanging sleeves only need their palm extension tucked in.
+            void Attach(string name, bool palmOnly = false, float palmTail = 1, float cuffTip = 1)
+            {
+                int h = IndexOfJoint(name);
+                if (h < 0) return;
+                int f = skeleton.joints[h].parentIndex;
+                if (f < 0) return;
+                V delta = Pivot(h) - Pivot(f);
+                if (delta.LengthSquared() < 1) return;
+                var join = new WristOverlap
+                {
+                    Hand = h, Fore = f, Pivot = Pivot(h), Along = Unit(delta),
+                    Radius = Math.Min(.052f * height, .56f * delta.Length()),
+                    PalmTail = palmTail, CuffTip = cuffTip
+                };
+                // The draped sleeve extends far below the wrist. Both drawings
+                // include the short visible arm, with the elbow under the drape.
+                if (layout.id == "AbyssKeeper")
+                {
+                    join.Along = Unit(new V(-.49f, .87f));
+                    join.Radius = .035f * height;
+                    join.Local = .067f * height;
+                }
+                wrists ??= new WristOverlap[layout.layers.Length];
+                for (int i = 0; i < layout.layers.Length; i++)
+                {
+                    var layer = layout.layers[i];
+                    if ((layer.jointIndex == h && layer.role == RigRole.Hand) ||
+                        (!palmOnly && layer.jointIndex == f && layer.role == RigRole.Forearm) ||
+                        (join.Local > 0 && layer.hingeIndex == f))
+                        wrists[i] = join;
+                }
+            }
+            switch (layout.id)
+            {
+                case "ArcaneApprentice": case "EnemyForkFisher":
+                case "EnemyWreckScavenger": case "EnemyTideFollower": case "Apocalypse":
+                    Attach("hand_l"); break;
+                case "DivinePriest": case "RotBloomWitch":
+                    Attach("hand_r", true); break;
+                case "AbyssKeeper":
+                    Attach("hand_l"); break;
+                case "EnemyFuneralDrummer": case "EnemyVigilCrossbow":
+                    Attach("hand_r"); break;
+                case "GildedMerchant":
+                    Attach("hand_l", false, .86f, .41f); break;
+                case "GraveGardener":
+                    Attach("hand_l", false, .54f, .28f);
+                    Attach("hand_r", false, .6f, .55f); break;
+                case "ForestStalker":
+                    Attach("hand_l", false, .5f); Attach("hand_r", false, .51f); break;
+                case "EnemyFogSignalGunner":
+                    Attach("hand_l", false, .28f, .50f);
+                    Attach("hand_r", false, .26f, .50f); break;
+                case "EnemyTwinHunter": case "EnemyGraveDigger":
+                    Attach("hand_l"); Attach("hand_r"); break;
+            }
+        }
+
+        private V FitWrist(RigLayer layer, V p, V q)
+        {
+            var join = wrists?[layer.order];
+            if (join == null) return q;
+            V arm = p - join.Pivot;
+            float along = V.Dot(arm, join.Along);
+            float side = Math.Abs(arm.X * join.Along.Y - arm.Y * join.Along.X);
+            float radius = Math.Max(join.Radius, side * 1.27f);
+            if (join.Local > 0)
+            {
+                float local = 1 - Ease(.41f * join.Local, join.Local, arm.Length());
+                V attached = V.Lerp(frames[join.Fore].Apply(p), frames[join.Hand].Apply(p),
+                    Ease(-radius, .14f * radius, along));
+                return V.Lerp(q, attached, local);
+            }
+            bool palm = layer.jointIndex == join.Hand;
+            // Some source cuffs retain a second painted fist. Recess only the
+            // redundant half into the seam; fingers and the held art stay rigid.
+            float extent = palm ? -along : along;
+            float length = palm ? join.PalmTail : join.CuffTip;
+            if (length < 1 && extent > 0)
+            {
+                V axial = join.Along * along;
+                float taper = 1 - .64f * (1 - length) * Ease(0, .8f * radius, extent);
+                p = join.Pivot + axial * length + (arm - axial) * taper;
+                q = frames[layer.jointIndex].Apply(p);
+                along *= length;
+            }
+            float u = Ease(-radius, radius * .28f, along);
+            if (palm)
+                return u >= 1 ? q : V.Lerp(frames[join.Fore].Apply(p), q, u);
+            return u <= 0 ? q : V.Lerp(q, frames[join.Hand].Apply(p), u);
+        }
+
         private void BindSkin()
         {
             if (!Directed) return;
+            BindWrists();
             surfaces = new JointSurface[layout.layers.Length];
             var loose = new System.Collections.Generic.List<int>();
             for (int i = 0; i < surfaces.Length; i++)
@@ -207,7 +377,9 @@ namespace RaidPartyManager.Presentation
                 if (limb == 0 && (b.flow != 0 || coat || hanging) && b.contactHull != null &&
                     b.y + b.h >= layout.ground - .20f*height && !skeleton.joints[b.jointIndex].planted)
                     loose.Add(i);
-                if (limb == 0 && b.hingeIndex < 0 && b.role != RigRole.Chain && b.wristTab <= 0) continue;
+                bool overlap = (seaSleeve || tunicSleeve) && b.jointIndex == spine;
+                if (limb == 0 && b.hingeIndex < 0 && b.role != RigRole.Chain && b.wristTab <= 0 &&
+                    wrists?[i] == null && !overlap) continue;
                 float bottom = float.MaxValue;
                 if (limb < 0)
                 {
