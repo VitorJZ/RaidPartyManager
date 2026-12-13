@@ -17,8 +17,13 @@ namespace RaidPartyManager.Presentation
         private readonly Label specialDefense;
         private readonly Label conditions;
 
-        internal static string AttackPattern(CharacterDefinition enemy) =>
-            $"占{enemy.PositionSlots}格，使用攻击招式时连续攻击{enemy.PositionSlots}次。";
+        internal static string AttackPattern(CharacterDefinition enemy)
+        {
+            int count = enemy.PositionSlots;
+            return Rules.UsesBasicFollowUps(enemy, enemy.Trait)
+                ? $"占{count}格，首击发动招式，随后追加{count - 1}次单体普攻。"
+                : $"占{count}格，单体攻击连续发动{count}次。";
+        }
 
         public BattleCharacterDetails(int position, CharacterDefinition character, IReadOnlyList<EquipmentDefinition> equipment,
             IReadOnlyList<SkillBookDefinition> skills, Func<string, Texture2D> iconFor, PlayerTrait talent, Personality personality,

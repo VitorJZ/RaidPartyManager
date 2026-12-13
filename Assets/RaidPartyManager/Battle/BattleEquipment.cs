@@ -447,7 +447,7 @@ namespace RaidPartyManager.Battle
             actor.Gear.FirstOrDefault(item => item.Effect is FireRing or LightningRing)?.Effect ?? None;
 
         private List<(DamageType Type, int Power)> AttackComponents(Unit actor, Unit target, ActionDefinition action,
-            int falloff = 0)
+            int falloff = 0, bool slotFollowUp = false)
         {
             var components = new List<(DamageType Type, int Power)>();
             int attack = CurrentAttack(actor) - falloff;
@@ -477,15 +477,18 @@ namespace RaidPartyManager.Battle
 
             DamageType ResolveType(DamageType type) => element ?? (type == DamageType.Default ? fallback : type);
             components.Add((ResolveType(action.DamageType), ring?.Scale(attack + action.Power) ?? attack + action.Power));
-            foreach (var part in action.AdditionalDamage)
+            if (!slotFollowUp)
             {
-                int power = part.Power + (part.ScalesWithAttack ? attack : 0);
-                components.Add((ResolveType(part.Type), ring?.Scale(power) ?? power));
+                foreach (var part in action.AdditionalDamage)
+                {
+                    int power = part.Power + (part.ScalesWithAttack ? attack : 0);
+                    components.Add((ResolveType(part.Type), ring?.Scale(power) ?? power));
+                }
+                if (actor.Trait == CharacterTrait.PiercingArrow && actor.PassiveMultiplier > 1 && !UsesShortbow(actor))
+                    components.AddRange(components.ToArray());
+                if (actor.Trait == CharacterTrait.EnemyFogSignalGunner && target.Layers(Chill) > 0)
+                    components.Add((DamageType.Fire, 2));
             }
-            if (actor.Trait == CharacterTrait.PiercingArrow && actor.PassiveMultiplier > 1 && !UsesShortbow(actor))
-                components.AddRange(components.ToArray());
-            if (actor.Trait == CharacterTrait.EnemyFogSignalGunner && target.Layers(Chill) > 0)
-                components.Add((DamageType.Fire, 2));
 
             int ember = actor.Layers(Ember);
             if (ember > 0)
@@ -600,7 +603,7 @@ namespace RaidPartyManager.Battle
             DecisionReason reason, string equipmentName = null, int falloff = 0, bool canCounter = true,
             BattleVisualCue visual = BattleVisualCue.None, int multiplier = 1, bool firstTarget = true, string skillBookId = null,
             List<Action> reactions = null, bool singleTarget = true, bool? evaporated = null,
-            Action<Unit> onHit = null, EquipmentEffect equipment = None, bool countsAsAttack = true)
+            Action<Unit> onHit = null, EquipmentEffect equipment = None, bool countsAsAttack = true, bool slotFollowUp = false)
         {
             if (!CanAttackThisRound(actor) || !target.CanBeTargeted) return false;
             bool halfDamage = evaporated ?? SpendEvaporation(actor);
@@ -625,7 +628,7 @@ namespace RaidPartyManager.Battle
             bool execution = actor.LastAttackRound != Round && actor.Has(ExecutionMask);
             bool fireTrigram = actor.Input.Position % 2 == 0 && actor.Has(Bagua);
             bool chargedPrism = actor.Has(StaticPrism) && (actor.Statuses.Count != 0 || target.Statuses.Count != 0);
-            var parts = AttackComponents(actor, target, action, falloff);
+            var parts = AttackComponents(actor, target, action, falloff, slotFollowUp);
             actor.LastAttackRound = Round;
             int thorns = target.Layers(Thorns);
             int ember = actor.Layers(Ember);
@@ -661,6 +664,7 @@ namespace RaidPartyManager.Battle
                     if (countsAsAttack)
                     {
                         onHit?.Invoke(defender);
+                        if (!slotFollowUp) HuntBossOnHit(actor, defender, dealt);
                         BloodMoonHit(actor, defender, dealt);
                     }
                     if (element != None) events.Add(EquipmentVisual(actor, defender, element));
@@ -741,7 +745,7 @@ namespace RaidPartyManager.Battle
                             case Bagua when attackConnected && actor.Input.Position % 2 != 0:
                                 GrantStatus(actor, defender, Chill, item.Definition.Scale(1), equipment: Bagua);
                                 break;
-                            case WolfEye when countsAsAttack && equipment != WolfEye && !actor.RepeatingWolfEye:
+                            case WolfEye when !slotFollowUp && countsAsAttack && equipment != WolfEye && !actor.RepeatingWolfEye:
                                 actor.RepeatingWolfEye = true;
                                 try
                                 {
@@ -751,7 +755,7 @@ namespace RaidPartyManager.Battle
                                 }
                                 finally { actor.RepeatingWolfEye = false; }
                                 break;
-                            case WindGlove when kind == BattleEventKind.Action && actor.Layers(Frozen) == 0:
+                            case WindGlove when !slotFollowUp && kind == BattleEventKind.Action && actor.Layers(Frozen) == 0:
                                 for (double chance = .30 * item.Definition.Multiplier; chance > 0 && actor.Health > 0; chance -= 1)
                                 {
                                     if (chance < 1 && random.NextDouble() >= chance) break;

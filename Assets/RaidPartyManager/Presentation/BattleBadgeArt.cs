@@ -39,7 +39,7 @@ namespace RaidPartyManager.Presentation
                 "回合", new Color32(211, 169, 255, 255)),
             BattleCountdownKind.ScavengerEscape => ("携赃逃跑", "拾荒者将在倒计时结束时带走偷来的装备。提前击败它可夺回装备。",
                 "回合", new Color32(255, 195, 109, 255)),
-            BattleCountdownKind.AdmiralBroadside => ("封港炮击", "下一次行动时炮击对方最后两名存活队员。眩晕会推迟行动。",
+            BattleCountdownKind.AdmiralBroadside => ("封港炮击", "下次行动时炮击最后两名存活队员，再追加2次单体普攻。眩晕会推迟行动。",
                 "次行动", new Color32(255, 135, 117, 255)),
             BattleCountdownKind.EnemyCharge => ("墓园蓄力", "下次可行动时释放重击。眩晕会推迟释放，目标按释放时的站位重新选择。",
                 "次行动", new Color32(155, 221, 207, 255)),

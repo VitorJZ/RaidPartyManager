@@ -19,10 +19,10 @@ namespace RaidPartyManager.Battle
                     GrantStatus(actor, actor, StatusKind.Resolve, 1, "扎盾坚毅", BattleVisualCue.ResolveGuard);
                     return true;
                 case CharacterTrait.EnemyCeramicPierce:
-                    for (int i = 0; CanMakeAttack(actor, i); i++)
+                    if (CanMakeAttack(actor))
                     {
                         var target = FrontAttackTargets(actor).FirstOrDefault();
-                        if (target == null) break;
+                        if (target == null) return true;
                         int defense = target.Defense;
                         var behind = Opponents(actor).FirstOrDefault(unit => unit.Input.Position > target.Input.Position);
                         if (Hit(actor, target, actor.Input.Character.BasicAttack, BattleEventKind.Action, DecisionReason.Default,
@@ -30,6 +30,7 @@ namespace RaidPartyManager.Battle
                             behind is { Health: > 0, CanBeTargeted: true })
                             Strike(actor, behind, defense, DamageType.True, "陶片溅射", BattleEventKind.Effect,
                                 visual: BattleVisualCue.CeramicSplash);
+                        EnemyBasicFollowUps(actor);
                     }
                     return true;
                 case CharacterTrait.EnemyBell when actor.BellRings < 3 && random.NextDouble() < 0.5:
@@ -60,6 +61,7 @@ namespace RaidPartyManager.Battle
             foreach (var target in DirectOpponents(actor).ToArray())
                 Strike(actor, target, missingLife, DamageType.Magic, "第三声钟波", BattleEventKind.Effect,
                     visual: BattleVisualCue.BellWave);
+            EnemyBasicFollowUps(actor);
         }
 
         private void CrossbowTurn(Unit actor)
@@ -91,16 +93,51 @@ namespace RaidPartyManager.Battle
             EnemyHits(actor, () => FrontAttackTargets(actor).FirstOrDefault(), "真伤刺击", BattleVisualCue.QuackStrike);
         }
 
+        // One slot pays for the whole opening attack, even when it misses or only one target is left.
+        // A false result means there was no legal target, not a miss.
+        private void PerformAttacks(Unit actor, Func<int, bool> tryAttack)
+        {
+            int count = actor.Input.Side == Side.Enemy ? actor.Input.Character.PositionSlots : 1;
+            bool plainFollowUps = count > 1 && (actor.SweepSkill != null ||
+                Rules.UsesBasicFollowUps(actor.Input.Character, actor.Trait));
+            if (!CanMakeAttack(actor) || !tryAttack(0)) return;
+            if (plainFollowUps)
+            {
+                EnemyBasicFollowUps(actor);
+                return;
+            }
+            for (int i = 1; i < count && CanMakeAttack(actor); i++)
+                if (!tryAttack(i)) break;
+        }
+
+        private void EnemyBasicFollowUps(Unit actor)
+        {
+            var enemy = actor.Input.Character;
+            if (actor.Input.Side != Side.Enemy || enemy.PositionSlots <= 1) return;
+            var basic = enemy.BasicAttack;
+            // Configured enemies use their first authored attack for their normal damage type.
+            if (enemy.EnemyBehavior?.Actions[0] is { Kind: EnemyActionKind.Attack } opening)
+                basic = new ActionDefinition("enemy-basic", "普攻", ActionKind.Attack, TargetRule.AnyEnemy,
+                    phasedEnemies.Contains(actor) ? enemy.EnemyBehavior.PhaseAttackBonus : 0, damageType: opening.DamageType);
+            for (int i = 1; i < enemy.PositionSlots && CanMakeAttack(actor); i++)
+            {
+                var target = IsRanged(actor) ? RandomTarget(TargetableOpponents(actor)) : FrontAttackTargets(actor).FirstOrDefault();
+                if (target == null) break;
+                Hit(actor, target, basic, BattleEventKind.Action, DecisionReason.Default, slotFollowUp: true);
+            }
+        }
+
         private void EnemyHits(Unit actor, Func<Unit> select, string name, BattleVisualCue cue, int multiplier = 1,
             Action<Unit> onHit = null)
         {
-            for (int i = 0; CanMakeAttack(actor, i); i++)
+            PerformAttacks(actor, _ =>
             {
                 var target = select();
-                if (target == null) break;
+                if (target == null) return false;
                 Hit(actor, target, actor.Input.Character.BasicAttack, BattleEventKind.Action, DecisionReason.Default,
                     name, visual: cue, multiplier: multiplier, onHit: onHit);
-            }
+                return true;
+            });
         }
     }
 }

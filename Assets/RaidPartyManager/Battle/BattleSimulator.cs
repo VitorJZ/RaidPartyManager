@@ -373,11 +373,7 @@ namespace RaidPartyManager.Battle
 
         private bool CanAttackThisRound(Unit unit) => unit.AttackBlockedRound != Round;
 
-        // A large enemy repeats the selected attack, never its AI decision, charge or other turn effects.
-        // Recheck after every swing because counters, thorns or a freeze can interrupt the sequence.
-        private bool CanMakeAttack(Unit actor, int completed) =>
-            completed < (actor.Input.Side == Side.Enemy ? actor.Input.Character.PositionSlots : 1) &&
-            CanActThisRound(actor) && CanAttackThisRound(actor);
+        private bool CanMakeAttack(Unit actor) => CanActThisRound(actor) && CanAttackThisRound(actor);
 
         private void PlayThawedTurns(List<Unit> frozenTurns)
         {
@@ -565,16 +561,17 @@ namespace RaidPartyManager.Battle
             switch (choice.Action.Kind)
             {
                 case ActionKind.Attack:
-                    for (int i = 0; CanMakeAttack(actor, i); i++)
+                    PerformAttacks(actor, i =>
                     {
                         if (i > 0)
                         {
                             var candidates = AttackTargets(actor, choice.Action);
                             target = randomShot ? RandomTarget(candidates) : candidates.FirstOrDefault();
                         }
-                        if (target == null) break;
+                        if (target == null) return false;
                         Attack(actor, target, choice.Action, randomShot ? DecisionReason.Default : decision.Reason);
-                    }
+                        return true;
+                    });
                     break;
                 case ActionKind.Heal:
                     Heal(actor, target, BaseHealing(actor, choice.Action), choice.Action.Name, BattleEventKind.Action, decision.Reason);

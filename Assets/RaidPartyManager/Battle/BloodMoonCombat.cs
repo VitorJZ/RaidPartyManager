@@ -41,7 +41,7 @@ namespace RaidPartyManager.Battle
         private static bool AreHuntTwins(Unit a, Unit b) => a != b && a.Input.Side == b.Input.Side &&
             a.Input.Character.Id == BloodMoonHunt.Twins && b.Input.Character.Id == BloodMoonHunt.Twins;
 
-        private void BloodMoonHit(Unit actor, Unit target, int damage)
+        private void HuntBossOnHit(Unit actor, Unit target, int damage)
         {
             switch (actor.Input.Character.Id)
             {
@@ -56,6 +56,10 @@ namespace RaidPartyManager.Battle
                         Strike(actor, other, damage, DamageType.Fixed, "无首冲阵", BattleEventKind.Effect);
                     break;
             }
+        }
+
+        private void BloodMoonHit(Unit actor, Unit target, int damage)
+        {
             if (actor.HuntGrowth > 0 && actor.Health > 0 && damage > 0)
             {
                 int gain = damage * actor.HuntGrowth;

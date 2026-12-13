@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 1
   fixedTrait: 0
   traitPower: 0
-  traitText: "攻击命中时，对其余每名对手造成等同于主目标本次实际损失生命值的伤害。"
+  traitText: "每次出手的首击命中时，主目标实际损失多少点生命值，其余每名对手就受到多少点伤害。追加普攻不会波及其他对手。"
   personality: 1
   attack: 17
   defense: 6

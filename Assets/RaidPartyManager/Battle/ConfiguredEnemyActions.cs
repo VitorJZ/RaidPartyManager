@@ -142,24 +142,25 @@ namespace RaidPartyManager.Battle
             };
         }
 
-        private void ExecuteConfiguredEnemyAction(Unit actor, EnemyActionDefinition action, BattleVisualCue cue, Unit[] targets = null)
+        private void ExecuteConfiguredEnemyAction(Unit actor, EnemyActionDefinition action, BattleVisualCue cue, Unit markedTarget = null)
         {
             if (action.Kind == EnemyActionKind.Attack)
             {
-                for (int i = 0; CanMakeAttack(actor, i); i++)
+                PerformAttacks(actor, _ =>
                 {
                     // A marked target stays locked. Ordinary attacks look up their targets again
                     // after the previous hit and its reactions, including any change in the front line.
-                    var victims = targets == null ? ConfiguredEnemyTargets(actor, action).ToArray()
-                        : targets.Where(u => u.Health > 0 && u.CanBeTargeted).ToArray();
+                    if (markedTarget != null && (markedTarget.Health <= 0 || !markedTarget.CanBeTargeted)) return false;
+                    var victims = markedTarget == null ? ConfiguredEnemyTargets(actor, action).ToArray() : new[] { markedTarget };
                     if (actor.Input.Character.Id == BloodMoonHunt.Wolf)
                         victims = victims.Concat(TargetableOpponents(actor).OrderBy(u => u.Input.Position)).Distinct().Take(2).ToArray();
-                    if (victims.Length == 0) break;
+                    if (victims.Length == 0) return false;
                     ResolveEnemyAction(actor, action, cue, victims);
-                }
+                    return true;
+                });
                 return;
             }
-            targets ??= ConfiguredEnemyTargets(actor, action).ToArray();
+            var targets = ConfiguredEnemyTargets(actor, action).ToArray();
             if (targets.Length > 0)
                 ResolveEnemyAction(actor, action, cue, targets);
             else

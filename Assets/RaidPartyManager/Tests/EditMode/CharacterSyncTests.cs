@@ -513,6 +513,19 @@ namespace RaidPartyManager.Tests
             Assert.That(special, Is.Not.SameAs(encounter.BattleAttackFor("Enemy" + enemy)));
         }
 
+        [TestCase("BlockadeAdmiral", .1, 3)]
+        [TestCase("BellMagistrate", .9, 2)]
+        [TestCase("DrownedLanternRay", .1, 3)]
+        public void DockBasicAttacksUseAllSlotsEvenWhenAnAreaMoveIsAvailable(string id, double roll, int expected)
+        {
+            var enemy = DockEnemy(LoadEncounter(), id);
+            var party = Fighter("front", Side.Party, 1);
+            var fight = new BattleSimulator(random: new FixedOrder(roll))
+                .Start(new BattleRequest("dock", new[] { party, enemy }, 100));
+            Assert.That(fight.AdvanceRound().Count(e => e.ActorId == enemy.Id &&
+                e.Kind == BattleEventKind.Action && e.TargetId == party.Id), Is.EqualTo(expected));
+        }
+
         [Test]
         public void AdmiralWhistlesThenBombardsTheLastTwoLivingHeroes()
         {
@@ -524,12 +537,29 @@ namespace RaidPartyManager.Tests
             Assert.That(result.Events.Where(entry => entry.VisualCue == BattleVisualCue.AdmiralWarning).Select(entry => entry.TargetId),
                 Is.EqualTo(new[] { "rear", "middle" }));
             var shots = result.Events.Where(entry => entry.ActionName == "封港炮击").ToArray();
-            Assert.That(shots.Select(entry => entry.TargetId), Is.EqualTo(new[] { "rear", "middle", "rear", "middle", "rear", "middle" }));
-            Assert.That(shots.Count(entry => entry.Kind == BattleEventKind.Action), Is.EqualTo(3));
+            Assert.That(shots.Select(entry => entry.TargetId), Is.EqualTo(new[] { "rear", "middle" }));
+            Assert.That(shots.Count(entry => entry.Kind == BattleEventKind.Action), Is.EqualTo(1));
             Assert.That(shots.All(entry => entry.Tick == 20 && entry.Amount == 6), Is.True);
             Assert.That(shots.All(entry => entry.VisualCue == BattleVisualCue.AdmiralBroadside), Is.True);
+            Assert.That(result.Events.Where(e => e.ActorId == admiral.Id && e.Kind == BattleEventKind.Action)
+                .Select(e => (e.Tick, e.ActionName)), Is.EqualTo(new[] { (10, "鸣笛预警"), (20, "封港炮击"), (20, "普攻"), (20, "普攻") }));
             Assert.That(result.Events.Where(entry => entry.Countdown?.Kind == BattleCountdownKind.AdmiralBroadside)
                 .Select(entry => (entry.Tick, entry.Countdown.Value.Remaining)), Is.EqualTo(new[] { (10, 1), (20, 0) }));
+        }
+
+        [Test]
+        public void OnlyTheDamagingBellGrantsAnExtraStrike()
+        {
+            var bell = DockEnemy(LoadEncounter(), "BellMagistrate");
+            var party = new[] { Fighter("front", Side.Party, 1, attack: 3), Fighter("rear", Side.Party, 2) };
+            var fight = new BattleSimulator(random: new FixedOrder()).Start(new BattleRequest("bell", party.Append(bell), 100));
+            for (int turn = 1; turn <= 3; turn++)
+            {
+                var log = fight.AdvanceRound().Where(e => e.ActorId == bell.Id).ToArray();
+                Assert.That(log.Count(e => e.ActionName == "敲钟"), Is.EqualTo(1));
+                Assert.That(log.Count(e => e.ActionName == "第三声钟波"), Is.EqualTo(turn == 3 ? 2 : 0));
+                Assert.That(log.Count(e => e.ActionName == "普攻"), Is.EqualTo(turn == 3 ? 1 : 0));
+            }
         }
 
         [TestCase(Side.Party, 5, 2)]

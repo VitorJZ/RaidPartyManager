@@ -420,19 +420,148 @@ namespace RaidPartyManager.Tests
             Assert.That(strikes.Skip(1).Select(e => e.TargetId), Is.All.EqualTo("rear"));
         }
 
-        [Test]
-        public void LargeEnemyChargesOnceAndRepeatsTheWholeAreaAttack()
+        [TestCase("WhisperingGraveyard", "EnemyPallbearer", 1)]
+        [TestCase("WhisperingGraveyard", "EnemyGraveBell", 1)]
+        [TestCase("WhisperingGraveyard", "EnemyWeepingGargoyle", 2)]
+        [TestCase("ClockworkCapital", "EnemyPressureBishop", 1)]
+        [TestCase("ClockworkCapital", "EnemyRoyalEngine", 1)]
+        [TestCase("ClockworkCapital", "EnemyCrucibleRegent", 1)]
+        public void AreaEnemiesUseTheirRemainingSlotsForBasicAttacks(string region, string id, int expected)
         {
-            var move = new EnemyActionDefinition("冲击", 100, EnemyActionKind.Attack, EnemyTargetRule.FrontTwo,
+            var chapter = AssetDatabase.LoadAssetAtPath<EncounterAsset>(
+                $"Assets/RaidPartyManager/PrototypeData/{region}Encounter.asset").ToData();
+            var enemy = chapter.EnemyRoster.Single(e => e.Id == id);
+            var battle = new BattleSimulator(random: new FixedRoll()).Start(Request(enemy));
+            string basic = enemy.EnemyBehavior.Actions[0].Name;
+            var actions = battle.AdvanceRound().Where(e => e.ActorId == "enemy" && e.Kind == BattleEventKind.Action).ToArray();
+            Assert.That(actions.Length, Is.EqualTo(enemy.PositionSlots));
+            Assert.That(actions.Count(e => e.ActionName == basic), Is.EqualTo(expected));
+            Assert.That(actions.Skip(expected).Select(e => e.ActionName), Is.All.EqualTo("普攻"));
+        }
+
+        [TestCase(EnemyTargetRule.FrontTwo)]
+        [TestCase(EnemyTargetRule.RearTwo)]
+        [TestCase(EnemyTargetRule.AllEnemies)]
+        public void LargeEnemyChargesAndReleasesAnAreaAttackOnlyOnce(EnemyTargetRule rule)
+        {
+            var move = new EnemyActionDefinition("冲击", 100, EnemyActionKind.Attack, rule,
                 requiresCharge: true);
             var battle = new BattleSimulator(random: new FixedRoll()).Start(Request(Enemy(new EnemyBehaviorDefinition(new[] { move }), 3)));
             var first = battle.AdvanceRound();
             Assert.That(first.Count(e => e.ActionName == "冲击·蓄力"), Is.EqualTo(1));
             Assert.That(first.Any(e => e.ActionName == "冲击"), Is.False);
-            var hits = battle.AdvanceRound().Where(e => e.ActionName == "冲击").ToArray();
-            Assert.That(hits.Count(e => e.Kind == BattleEventKind.Action), Is.EqualTo(3));
-            Assert.That(hits.Select(e => e.TargetId), Is.EqualTo(new[] { "front", "rear", "front", "rear", "front", "rear" }));
+            var release = battle.AdvanceRound().Where(e => e.ActorId == "enemy").ToArray();
+            var hits = release.Where(e => e.ActionName == "冲击").ToArray();
+            Assert.That(hits.Count(e => e.Kind == BattleEventKind.Action), Is.EqualTo(1));
+            Assert.That(hits.Select(e => e.TargetId), Is.EqualTo(new[] { "front", "rear" }));
+            Assert.That(release.Where(e => e.Kind == BattleEventKind.Action).Select(e => e.ActionName),
+                Is.EqualTo(new[] { "冲击", "普攻", "普攻" }));
+            Assert.That(first.Any(e => e.ActorId == "enemy" && e.ActionKind == ActionKind.Attack), Is.False);
             Assert.That(battle.AdvanceRound().Count(e => e.ActionName == "冲击·蓄力"), Is.EqualTo(1));
+        }
+
+        [TestCase(BloodMoonHunt.Wolf, "交错撕咬")]
+        [TestCase(BloodMoonHunt.Knight, "断颈长枪")]
+        [TestCase(BloodMoonHunt.Bear, "棘爪横扫")]
+        public void HuntMultiHitsDoNotRepeatEvenWithOnlyOneOpponent(string id, string move)
+        {
+            var boss = AssetDatabase.LoadAssetAtPath<EncounterAsset>(
+                "Assets/RaidPartyManager/PrototypeData/BloodMoonEncounter.asset").ToData().EnemyRoster.Single(e => e.Id == id);
+            foreach (var targets in new[] { new[] { "front", "rear" }, new[] { "front" } })
+            {
+                var actors = targets.Select((name, i) => Dummy(name, i + 1)).Append(
+                    new Combatant("enemy", boss, Side.Enemy, 1, boss.BaseStats, boss.BaseStats.Health));
+                var battle = new BattleSimulator(random: new FixedRoll()).Start(new BattleRequest(id, actors, 100));
+                var opening = battle.AdvanceRound().Where(e => e.ActorId == "enemy").ToArray();
+                var hits = opening.Where(e => e.ActionName == move || e.ActionName == "无首冲阵").ToArray();
+                Assert.That(hits.Count(e => e.Kind == BattleEventKind.Action), Is.EqualTo(1));
+                Assert.That(hits.Select(e => e.TargetId), Is.EquivalentTo(targets));
+                var followUps = opening.Where(e => e.ActionName == "普攻").ToArray();
+                Assert.That(followUps.Length, Is.EqualTo(boss.PositionSlots - 1));
+                Assert.That(followUps.Select(e => e.TargetId), Is.All.EqualTo("front"));
+                Assert.That(followUps.Select(e => e.DamageForDisplay.Single().Type), Is.All.EqualTo(DamageType.Physical));
+                if (id != BloodMoonHunt.Bear) continue;
+                Assert.That(battle.AdvanceRound().Any(e => e.ActorId == "enemy" && e.ActionName == "普攻"), Is.False);
+                Assert.That(battle.AdvanceRound().Any(e => e.ActorId == "enemy" && e.ActionName == "普攻"), Is.False);
+                var slam = battle.AdvanceRound().Where(e => e.ActorId == "enemy" && e.Kind == BattleEventKind.Action);
+                Assert.That(slam.Select(e => e.ActionName), Is.EqualTo(new[] { "裂岩重掌", "普攻", "普攻", "普攻" }));
+            }
+        }
+
+        [Test]
+        public void SlotFollowUpsRetargetAfterAnAreaKillAndStopOnLethalThorns()
+        {
+            var sweep = new EnemyActionDefinition("横扫", 100, EnemyActionKind.Attack, EnemyTargetRule.AllEnemies);
+            var enemy = Enemy(new EnemyBehaviorDefinition(new[] { sweep }), 4);
+            var rear = Dummy("rear", 3);
+            var request = new BattleRequest("sweep", new[]
+            {
+                Dummy("front", 1, 1),
+                new Combatant("rear", rear.Character, Side.Party, 3, rear.Stats, rear.Health,
+                    startingStatuses: new Dictionary<StatusKind, int> { [StatusKind.Thorns] = 2 }),
+                new Combatant("enemy", enemy, Side.Enemy, 1, enemy.BaseStats, 6)
+            }, 100);
+            var round = new BattleSimulator(random: new FixedRoll()).Start(request).AdvanceRound();
+            Assert.That(round.Where(e => e.ActorId == "enemy" && e.Kind == BattleEventKind.Action)
+                .Select(e => (e.ActionName, e.TargetId)), Is.EqualTo(new[] { ("横扫", "front"), ("普攻", "rear") }));
+            Assert.That(round.Where(e => e.Kind == BattleEventKind.Effect && e.ActionName == "荆棘")
+                .Select(e => e.Amount), Is.EqualTo(new[] { 3, 3 }));
+            Assert.That(round.Any(e => e.TargetId == "enemy" && e.Kind == BattleEventKind.Defeated), Is.True);
+        }
+
+        [TestCase(BloodMoonHunt.Spider, "收拢猎网", "蛛毒麻痹", 4)]
+        [TestCase(BloodMoonHunt.Prophet, "折寿祭仪", "血月咒印", 3)]
+        public void HuntAreaStatusesOnlyApplyToTargetsOfTheOpeningStrike(string id, string move, string effect, int turn)
+        {
+            var chapter = AssetDatabase.LoadAssetAtPath<EncounterAsset>(
+                "Assets/RaidPartyManager/PrototypeData/BloodMoonEncounter.asset").ToData();
+            var boss = chapter.EnemyRoster.Single(e => e.Id == id);
+            var battle = new BattleSimulator(random: new FixedRoll(id == BloodMoonHunt.Prophet ? 99 : 0)).Start(Request(boss));
+            for (int i = 1; i < turn; i++) battle.AdvanceRound();
+            var log = battle.AdvanceRound().Where(e => e.ActorId == "enemy").ToArray();
+            Assert.That(log.Where(e => e.Kind == BattleEventKind.Action).Select(e => e.ActionName),
+                Is.EqualTo(new[] { move, "普攻" }));
+            Assert.That(log.Where(e => e.ActionName == effect).Select(e => e.TargetId),
+                Is.EquivalentTo(new[] { "front", "rear" }));
+        }
+
+        [Test]
+        public void RoyalEngineFollowsItsChargeWithTwoSingleHits()
+        {
+            var chapter = AssetDatabase.LoadAssetAtPath<EncounterAsset>(
+                "Assets/RaidPartyManager/PrototypeData/ClockworkCapitalEncounter.asset").ToData();
+            var engine = chapter.EnemyRoster.Single(e => e.Id == "EnemyRoyalEngine");
+            var battle = new BattleSimulator(random: new FixedRoll()).Start(Request(engine));
+            battle.AdvanceRound();
+            Assert.That(battle.AdvanceRound().Any(e => e.ActorId == "enemy" && e.ActionName == "普攻"), Is.False);
+            var release = battle.AdvanceRound().Where(e => e.ActorId == "enemy" &&
+                e.Kind is BattleEventKind.Action or BattleEventKind.Effect && e.ActionKind == ActionKind.Attack);
+            Assert.That(release.Select(e => (e.ActionName, e.TargetId)), Is.EqualTo(new[]
+            {
+                ("终点清场", "front"), ("终点清场", "rear"), ("普攻", "front"), ("普攻", "front")
+            }));
+        }
+
+        [Test]
+        public void AdditionalDamageComponentsOnlyApplyToTheOpeningStrike()
+        {
+            var attack = new ActionDefinition("burst", "连击", ActionKind.Attack, TargetRule.FrontEnemy, 0,
+                additionalDamage: new[] { new DamageComponent(DamageType.Magic) });
+            var enemy = new CharacterDefinition("burst", "敌人", Profession.Warrior, Personality.Frank,
+                new Stats(8, 0, 0, 100), 10, attack, positionSlots: 3);
+            var round = new BattleSimulator(random: new FixedRoll()).Start(Request(enemy)).AdvanceRound();
+            Assert.That(round.Where(e => e.ActorId == "enemy" && e.Kind == BattleEventKind.Action)
+                .Select(e => e.DamageForDisplay.Count), Is.EqualTo(new[] { 2, 1, 1 }));
+        }
+
+        [Test]
+        public void EnemyWithItsOwnFollowUpDoesNotMultiplyThePairBySize()
+        {
+            var enemy = new CharacterDefinition("shooter", "射手", Profession.Archer, Personality.Frank,
+                new Stats(8, 0, 0, 100), 10, Basic, trait: CharacterTrait.DoubleShot, positionSlots: 3);
+            var events = new BattleSimulator(random: new FixedRoll()).Start(Request(enemy)).AdvanceRound();
+            Assert.That(events.Where(e => e.ActorId == "enemy" && e.Kind == BattleEventKind.Action)
+                .Select(e => e.ActionName), Is.EqualTo(new[] { "普攻", "白羽追射", "普攻", "普攻" }));
         }
 
         [Test]

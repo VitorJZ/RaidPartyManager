@@ -29,7 +29,7 @@ MonoBehaviour:
   reach: 2
   fixedTrait: 0
   traitPower: 0
-  traitText: 攻击命中时，对目标施加3层诅咒。
+  traitText: 每次出手时，仅首击对命中的每名对手施加3层诅咒。
   personality: 1
   attack: 18
   defense: 7

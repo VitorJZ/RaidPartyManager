@@ -75,19 +75,19 @@ namespace RaidPartyManager.Battle
             if (actor.EnemyTriggered)
             {
                 actor.EnemyTriggered = false;
-                for (int i = 0; CanMakeAttack(actor, i); i++)
+                if (CanMakeAttack(actor))
                 {
                     var targets = DirectOpponents(actor).Reverse().Take(2).ToArray();
-                    if (targets.Length == 0) break;
                     bool first = true;
                     foreach (var target in targets)
                     {
                         Strike(actor, target, CurrentAttack(actor), DamageType.Physical, "封港炮击",
                             first ? BattleEventKind.Action : BattleEventKind.Effect, visual: BattleVisualCue.AdmiralBroadside);
-                        if (first && i == 0)
+                        if (first)
                             ReportCountdown(actor, BattleCountdownKind.AdmiralBroadside, 0);
                         first = false;
                     }
+                    if (targets.Length > 0) EnemyBasicFollowUps(actor);
                 }
                 return true;
             }

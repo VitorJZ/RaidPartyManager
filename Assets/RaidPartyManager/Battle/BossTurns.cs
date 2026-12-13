@@ -40,7 +40,7 @@ namespace RaidPartyManager.Battle
                         var marked = cycle.Mark;
                         ReportCountdown(actor, BattleCountdownKind.EnemyCharge, 0);
                         if (marked.Health > 0 && marked.Health * 2L <= marked.Stats.Health && marked.Shield == 0)
-                            ExecuteConfiguredEnemyAction(actor, special, effect, new[] { marked });
+                            ExecuteConfiguredEnemyAction(actor, special, effect, marked);
                         else Rest("赦免", "判词落空，葬王收剑。");
                     }
                     else Basic();
@@ -67,7 +67,11 @@ namespace RaidPartyManager.Battle
                     {
                         ReportCountdown(actor, BattleCountdownKind.EnemyCharge, 0);
                         if (cycle.Pressure - actor.Health - actor.Shield >= 6) Rest("制动熄火", "冲锋被打断。");
-                        else ExecuteConfiguredEnemyAction(actor, special, effect, opponents.Take(2).ToArray());
+                        else if (CanMakeAttack(actor))
+                        {
+                            ResolveEnemyAction(actor, special, effect, opponents.Take(2).ToArray());
+                            EnemyBasicFollowUps(actor);
+                        }
                     }
                     else Basic();
                     break;
@@ -85,7 +89,7 @@ namespace RaidPartyManager.Battle
                         if (mark.Health == 0) Rest("星轨落空", "本轮星位已空。");
                         else if (mark.Shield > 0)
                             GrantStatus(actor, actor, StatusKind.Weakened, 2, "星光折返", effect, delayDecay: true);
-                        else ExecuteConfiguredEnemyAction(actor, special, effect, new[] { mark });
+                        else ExecuteConfiguredEnemyAction(actor, special, effect, mark);
                     }
                     break;
                 case "EnemyCrucibleRegent":

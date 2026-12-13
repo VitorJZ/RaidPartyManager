@@ -19,6 +19,8 @@ namespace RaidPartyManager.Domain
         public int Weight { get; }
         public EnemyActionKind Kind { get; }
         public EnemyTargetRule Target { get; }
+        public bool IsAreaAttack => Kind == EnemyActionKind.Attack &&
+            Target is EnemyTargetRule.FrontTwo or EnemyTargetRule.RearTwo or EnemyTargetRule.AllEnemies;
         public int Power { get; }
         public DamageType DamageType { get; }
         public StatusKind? Status { get; }
@@ -50,6 +52,7 @@ namespace RaidPartyManager.Domain
     public sealed class EnemyBehaviorDefinition
     {
         public IReadOnlyList<EnemyActionDefinition> Actions { get; }
+        public bool HasAreaAttack { get; }
         public int OpeningShield { get; }
         public int PhaseThresholdPercent { get; }
         public int PhaseAttackBonus { get; }
@@ -65,6 +68,7 @@ namespace RaidPartyManager.Domain
                 reinforcement != null && (reinforcement.PositionSlots != 1 || reinforcement.EnemyBehavior?.Reinforcement != null))
                 throw new ArgumentException("Invalid enemy behavior profile.");
             Actions = Array.AsReadOnly(entries);
+            HasAreaAttack = entries.Any(action => action.IsAreaAttack);
             OpeningShield = openingShield;
             PhaseThresholdPercent = phaseThresholdPercent;
             PhaseAttackBonus = phaseAttackBonus;

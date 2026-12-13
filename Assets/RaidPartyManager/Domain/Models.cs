@@ -78,6 +78,21 @@ namespace RaidPartyManager.Domain
         public static bool Fits(int position, int slots) => IsPosition(position) && slots >= 1 && slots <= Positions - position + 1;
         public static bool Overlaps(int start, int slots, int otherStart, int otherSlots) =>
             start < otherStart + otherSlots && otherStart < start + slots;
+
+        // Multi-target and multi-hit enemies spend the remaining slots on ordinary single hits.
+        public static bool UsesBasicFollowUps(CharacterDefinition enemy, CharacterTrait trait)
+        {
+            if (enemy.Id is BloodMoonHunt.Wolf or BloodMoonHunt.Knight ||
+                enemy.BasicAttack.AdditionalDamage.Count > 0 || enemy.Skill?.AdditionalDamage.Count > 0 ||
+                trait is CharacterTrait.DoubleShot or CharacterTrait.ArcherVolley or CharacterTrait.PiercingArrow or
+                    CharacterTrait.EnemyCeramicPierce or CharacterTrait.EnemyBlockadeAdmiral or CharacterTrait.EnemyBell or
+                    CharacterTrait.EnemyFogSignalGunner)
+                return true;
+
+            // BossTurns replaces these bosses' area actions with a marked strike or a ward.
+            bool scriptedSingleTarget = enemy.Id is "EnemyNamelessKing" or "EnemyAstralGovernor" or "EnemySepulchralMatron";
+            return !scriptedSingleTarget && enemy.EnemyBehavior?.HasAreaAttack == true;
+        }
     }
 
     public readonly struct BattleEnergy
