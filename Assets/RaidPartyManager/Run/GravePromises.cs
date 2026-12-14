@@ -11,7 +11,7 @@ namespace RaidPartyManager.Run
         public string PressCorrection;
         public string Porter, Interview, Wreath, PartnerA, PartnerB;
         public int Bell;
-        public bool Scout, Separate;
+        public bool Scout, Separate, RavenMark;
         public GravePromises Copy() => (GravePromises)MemberwiseClone();
     }
 
@@ -109,7 +109,7 @@ namespace RaidPartyManager.Run
             }
             grave.Interview = grave.Porter = grave.PartnerA = grave.PartnerB = null;
             grave.Bell = 0;
-            grave.Separate = grave.Scout = false;
+            grave.Separate = grave.Scout = grave.RavenMark = false;
             bool Survived(string id) => id != null && participants.Contains(id) && result.HealthById.TryGetValue(id, out int hp) && hp > 0;
         }
     }

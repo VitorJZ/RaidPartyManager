@@ -32,7 +32,7 @@ namespace RaidPartyManager.Presentation
             PrototypeStyle.ApplySystemFont(root, out localFont, out localFontAsset);
             run = AdventureFlow.TownFacilityRun(assets, "Tavern");
             games = run.OpenTavern();
-            var content = assets.Encounter;
+            var content = assets.ForPlay();
             opponents = games.OpponentIds.Select(id => content.CharacterCatalog.First(character => character.Id == id)).ToArray();
             stage = new TavernStage(transform, root, stageArt, run, content, opponents);
             GameAudio.SetScene("Tavern", run);
@@ -40,7 +40,7 @@ namespace RaidPartyManager.Presentation
             PrototypeStyle.Fill(room);
             root.style.backgroundColor = Color.clear;
             root.Add(room);
-            bar = new RunTopBar(root, run.Party, assets.Encounter);
+            bar = new RunTopBar(root, run.Party, assets.ForPlay());
             RunTopBar.PlaceAtTop(root, bar);
             if (games.ActiveGame is TavernGame active) Sit(active);
             else ShowRoom();

@@ -17,7 +17,7 @@ namespace RaidPartyManager.Presentation
         private readonly List<string> lines = new();
         private readonly List<(string Element, int Seat)> destinations = new();
         private string scene, edit, page, lastText, actor, item, caption, head;
-        private string[] march;
+        private (string id, bool super)[] march;
         private int index, leaf, to, lastWidth, floor;
         private DeskState state;
         private RetroCommands commands;
@@ -49,12 +49,14 @@ namespace RaidPartyManager.Presentation
 
         internal void Scene(string name)
         {
+            CloseHandbook();
             scene = name;
             march = null;
             state = null;
             page = null;
             root = null;
             battle = null;
+            BindLog(null);
             BindCardTable(null);
             backCommand = null;
             rows.Clear();
@@ -66,6 +68,7 @@ namespace RaidPartyManager.Presentation
             index = leaf = 0;
             townExit = null;
             pickedItemId = 0;
+            storedCount = usedCount = 0;
             assignedSlot = null;
             loadoutHint = null;
             rejectedUntil = 0;
@@ -79,6 +82,7 @@ namespace RaidPartyManager.Presentation
             var last = Focus;
             int previous = last?.id ?? 0;
             bool same = page == next.page;
+            bool hadRoutes = rows.Exists(row => row.stop.HasValue);
             page = next.page;
             state = next;
             commands = desk;
@@ -92,7 +96,7 @@ namespace RaidPartyManager.Presentation
             if (Title && (march == null || march.Length == 0))
                 march = root.Query<VisualElement>().ToList()
                     .Where(e => e.name?.StartsWith("menu-walker-", StringComparison.Ordinal) == true)
-                    .Select(e => e.name.Substring(12)).Take(6).ToArray();
+                    .Select(e => (e.name.Substring(12), e.ClassListContains("super-walker"))).Take(6).ToArray();
             foreach (var control in state.controls)
             {
                 if (control.id != 0) rows.Add(control);
@@ -111,16 +115,9 @@ namespace RaidPartyManager.Presentation
                 if (editor >= 0)
                     tools.InsertRange(editor, rows.FindAll(r => !r.toolbar &&
                         (IsRouteExit(r) || r.element is "finish-event" or "leave-wheel-event")));
-                var skip = rows.Find(r => r.element == "skip-departure-guide");
-                if (skip != null) tools.Add(skip);
                 rows.RemoveAll(r => tools.Contains(r));
                 rows.AddRange(tools);
                 if (scene == "Town") notes.RemoveAll(s => s.EndsWith("· 城镇"));
-                for (int i=0;i<notes.Count;i++) notes[i] = notes[i]
-                    .Replace("先点左上角的「队伍」。", "选择「队伍编辑」。")
-                    .Replace("点舞台前沿的石路牌出发。", "选择下一站出发。")
-                    .Replace("点挂牌进店，店里点城镇牌回来。", "选择设施进入，办完后返回城镇。")
-                    .Replace("点石路牌出发。", "选择下一站出发。");
                 if (scene == "TalentMarket" && rows.Exists(r => r.kind == "candidate"))
                     rows = rows.OrderBy(r => r.kind == "candidate" ? 0 : 1).ToList();
                 if (scene == "DockShop" && rows.Exists(r => r.kind == "hold"))
@@ -132,6 +129,7 @@ namespace RaidPartyManager.Presentation
             BindCardTable(page is "tavern-blackjack-table" or "tavern-holdem-table" ? root.Q<TavernTable>(page) : null);
             if (cardTable != null) ArrangeTableRows();
             BindBackCommand();
+            BindLog(Combat ? battle.DisplayCommentary : null);
             // The list refreshes while the prompt is open. Never substitute a different fork.
             if (townExit != null && !next.controls.Exists(r => r.id == townExit.id && r.label == townExit.label && !r.disabled))
                 townExit = null;
@@ -160,6 +158,14 @@ namespace RaidPartyManager.Presentation
                 var first = rows.FindIndex(r => r.section == "member-tabs" && r.selected);
                 index = first < 0 ? grid[0].I : first;
             }
+            if (page == "starter-draft" && rows.Count == 6 && !rows[5].disabled &&
+                (!same || last is { starter: not null, selected: false } && Focus?.selected == true))
+                index = 5;
+            // A held confirm after the first payout should point at the story
+            // opportunity. Keep lane order and the corresponding digits intact.
+            if ((!same || !hadRoutes) && floor == 1 && rows.Count >= 2 &&
+                rows[0].stop?.Number == 2 && rows[1].story.HasValue && !rows[1].disabled)
+                index = 1;
             Describe();
         }
 
@@ -176,6 +182,7 @@ namespace RaidPartyManager.Presentation
         private void Describe()
         {
             var r = Focus;
+            CountOwned(r?.loot);
             reading = false;
             caption = r == null ? "" : Caption(r);
             actor = RetroCast.Match(caption);
@@ -190,11 +197,17 @@ namespace RaidPartyManager.Presentation
             if (Units(caption) > 30 && r?.kind != "candidate") info = caption + "\n" + info;
             if (page == "victory-rewards")
             {
+                var delivery = AdventureFlow.Active?.DeliveryNotice;
                 string rule = r?.element?.StartsWith("claim-route-loot-") == true ? "loot-choice-count" :
                     r?.element?.StartsWith("claim-regular-loot-") == true ? "regular-loot-choice-count" : null;
                 if (rule != null && root.Q<Label>(rule) is { } limit)
-                    info = limit.text.Replace(" ", "") + "\n" + info;
+                {
+                    string alternative = rule == "regular-loot-choice-count" && root.Q("hunt-dressing") != null
+                        ? "，也可换包扎" : "";
+                    info = limit.text.Replace(" ", "") + alternative + "\n" + info;
+                }
                 if (r?.element == "claim-gold") info = "领取 " + caption;
+                if (!string.IsNullOrEmpty(delivery)) info = delivery + "\n" + info;
             }
             var text = r?.preview == true && (page is "camp-choice" or "shop-fusion-panel" || (Field && scene == "DockShop"))
                 ? info.Trim() : (info + "\n" + string.Join("\n", notes)).Trim();
@@ -208,11 +221,17 @@ namespace RaidPartyManager.Presentation
             }
             if (cardTable != null) text = string.Join("\n", notes).Replace(" · ", " ").Replace('。', '\n');
             else if (grid.Count > 0) text = GridDescription(r);
+            else if (r?.huntId != null) text = info;
             if (r?.element == "open-settings" && text == "设置") text = "";
             int width = reading ? 29 : Field || cardTable != null ? 36 : grid.Count > 0 ? 38 : actor != null || item != null ? 31 : 38;
             if (text == lastText && width == lastWidth) return;
             lastWidth = width;
             lastText = text;
+            // Compact only the body. Keep the cost, profession, current owner,
+            // price, recipe inputs and reward count beside the active command.
+            if (r?.loot is { } offer && !string.IsNullOrEmpty(offer.Description) &&
+                RetroItemNotes.Compact(offer) is { } shortText && Units(shortText) < Units(offer.Description))
+                text = text.Replace(offer.Description, shortText);
             leaf = 0;
             lines.Clear();
             foreach (var raw in text.Split('\n'))
@@ -291,6 +310,7 @@ namespace RaidPartyManager.Presentation
 
         private void Turn(int delta)
         {
+            if (Combat) { BrowseLog(delta); return; }
             if (Leaves < 2) return;
             leaf = (leaf + delta + Leaves) % Leaves;
             GameAudio.Play(SoundCue.UiPageTurn,.40f);
@@ -365,6 +385,16 @@ namespace RaidPartyManager.Presentation
         internal void Input(KeyCode key, char typed)
         {
             if (state == null || spent || finale != null) return;
+            if (handbook != null)
+            {
+                if (!handbook.Press(key)) CloseHandbook();
+                return;
+            }
+            if (key == KeyCode.H && edit == null)
+            {
+                OpenHandbook();
+                return;
+            }
             if (edit == null || Focus?.kind != "text")
                 key = key switch
                 {
@@ -431,6 +461,11 @@ namespace RaidPartyManager.Presentation
         internal void Click(int x, int y)
         {
             if (spent || finale != null) return;
+            if (handbook != null)
+            {
+                if (!handbook.Click(x, y)) CloseHandbook();
+                return;
+            }
             if (deal != null) { deal = null; return; }
             if (townExit != null)
             {
@@ -447,7 +482,13 @@ namespace RaidPartyManager.Presentation
             if (edit != null) { Input(y > 117 ? KeyCode.Return : KeyCode.Escape, default); return; }
             if (y >= 223) return;
             if (grid.Count > 0) { ClickGrid(x, y); return; }
-            if (Combat && x > 92) return;
+            if (Combat && x >= 90)
+            {
+                if (reviewPage >= 0 && x >= 173 && y >= 159 && y < 171)
+                    BrowseLog(logPages.Count - 1 - reviewPage);
+                else if (y >= 159) BrowseLog(x < 173 ? -1 : 1);
+                return;
+            }
             if (y >= RowY && y < RowY + RowH * Count)
             {
                 int pick = First + (y - RowY) / RowH;
@@ -467,13 +508,16 @@ namespace RaidPartyManager.Presentation
             c.Clear(Ink);
             if (state == null) return;
             if (finale != null) { Ending(c, time); return; }
+            if (handbook != null) { handbook.Draw(c); return; }
             if (Field || Title)
             {
                 var visit = AdventureFlow.Active?.Current;
-                bool eventScene = RetroScenery.DrawVisit(c, scene, visit, time);
-                if (!eventScene) RetroScenery.Draw(c, scene, floor, time);
+                bool inBattle = battle != null && battle.isActiveAndEnabled && root.Q("battlefield") != null;
+                bool arena = inBattle && RetroScenery.DrawArena(c, battle);
+                bool eventScene = !arena && RetroScenery.DrawVisit(c, scene, visit, time);
+                if (!arena && !eventScene) RetroScenery.Draw(c, scene, floor, time);
                 if (Title) TitleCard(c, time);
-                else if (battle != null && battle.isActiveAndEnabled && root.Q("battlefield") != null)
+                else if (inBattle)
                     RetroBattle.Draw(c, battle, root, time);
                 else if (!RetroEvents.Draw(c, root, time)) Travel(c, time, eventScene);
             }
@@ -490,8 +534,8 @@ namespace RaidPartyManager.Presentation
             else if (Field)
             {
                 c.Window(0, 159, Combat ? 90 : 256, 64);
-                if (Combat) PartyHealth(c);
-                if (townExit == null && lines.Count > 0 && battle == null) Detail(c, time);
+                if (Combat) DrawLog(c, time);
+                if (townExit == null && lines.Count > 0 && (battle == null || Focus?.huntId != null)) Detail(c, time);
             }
             else if (Settings)
             {
@@ -551,6 +595,11 @@ namespace RaidPartyManager.Presentation
         private void Hud(NesCanvas c)
         {
             c.Rect(0, 0, 256, 16, Ink);
+            if (page is "starter-draft" or "opening-kits")
+            {
+                DraftHeader(c);
+                return;
+            }
             // Reserve space for the countdown before fitting long event names or wallet text.
             int deadlineWidth = string.IsNullOrEmpty(state.deadline) ? 0 : Units(state.deadline) + 1;
             string header = deal?.Header ?? head;
@@ -582,7 +631,7 @@ namespace RaidPartyManager.Presentation
             }
             if (march == null) return;
             for (int i = 0; i < march.Length; i++)
-                RetroCast.Draw(c, march[i], null, 128 + (2*i - march.Length + 1)*18, 145, 30, false, time + i*.17f, walking:true);
+                RetroCast.Draw(c, march[i].id, null, 128 + (2*i - march.Length + 1)*18, 145, 30, false, time + i*.17f, walking:true, super:march[i].super);
         }
 
         private void Travel(NesCanvas c, float time, bool eventScene)

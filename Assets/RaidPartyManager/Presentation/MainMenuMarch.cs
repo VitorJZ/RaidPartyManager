@@ -163,7 +163,11 @@ namespace RaidPartyManager.Presentation
             figure.style.position = Position.Absolute;
             PrototypeStyle.Fill(artwork);
             figure.Add(artwork);
-            if (super) SuperAura.Overlay(figure, id);
+            if (super)
+            {
+                figure.AddToClassList("super-walker");
+                SuperAura.Overlay(figure, id);
+            }
             var shadow = new VisualElement { pickingMode = PickingMode.Ignore };
             shadow.style.position = Position.Absolute;
             shadow.style.backgroundColor = new Color(.035f, .045f, .06f, .58f);

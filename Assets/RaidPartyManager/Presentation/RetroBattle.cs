@@ -7,13 +7,14 @@ using UnityEngine.UIElements;
 namespace RaidPartyManager.Presentation
 {
     // Draw only the 144-line arena. The ordinary battle remains the sole simulation and clock.
-    internal static class RetroBattle
+    internal static partial class RetroBattle
     {
         private const int Ink = 0x0F, White = 0x30, Gold = 0x37, Red = 0x26, Sky = 0x2C, Green = 0x2A;
         private const int Ground = 144, Slot = 29;
         private struct Actor
         {
             public BattleUnitCard Card;
+            public BossEntranceCue Cue;
             public bool Enemy, Walking, Attack, Hit, Gone, Rebirth;
             public int Home, X, Feet, Height, Hp, NextNumber;
             public float Entrance;
@@ -45,6 +46,10 @@ namespace RaidPartyManager.Presentation
             for (int i = 0; i < Cast.Length; i++)
                 if (i != source && Cast[i].Card != null) Figure(c, Cast[i], (float)now, tick);
             if (source >= 0) Figure(c, Cast[source], (float)now, tick);
+            if (playback != null && source >= 0)
+                Perform(c, Cast[source], target, action, playback, now, tick);
+            DrawProcs(c, battle.DisplayProcs, now);
+            Numbers(c, battle.DisplayNumbers, now);
             for (int i = 0; i < Cast.Length; i++)
             {
                 ref var actor = ref Cast[i];
@@ -53,17 +58,6 @@ namespace RaidPartyManager.Presentation
                 if (actor.Hp <= 0 || actor.Gone) continue;
                 if (!actor.Walking) Conditions(c, actor, battle, tick);
             }
-            if (playback != null && source >= 0)
-                Perform(c, Cast[source], target, action, playback, now, tick);
-            for (int i = 0; i < battle.DisplayEffects.Count; i++)
-            {
-                var effect = battle.DisplayEffects[i];
-                int recipient = Find(effect.TargetId);
-                if (recipient < 0 || effect.SkillBookId == null && effect.Equipment == EquipmentEffect.None) continue;
-                var unit = Cast[recipient];
-                Sparkles(c, unit.X, unit.Middle, tick, effect.SkillBookId != null ? 0x34 : Gold);
-            }
-            Numbers(c, battle.DisplayNumbers, now);
             Array.Clear(Cast, 0, Cast.Length);
         }
 
@@ -87,12 +81,13 @@ namespace RaidPartyManager.Presentation
                     Entrance = Mathf.Min(battle.ArrivalOf(card.UnitId), card.Sprite?.ArrivalAt(now) ?? 1)
                 };
                 position += span;
-                if (a.Entrance < 1)
+                if (a.Boss && a.Entrance < 1)
+                    a.Cue = battle.ArrivalCueOf(card.UnitId);
+                if (a.Entrance < 1 && a.Cue == null)
                 {
                     float u = a.Entrance;
-                    a.X = Blend(enemy ? 261 + a.Height : -a.Height, home, Mathf.Min(1, u / (a.Boss ? .78f : 1)));
+                    a.X = Blend(enemy ? 261 + a.Height : -a.Height, home, u);
                     a.Walking = true;
-                    if (a.Boss) a.Feet -= (int)(Mathf.Sin(Mathf.PI * Mathf.Clamp01(u / .78f)) * 16);
                 }
                 if (a.Hp <= 0)
                 {
@@ -149,6 +144,11 @@ namespace RaidPartyManager.Presentation
         private static void Figure(NesCanvas c, Actor a, float time, int tick)
         {
             if (a.Gone || a.Entrance <= 0) return;
+            if (a.Cue != null)
+            {
+                RetroEntrance.Draw(c, a.Card.Character.Id, a.Cue, a.Home, a.Height, a.Entrance, time);
+                return;
+            }
             int x = a.X, feet = a.Feet, radius = a.Height * 2 / 5;
             c.Rect(x - radius, Ground, radius * 2, 2, Ink);
             c.Rect(x - radius + 3, Ground - 1, radius * 2 - 6, 4, Ink);
@@ -162,8 +162,8 @@ namespace RaidPartyManager.Presentation
                 }
             }
             var person = a.Card.Character;
-            RetroCast.Draw(c, person.Id, person.Name, x, feet, a.Height, a.Enemy, time, a.Attack, a.Hit, a.Walking);
-            if (person.IsSuper || a.Rebirth) Sparkles(c, x, a.Middle, tick, a.Rebirth ? Red : Gold);
+            RetroCast.Draw(c, person.Id, person.Name, x, feet, a.Height, a.Enemy, time, a.Attack, a.Hit, a.Walking, person.IsSuper);
+            if (a.Rebirth) Sparkles(c, x, a.Middle, tick, Red);
             if (a.Walking && (a.Boss ? a.Entrance > .77f : true))
                 for (int i = 0; i < 3; i++)
                 {
@@ -300,6 +300,14 @@ namespace RaidPartyManager.Presentation
             }
         }
 
+        internal static void DrawReferenceSymbol(NesCanvas canvas, StatusKind kind, int x, int y)
+        {
+            var (mask, ink) = Symbol(kind);
+            for (int bit = 0; bit < 25; bit++)
+                if ((mask & (1 << (24 - bit))) != 0)
+                    canvas.Rect(x + 3 * (bit % 5), y + 3 * (bit / 5), 3, 3, ink);
+        }
+
         // Five rows of five bits, high bit first. These icons are small enough to fit two per hero.
         private static (int Mask, int Color) Symbol(StatusKind kind) => kind switch
         {
@@ -355,33 +363,26 @@ namespace RaidPartyManager.Presentation
                     var victim = Cast[receiver];
                     int x = Blend(a.X + 9 * a.Direction, victim.Home, t);
                     int y = Blend(a.Middle, move.FlightMissed(i) ? victim.Feet - victim.Height - 5 : victim.Middle, t);
-                    if (a.Card.Character.Id == "DeepSeaWhisper")
-                    {
-                        for (int h = -6; h <= 6; h++)
-                            c.Rect(x - a.Direction * (h * h / 7), y + h, 3, 1, Math.Abs(h) < 3 ? White : Sky);
-                    }
-                    else if (move.IsArrow) Arrow(c, x, y, a.Direction, Gold, false);
-                    else Orb(c, x, y - (int)(Mathf.Sin(t * Mathf.PI) * 8), a.Direction, spell ? 0x24 : a.Color, tick);
+                    Missile(c, a, action, x, y, move.IsArrow, t, tick);
                 }
             }
             else if (target >= 0 && now < move.ImpactAt + .28)
             {
                 var victim = Cast[target];
+                int f = Math.Min(7, (int)(Progress(now, move.ImpactAt, move.ImpactAt + .28) * 8));
                 if (action.Detail == "未命中")
                 {
                     int x = victim.X - 12, y = victim.Feet - victim.Height - 16;
                     c.Rect(x - 1, y, 26, 12, Ink);
                     c.Text(x, y, "MISS", White);
                 }
-                else if (spell || action.ShieldAbsorbed > 0)
-                    Sparkles(c, victim.X, victim.Middle, tick, action.ActionKind == ActionKind.Heal ? Green : Sky);
-                else if (action.AttackReach == AttackReach.Melee)
-                {
-                    int length = (int)(Progress(now, move.ImpactAt, move.ImpactAt + .28) * 19);
-                    int x = victim.X + a.Direction * (8 - length), y = victim.Middle - 8 + length;
-                    c.Line(x - 5 * a.Direction, y + 6, x + a.Direction * 7, y - 5, White);
-                    c.Line(x - 4 * a.Direction, y + 6, x + a.Direction * 5, y - 2, Gold);
-                }
+                else if (action.ShieldAbsorbed > 0 || action.ActionKind == ActionKind.Shield)
+                    DrawMark(c, action.ShieldAbsorbed > 0 && action.TargetShield == 0 ? Mark.Shatter : Mark.Ward,
+                        victim.X, victim.Middle, victim.Direction, f);
+                else if (action.ActionKind == ActionKind.Heal)
+                    DrawMark(c, Mark.Mend, victim.X, victim.Middle, victim.Direction, f);
+                else if (!spell && action.AttackReach == AttackReach.Melee)
+                    Contact(c, a, victim, f);
             }
         }
 
@@ -438,7 +439,7 @@ namespace RaidPartyManager.Presentation
                         "lightning" => 0x23, "true" => Gold, "fixed" => 0x31, _ => White
                     };
                     if (t < .48f && i % 2 == 0)
-                        Impact(c, victim, kind, color, t * 2);
+                        Impact(c, victim, kind, color, t * 2, amount);
                     int scale = group.Count > 3 ? 1 : amount >= 24 && t < .3f ? 3 : 2;
                     int width = (Size(amount) + 1) * 4 * scale;
                     int x = Mathf.Clamp(victim.Home - width / 2, 1, 255 - width);
@@ -453,10 +454,35 @@ namespace RaidPartyManager.Presentation
             }
         }
 
-        private static void Impact(NesCanvas c, Actor victim, string kind, int color, float t)
+        private static void Impact(NesCanvas c, Actor victim, string kind, int color, float t, int amount)
         {
             int x = victim.X, y = victim.Middle;
-            int radius = Blend(4, 17, t);
+            int f = (int)(t*8);
+            if (kind is "healing" or "poison" or "fire")
+            {
+                DrawMark(c, kind == "healing" ? Mark.Mend : kind == "poison" ? Mark.Poison : Mark.Flame,
+                    x, y, victim.Direction, f);
+                return;
+            }
+            if (amount >= 24)
+                RetroInk.Shards(c, x, y, f, 32, color, 12);
+            int radius = Blend(4, amount >= 24 ? 24 : 15, t);
+            if (kind == "magic")
+            {
+                RetroInk.Arc(c,x,y,radius,Math.Max(2,14-f),Sky,f*5,26);
+                RetroInk.Arc(c,x,y,Math.Max(2,14-f),radius,0x32,16+f*5,26);
+                return;
+            }
+            if (kind is "true" or "fixed")
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    int u = x + RetroInk.Cos(i*8,radius), v = y + RetroInk.Sin(i*8,radius);
+                    c.Line(u,v,x+RetroInk.Cos(i*8+8,radius),y+RetroInk.Sin(i*8+8,radius),color);
+                }
+                RetroInk.Glint(c,x,y,8-f,color);
+                return;
+            }
             if (kind == "lightning")
             {
                 int dx = t < .5f ? 5 : -5;
@@ -471,19 +497,9 @@ namespace RaidPartyManager.Presentation
             for (int i = 0; i < 6; i++)
             {
                 int px = x + (i % 3 - 1) * radius, py = y + (i < 3 ? -1 : 1) * radius * 2 / 3;
-                if (kind is "healing" or "poison" or "fire")
-                {
-                    py -= radius;
-                    c.Rect(px - 1, py, 3, 1, color);
-                    c.Rect(px, py - 2, 1, 5, color);
-                    c.Pixel(px, py, kind == "poison" ? Ink : White);
-                }
-                else
-                {
-                    int dx = i % 3 - 1, dy = i < 3 ? -1 : 1;
-                    c.Line(px, py, px + 4 * dx, py + 3 * dy, color);
-                    c.Pixel(px, py + dy, 0x27);
-                }
+                int dx = i % 3 - 1, dy = i < 3 ? -1 : 1;
+                c.Line(px, py, px + 4 * dx, py + 3 * dy, color);
+                c.Pixel(px, py + dy, 0x27);
             }
         }
 

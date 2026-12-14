@@ -14,7 +14,9 @@ namespace RaidPartyManager.Domain
         Bagua, Megaphone, TreeRoot, Shortbow, ExecutionMask, ThunderEye, ElementalQuartz, StaticPrism, PanaceaBottle,
         LionGoldStatue, ArcaneCrystal, InsulatingOrb, CoinDevourer, MoneyTreeBranch, EchoChalice, WindChime,
         HarborWhistle, SunkenFrostChain, FacelessCrown, ColdSoulReliquary, StoneArmor, PressureGovernor, CelestialGyro, CrucibleHeart,
-        ZuixianGourd, StrangeSeed, WolfEye, ThornPaw, SilkSac, MoonFang, HeadlessCrown, TwinSeal, CrimsonHourglass
+        ZuixianGourd, StrangeSeed, WolfEye, ThornPaw, SilkSac, MoonFang, HeadlessCrown, TwinSeal, CrimsonHourglass,
+        RainStone, BeePin, KindlingLamp, WarmBell, ThornBuckle, FrostHammer, TrialCask, ChorusDrum,
+        RivetedShield, ShatterChime, StormFork, DuetScore, RelayRing, StarShuttle
     }
 
     public enum StatusKind

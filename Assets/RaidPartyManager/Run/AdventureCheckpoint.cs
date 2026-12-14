@@ -22,6 +22,9 @@ namespace RaidPartyManager.Run
         public int ElitesTaken;
         public int Investment;
         public bool InvestmentPaid;
+        public string GullParcel;
+        public bool ReturnedPurse, CargoIntact;
+        public int CargoWins;
         public bool HasVisitedTown;
         public int[] InvestorFloors;
         public AdventureEventKind[] SeenEvents;
@@ -142,6 +145,8 @@ namespace RaidPartyManager.Run
     [Serializable]
     public struct RouteCheckpointNode
     {
+        public int StorySeed;
+        public int AdvertisedStoryPlusOne;
         public NodeKind Kind;
         public bool Fork;
         public int Replaces;

@@ -17,7 +17,8 @@ namespace RaidPartyManager.Battle
                 int shield = actor.Input.Character.EnemyBehavior?.OpeningShield ?? 0;
                 if (shield == 0) continue;
                 actor.Shield += shield;
-                Report(BattleEventKind.Effect, actor, actor, request.CapitalField ? "铸城护甲" : "墓园护甲", ActionKind.Shield, shield,
+                Report(BattleEventKind.Effect, actor, actor, actor.HasHuntRule ? "荆棘护甲" :
+                    request.CapitalField ? "铸城护甲" : "墓园护甲", ActionKind.Shield, shield,
                     visual: BattleVisualCue.GraveyardSpecial);
             }
         }
@@ -64,6 +65,11 @@ namespace RaidPartyManager.Battle
             if (BloodMoonHunt.IsBoss(actor.Input.Character.Id) && profile.Actions.Count >= 3)
             {
                 int beat = actor.HuntTurns++;
+                if (actor.MustCharge)
+                {
+                    actor.MustCharge = false;
+                    return profile.Actions[2];
+                }
                 int index = actor.Input.Character.Id switch
                 {
                     BloodMoonHunt.Wolf when beat == 0 => 0,
@@ -74,10 +80,13 @@ namespace RaidPartyManager.Battle
                     BloodMoonHunt.Spider when beat % 4 == 2 => 2,
                     BloodMoonHunt.Bat when beat == 0 => 1,
                     BloodMoonHunt.Bat when beat % 3 == 1 && actor.Health * 2 < actor.Stats.Health => 2,
+                    BloodMoonHunt.Knight when actor.HasHuntRule && beat == 0 => 0,
                     BloodMoonHunt.Knight when beat % 4 == 1 => 1,
                     BloodMoonHunt.Knight when beat % 4 == 2 => 2,
                     BloodMoonHunt.Twins when beat % 3 == 0 => actor.Input.Position == 1 ? 1 : 0,
                     BloodMoonHunt.Twins when beat % 3 == 1 => actor.Input.Position == 1 ? 0 : 2,
+                    BloodMoonHunt.Prophet when actor.HasHuntRule && beat == 0 => 2,
+                    BloodMoonHunt.Prophet when actor.HasHuntRule && beat == 1 => 0,
                     BloodMoonHunt.Prophet when beat % 4 == 0 => 1,
                     BloodMoonHunt.King when actor.Health * 2 < actor.Stats.Health && beat % 3 == 0 => 2,
                     BloodMoonHunt.King when beat == 0 => 1,
@@ -181,8 +190,9 @@ namespace RaidPartyManager.Battle
                     case EnemyActionKind.Attack:
                         int phase = phasedEnemies.Contains(actor) ? actor.Input.Character.EnemyBehavior.PhaseAttackBonus : 0;
                         int modifier = action.Power + phase;
+                        var damageType = HuntDamage(actor, action.DamageType);
                         var attack = new ActionDefinition("enemy-configured", action.Name, ActionKind.Attack,
-                            TargetRule.AnyEnemy, Math.Max(0, modifier), damageType: action.DamageType);
+                            TargetRule.AnyEnemy, Math.Max(0, modifier), damageType: damageType);
                         Hit(actor, target, attack, kind, DecisionReason.Default, visual: cue,
                             falloff: Math.Max(0, -modifier), firstTarget: first, reactions: reactions, singleTarget: targets.Length == 1,
                             onHit: defender =>

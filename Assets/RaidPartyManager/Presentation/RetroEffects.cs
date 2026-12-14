@@ -116,12 +116,20 @@ namespace RaidPartyManager.Presentation
                 case UiConfirm: Song(42,72,0,7); break;
                 case UiCancel: Song(44,64,7,0); break;
                 case UiRestricted: Tone(0,78,45,43); Tone(89,75,42,40); break;
-                case UiCardSelect: Song(32,77,0,4,7); break;
+                case UiCardSelect:
+                    Bass(0,63,62,69,.15f); Ping(0,46,74); Ping(46,76,81); break;
+                case RetroLink:
+                    Bass(0,102,50,62,.19f); Song(34,69,0,4,7,12); break;
+                case RetroFinisher:
+                    Bass(0,114,55,36,.23f); Hiss(0,66,105,.12f);
+                    Song(42,67,0,7,12,16,19); Ping(168,156,91,.14f); break;
                 case UiPageTurn: case UiParchmentOpen: case UiMapReveal:
                     Hiss(0,64+grain,99,.1f); Tone(21,100+grain,60+color,76+color); break;
                 case UiTurnAdvance: case UiMapMarker: case UiSwapPositions: case HatSwap:
                     Ping(0,52,75+color); Tone(44,69,63+color,69+color); break;
-                case UiBattleStart: Song(75,57,0,7,12,15,19); Hiss(0,236,102); break;
+                case UiBattleStart:
+                    Bass(0,74,55,36); Bass(91,93,57,41); Hiss(91,48,100,.11f);
+                    Song(56,62,0,7,12,16,19); Ping(224,120,86,.13f); break;
                 case UiContractExpiryWarning: Song(85,73,0,1,0); break;
                 case StepDampWood: case StepHeavyArmor: case StepWetMonster:
                     Bass(0,77+grain,49+color,31); Hiss(4,59+grain,81+color,.08f); break;
@@ -143,7 +151,10 @@ namespace RaidPartyManager.Presentation
                 case Heal: case GearVitalityRestore: case SkillHealingTouch: case SkillSunshine:
                 case SkillLongNightPrayer: case SkillHeroHymn: case GearElvenCharmSave:
                     Song(51+grain,69+color,0,4,7,12); Ping(134,256,88+color,.12f); break;
-                case HitLightning: case SkillLightningWhip: case GearLightningArc:
+                case HitLightning:
+                    Hiss(0,40,113,.19f); Tone(3,33,88,51,.19f); Tone(43,42,79,41,.17f);
+                    Bass(21,100,55,32,.23f); break;
+                case SkillLightningWhip: case GearLightningArc:
                 case SkillThunderVerdictRelease: case BossGovernorRefract:
                     for(int i=0;i<4;i++)
                     {
@@ -151,7 +162,15 @@ namespace RaidPartyManager.Presentation
                         Tone(i*40,40,86+color-i*2,42+i*4);
                     }
                     break;
-                case FreezeForm: case GearFrostRelic: case GearIceRingSpread: case IceShatter:
+                case GearIceRingSpread: Ping(0,51,86,.15f); Ping(38,70,93,.12f); break;
+                case FreezeForm:
+                    Ping(0,75,93); Ping(49,81,86); Hiss(76,69,100,.15f);
+                    Bass(86,135,62,41,.25f); Tone(90,125,74,74,.13f); break;
+                case IceShatter:
+                    Hiss(0,61,116,.22f); Bass(0,98,57,31);
+                    for (int k=0;k<4;k++) Ping(19+k*34,48,92-k*5,.16f-.025f*k);
+                    break;
+                case GearFrostRelic:
                 case SkillAbsoluteZero: case SkillFrozenHarborTide: case BossMantarayColdMist:
                     for (int k=0; k<5;k++) Ping(k*31,151+grain,78+color+(k*7)%15);
                     Hiss(22,210+grain,109,.13f); break;
@@ -184,7 +203,9 @@ namespace RaidPartyManager.Presentation
                 case Unequip: Song(28,62,9,5,0); break;
                 case SkillLearn: case RewardSkillbook: case EventGardenerPluck: case GearRecruitmentNotice:
                     Song(61+grain,65+color,0,4,7,11,12); break;
-                case ShopCheckout: case RewardGold: case GearMoneyTreeCoins:
+                case GearMoneyTreeCoins:
+                    Ping(0,50,83,.18f); Ping(47,98,90,.19f); break;
+                case ShopCheckout: case RewardGold:
                     Ping(0,75+grain,83+color,.28f); Tone(56,241,90+color,90+color,.17f); break;
                 case ShopkeeperChuckle: case EnemyScavengerEscape: case EventGraveMastiffCollar:
                     for (int k=0;k<3;k++) Tone(k*85,68+grain,65+color-3*k,57+color-3*k); break;
@@ -193,7 +214,9 @@ namespace RaidPartyManager.Presentation
                 case CharacterEvolve: Song(63,62,0,4,7,12,4,7,12,16,19); break;
                 case ChestOpen: case RewardLoot: case ForgeComplete: case EventCapitalSeedVault:
                     Hiss(0,85,88); Song(65+grain,64+color,0,7,12,16); break;
-                case ResultVictory: Song(96,62,0,0,0,7,-100,4,7,12); break;
+                case ResultVictory:
+                    Song(82,62,0,7,12,-100,9,12,16,19);
+                    Ping(574,240,86,.12f); Hiss(246,57,103,.12f); break;
                 case ResultBossVictory: Song(97,60,0,4,7,12,11,7,12,16,14,16,19); break;
                 case ResultPartyWipe: Song(164,57,12,7,3,0,-2,-5); break;
                 case FallHumanoid: case FallLargeMonster: case BossEngineStall: case BossMatronAppear:

@@ -115,6 +115,34 @@ namespace RaidPartyManager.Presentation
 
         private static void Equipment()
         {
+            Gear("积雨石", Steel, Ice,
+                "......3/....33+32/.....321/.3....c...3/.....c+b/....c++bb/...cb+bbbb/..3cbbbbba2/..3cbbbaaa1/.32bbaaabc11/.321abbcca21/..232aaaa21/...2333321/.....121");
+            Gear("蜂刺徽针", Gold, Ice,
+                "..cc......cc/.c+bc....c+bc/.cbbb.33.bbbc/..cba3221abc/...a3#33#1a/.33.322221.33/..1.######.1/...33222221/...########/...33222221/....######/.....321/......2/......1");
+            Gear("引火灯", Gold, Flame,
+                "....333/...32.21/...21.21/..3333321/.3+3332221/..2...c.1/..2..bc.1/..2.cbb.1/..2bc+ba1/..2bc+ba1/..2abbba1/.3+3333221/.222222111/...11111");
+            Gear("回春铃", Gold, Pink,
+                ".....22/.cc.3+31.cc/.cbba2abbbc/..aa333aaa/..33+33221/..3+332221/..3+322221/.33+2222211/.3222221111/33+333333221/222222222111/....#33#/.....21");
+            Gear("荆棘盾扣", Steel, Leaf,
+                "......c/.b...cb...b/.cb.3333.bc/..b3+3322b/..33bcba21/..3bc33ba1/cb3b32#ba21bc/.b3ab2#ba21b/..21abbaa1/..b21aaa1b/.cb.2221.bc/.b...11...b/.....ba/.....a");
+            Gear("裂冰锤", Ice, Wood,
+                "......3..33/....32+33231/...3++3+32231/..33232333221/...322322221/....32+2221/.....22321/....cb.11/...cb/...ba/..cb/.cba/.ba/aa");
+            Gear("试饮酒桶", Wood, Gold,
+                "...cccccc/..c3++332c/.c33222221b/.3221221211/c+ccccccccbb/bbbbbbbbbbba/332212212111/3322c+cb2111/3222cabc2111/32212bb12111/ccccccccccbb/bbbbbbbbbbba/.2212212111/..11111111");
+            Gear("战歌鼓", Blood, Gold,
+                ".cc........cc/.cb....cc..cb/..ba..c++cba/...bacccbbc/..cccccccccc/.c3++++33332c/c333333332221b/bcccccccccccca/b3b332bb223b1a/b3bb3b22b2bb1a/b3b2b2222b2b1a/b222222222211a/.cccccccccccb/..aaaaaaaaaa");
+            Gear("铆钉圆盾", Wood, Steel,
+                "....cccccc/..cc+33333cc/.c3333cc3322c/.c3c22bb222cb/c+3222#122222b/c3222cccc1222b/c3c2c+cccb12cb/c221ccccbb122b/c221bccbbb122b/c2221bbbb1222b/.b2c2111122cb/.b2222bb2221b/..bb221122bb/....bbbbbb");
+            Gear("碎盾风铃", Steel, Blue,
+                ".....33/....3..3/....2332/...cccccc/..c+ccacbb/.c+ccb.abb1/.bbbba.aaa1/33332...2221/..3...3..2/..3..3...2/.3+2.3..321/..2.3+2..1/.....2/.....1");
+            Gear("唤雷音叉", Gold, Blue,
+                ".33......33/.+3..c...+3/.32.cb...32/.32cb....32/.32cccc..32/.32..cb..32/..32cb..32/...32..32/....3332/.....32/....c+cb/....bccb/.....21/.....21");
+            Gear("合奏乐谱", Violet, Gold,
+                ".3333...3333/3++++3.3++++3/3+++++3+++++2/3++ccc3++cc+2/3++b++3+++b+2/3++b++3+++b+2/3+cb++3++cb+2/3+ba++3++ba+2/3+++++3+++++2/3222223222222/.11111211111/......a");
+            Gear("接力指环", Gold, Leaf,
+                ".....cc/....c++c/...3bccb3/..3+3bb322/.3322..1221/332......221/32....cc..21/32...cb...21/221.c+ccc.21/.221..cb.22/..221cb.22/...222222/....1111");
+            Gear("追星飞梭", Blue, Gold,
+                "..........33../.........3+3../..c.....3+31../.c+c...3+321../..c...3+32a1../.....3+3ca1/...3333cccb1/..3++c++ca1/.3232bcba21/....3ba121/...331.21/..33..11/.3...1/3");
             // The two original kit assets live beside the encounters, outside the Equipment folder.
             Gear("狂战士之印", Blood, Gold,
                 "c....33....c/bc..3333..cb/bbcc3221ccbb/.ab33cc22ba/.32b3cb2b21/3322bbba2221/33ba2bb2ab21/33bccbbcbb21/.21bb22bb11/..2b2aa2b1/..abb22bba/....b22b/....2111");
@@ -256,6 +284,11 @@ namespace RaidPartyManager.Presentation
 
         private static void Books()
         {
+            Book("冲城盾击", Blue, Gold, "cccccc./bccccb./bcb+cb./bcbccb./.bbbb../..bb.../...b...");
+            Book("破晓前奏", Blood, Gold, "...+.../.c...c./...c.../..ccc../bcccccb/......./ccccccc");
+            Book("群星合鸣", Violet, Ice, ".+...+./..c.c../c..c..c/.cc+cc./...c.../..c.c../.+...+.");
+            Book("彗星贯射", Blue, Flame, ".....cc/.....cc/....cb./...cb../.ccbc../c++c.../.cc....");
+            Book("疾风二拍", Wood, Jade, "c..c.../.c..c../..c..c./...c..c/..c..c./.c..c../c..c...");
             Book("战争咆哮", Blood, Flame, ".b...b./bbc.cbb/bbc+ccb/.bcbcb./.c.#.c./..b.b../...b...");
             Book("熊熊烈火", Blood, Flame, "...c.../..cb.b./.ccb.bb/.c+b.cb/bc+cccb/bb++ccb/.bbbbb.");
             Book("极度冰点", Blue, Ice, "b..c..b/.b.c.b./..b+b../ccc+ccc/..b+b../.b.c.b./b..c..b");

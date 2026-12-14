@@ -14,6 +14,7 @@ namespace RaidPartyManager.Presentation
         private readonly Label speech;
         private readonly Button[] targets = new Button[3];
         private readonly Label[] prices = new Label[3];
+        private readonly Button blank;
         private float nextClick;
         private bool pullingBack;
 
@@ -26,8 +27,14 @@ namespace RaidPartyManager.Presentation
             this.speech = speech;
             name = "auction-table";
             PrototypeStyle.Fill(this);
-            var blank = new Button(() =>
+            blank = new Button(() =>
             {
+                if (run.RetroStories)
+                {
+                    if (run.Current != visit || !visit.Resolved && !run.ChooseGrave("pass")) return;
+                    leave();
+                    return;
+                }
                 if (pullingBack && stage.RevealFinished) { leave(); return; }
                 pullingBack = true;
                 stage.FocusCases(false);
@@ -35,6 +42,7 @@ namespace RaidPartyManager.Presentation
                     : "还想看货就点匣子回到桌前。要离开，现在再点一次空白处。";
             }) { name = "auction-floor" };
             blank.tooltip = "退回远景 / 离场";
+            if (run.RetroStories) blank.style.display = DisplayStyle.None;
             StyleTarget(blank);
             PrototypeStyle.Fill(blank);
             Add(blank);
@@ -62,8 +70,9 @@ namespace RaidPartyManager.Presentation
             schedule.Execute(PositionCases).Every(16);
         }
 
-        private string Instructions() => run.AuctionInspected >= 0
-            ? visit.Message : "先点一只匣子，免费验货。只能验一次，下一次点哪只，就按标价买哪只。点空白处退回远景。";
+        private string Instructions() => run.AuctionInspected >= 0 ? visit.Message :
+            run.RetroStories ? "任选一匣免费查验。看过之后可按标价买一匣，也可以不买。" :
+            "先点一只匣子，免费验货。只能验一次，下一次点哪只，就按标价买哪只。点空白处退回远景。";
 
         private void Select(int slot)
         {
@@ -84,12 +93,21 @@ namespace RaidPartyManager.Presentation
                 stage.OpenCase(slot);
                 nextClick = Time.unscaledTime + .45f;
                 speech.text = visit.Message;
+                if (run.RetroStories)
+                {
+                    blank.tooltip = "不买，继续赶路";
+                    blank.style.display = DisplayStyle.Flex;
+                    // Preserve all three digits when the exit appears.
+                    blank.BringToFront();
+                    blank.pickingMode = PickingMode.Ignore;
+                }
                 return;
             }
             if (!run.ChooseGrave("buy" + slot))
             {
                 GameAudio.Play(SoundCue.UiRestricted);
-                speech.text = $"这只要 {run.AuctionPriceAt(slot)} 金币，您手上的钱还差一些。可以看看别的匣子，或点空白处退后。";
+                speech.text = $"这只要 {run.AuctionPriceAt(slot)} 金币，您手上的钱还差一些。" +
+                    (run.RetroStories ? "换个匣子，或者不买。" : "可以看看别的匣子，或点空白处退后。");
                 return;
             }
             TheatreAudience.React(AudienceDecision.Trade, $"花 {run.AuctionPriceAt(slot)} 金币买{run.AuctionNameAt(slot)}", AudienceMoment.BuyCase);
@@ -97,7 +115,8 @@ namespace RaidPartyManager.Presentation
             GameAudio.Play(SoundCue.ShopCheckout);
             stage.TakeCase(slot);
             targets[slot].style.display = DisplayStyle.None;
-            speech.text = visit.Message + " 点空白处退后。";
+            speech.text = run.RetroStories ? visit.Message : visit.Message + " 点空白处退后。";
+            if (run.RetroStories) blank.tooltip = "收好物品，继续赶路";
             topBar.Refresh();
         }
 
@@ -143,6 +162,7 @@ namespace RaidPartyManager.Presentation
                 button.style.top = pos.y;
                 button.style.width = uv.width * screen.width;
                 button.style.height = uv.height * screen.height;
+                if (run.RetroStories && visit.Resolved) button.style.display = DisplayStyle.None;
                 button.SetEnabled(!visit.Resolved && (stage.AtTable || pullingBack && stage.RevealFinished));
                 button.pickingMode = visit.Resolved ? PickingMode.Ignore : PickingMode.Position;
                 prices[i].style.display = stage.AtTable && !visit.Resolved ? DisplayStyle.Flex : DisplayStyle.None;

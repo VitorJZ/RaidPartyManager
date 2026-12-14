@@ -96,12 +96,22 @@ namespace RaidPartyManager.Presentation
         // resolved the entire round and is deliberately ahead of what players can see.
         internal double DisplayTime => playbackAtOrigin + ((codexOpenedAt ?? Time.unscaledTimeAsDouble) - clockOrigin) * playbackSpeed;
         internal int DisplayRound => battle?.Round ?? 0;
+        internal int DisplayTickLimit => content?.TickLimit ?? 0;
+        internal string DisplayNameOf(string id) =>
+            id != null && appearances.TryGetValue(id, out var unit) ? unit.Character.Name : null;
+        internal CharacterDefinition DisplayCopiedTrait(string id) => copiedTraits.GetValueOrDefault(id);
+        internal bool EliteScore { get; private set; }
+        internal string DisplayBoss { get; private set; }
+        internal bool DisplayingVerdict => curtainCallUntil > 0;
+        internal IReadOnlyList<(string Text, TellerMood Mood)> DisplayCommentary => commentary?.Spoken;
+        internal RetroBattleReadout DisplayReadout { get; private set; }
+        internal RetroProcs DisplayProcs { get; private set; }
         internal BattleActionPlayback DisplayAction => actionPlayback;
         internal BattleEvent DisplayEvent => actionPlayback != null ? visualAction :
             roundEvents != null && eventIndex > 0 && eventIndex <= roundEvents.Count ? roundEvents[eventIndex - 1] : default;
         internal IReadOnlyList<FloatingCombatNumbers> DisplayNumbers => floatingNumbers;
-        internal IReadOnlyList<BattleEffectPlayback> DisplayEffects => impactEffects;
         internal float ArrivalOf(string id) => entrance.ProgressOf(id);
+        internal BossEntranceCue ArrivalCueOf(string id) => entrance.CueFor(id);
         internal int ShieldOf(string id) => phase == Phase.Playback ? shields.GetValueOrDefault(id) : 0;
         internal IReadOnlyList<StatusStack> ConditionsOf(string id) => statuses.GetValueOrDefault(id);
         internal IReadOnlyDictionary<BattleCountdownKind, int> TimersOf(string id) => phase == Phase.Playback ? countdowns.GetValueOrDefault(id) : null;
@@ -194,7 +204,7 @@ namespace RaidPartyManager.Presentation
             PrototypeStyle.ApplySystemFont(document, out localFont, out localFontAsset);
             statusTooltip = new BattleStatusTooltip(root);
 
-            content = encounter.ToData();
+            content = encounter.ForPlay();
             adventure = AdventureFlow.ForScene(SceneManager.GetActiveScene().name);
             run = adventure?.Party ?? (playModeRun ??= new PartyRun(RosterStart(Side.Party),
                 content.StartingEquipment.Concat(content.SkillBooks).Where(item => !item.BossExclusive && item.Effect != EquipmentEffect.StrangeSeed),
@@ -230,6 +240,9 @@ namespace RaidPartyManager.Presentation
         private void ResetDemo(bool reroll = false)
         {
             GameAudio.EndBattleMusic(this);
+            DisplayBoss = null;
+            DisplayReadout = null;
+            DisplayProcs = null;
             settingsOpen = false;
             codexOpenedAt = null;
             playbackAtOrigin = clockOrigin = Time.unscaledTimeAsDouble;
@@ -380,9 +393,17 @@ namespace RaidPartyManager.Presentation
             adventure?.BindBattle(request.Id);
             GameAudio.Play(SoundCue.UiBattleStart);
             battle = new BattleSimulator().Start(request);
+            DisplayReadout = RetroMode.Enabled ? new RetroBattleReadout() : null;
+            DisplayProcs = RetroMode.Enabled ? new RetroProcs(content) : null;
+            DisplayBoss = boss?.Character.Id;
+            EliteScore = boss == null && (adventure?.Current?.Kind == NodeKind.EliteBattle ||
+                preparedEnemies.Any(e => e.Character.Rank == EnemyRank.Elite));
             TheatreAudience.Battle(true);
             GameAudio.BeginBattleMusic(this, boss?.Character.Id);
-            commentary.Opening(boss?.Character.Name, Time.unscaledTimeAsDouble);
+            if (RetroMode.Enabled && adventure is { Floor: 1, Stage: 1, IsInspection: false } && boss == null)
+                commentary.OpenFirstFight(request.Combatants, Time.unscaledTimeAsDouble);
+            else
+                commentary.Opening(boss?.Character.Name, Time.unscaledTimeAsDouble);
             ReadPartyStats();
             ReadPartyEnergy();
             presentedEnemies.Clear();
@@ -733,6 +754,14 @@ namespace RaidPartyManager.Presentation
                 }
                 if (entry.CopiedTraitSource != null) copiedTraits[entry.TargetId] = entry.CopiedTraitSource;
                 Narrate(entry);
+                if (DisplayBoss != null) GameAudio.BattleRefrain(this, entry.ActionName);
+                if (entry.TargetId != null && sides.TryGetValue(entry.TargetId, out var targetSide))
+                {
+                    DisplayProcs?.Changed(entry, statuses.GetValueOrDefault(entry.TargetId), now);
+                    DisplayReadout?.Record(entry, targetSide, statuses.GetValueOrDefault(entry.TargetId),
+                        entry.ActorId != null && sides.TryGetValue(entry.ActorId, out var actorSide) && actorSide == Side.Party,
+                        Time.unscaledTime);
+                }
                 if (entry.ActorEnergy is { } energy)
                 {
                     partyEnergy[entry.ActorId] = energy;
@@ -1001,6 +1030,7 @@ namespace RaidPartyManager.Presentation
         private bool QueueEquipmentEffect(BattleEvent entry, double now)
         {
             if (entry.Equipment == EquipmentEffect.None) return false;
+            DisplayProcs?.Equipment(entry, now);
             var atlas = EquipmentEffectArt.For(entry.Equipment);
             if (atlas == null) return false;
 
@@ -1022,6 +1052,7 @@ namespace RaidPartyManager.Presentation
         {
             if (entry.SkillBookId == null || entry.TargetId == null || entry.ActorEnergy.HasValue || entry.Detail == "未命中")
                 return;
+            DisplayProcs?.Spell(entry, now);
             var atlas = content.SkillEffectFor(entry.SkillBookId, entry.VisualCue);
             if (atlas == null)
                 return;
@@ -1135,10 +1166,11 @@ namespace RaidPartyManager.Presentation
         {
             if (entry.TargetId == null || !appearances.TryGetValue(entry.TargetId, out var target)) return;
             string actor = entry.ActorId != null && appearances.TryGetValue(entry.ActorId, out var source) ? source.Character.Name : null;
-            TheatreAudience.Observe(entry, actor, target.Character.Name,
-                actor != null && sides.TryGetValue(entry.ActorId, out var side) && side == Side.Party,
-                sides[entry.TargetId] == Side.Party, target.MaximumHealth, statuses.GetValueOrDefault(entry.TargetId));
-            commentary.Observe(entry, actor, target.Character.Name, sides[entry.TargetId] == Side.Party,
+            bool partyActor = actor != null && sides.TryGetValue(entry.ActorId, out var side) && side == Side.Party;
+            bool partyTarget = sides[entry.TargetId] == Side.Party;
+            TheatreAudience.Observe(entry, actor, target.Character.Name, partyActor, partyTarget,
+                target.MaximumHealth, statuses.GetValueOrDefault(entry.TargetId));
+            commentary.Observe(entry, actor, target.Character.Name, partyActor, partyTarget,
                 health.GetValueOrDefault(entry.TargetId), shields.GetValueOrDefault(entry.TargetId),
                 statuses.GetValueOrDefault(entry.TargetId), Time.unscaledTimeAsDouble,
                 entry.Kind == BattleEventKind.Action && entry.SkillBookId != null
@@ -1350,6 +1382,17 @@ namespace RaidPartyManager.Presentation
                 !HasUnclaimedVictoryRewards && root.Q("continue-after-ratings") == null)
                 ContinueVictory();
         }
+
+        // The handbook may open on top of the codex. Only the overlay that
+        // actually stopped this clock may resume it.
+        internal bool BeginReadingHelp()
+        {
+            if (codexOpenedAt.HasValue) return false;
+            SetCodexOpen(true);
+            return true;
+        }
+
+        internal void EndReadingHelp() => SetCodexOpen(false);
 
         private void SetCodexOpen(bool open)
         {
@@ -2025,6 +2068,19 @@ namespace RaidPartyManager.Presentation
                         ItemButton(regularRow, item, "claim-regular-loot-" + index, () => regular.Claim(run, index));
                 }
                 rewards.Add(regularRow);
+                int healed = adventure?.HuntDressingGain ?? 0;
+                if (healed > 0)
+                {
+                    var dressing = new Button(() =>
+                    {
+                        if (!adventure.TradeEquipmentForDressing()) return;
+                        GameAudio.Play(SoundCue.UiConfirm);
+                        ContinueVictory();
+                    }) { name = "hunt-dressing", text = $"放弃常规装备，包扎+{healed}" };
+                    RetroCommands.DescribeInRetro(dressing,
+                        $"用这次常规装备换包扎。\n出战队员各恢复最多{AdventureRun.DressingPerMember}点，共{healed}点。\n专属奖励和金币照常领。");
+                    rewards.Add(dressing);
+                }
             }
             if (HasUnclaimedVictoryRewards)
             {
@@ -2058,7 +2114,7 @@ namespace RaidPartyManager.Presentation
                 var texture = content.IconFor(item.Id);
                 string kicker = item is SkillBookDefinition ? "技能书" : item.BossExclusive ? "首领专属" : null;
                 var button = RewardButton(item.Name, kicker, id, new EquipmentIcon(item, texture), source => Claim(source, grant));
-                RetroCommands.DescribeInRetro(button, EquipmentTooltip.RetroDescription(item));
+                RetroCommands.DescribeLoot(button, item);
                 RegisterEquipmentTooltip(button, item, texture);
                 parent.Add(button);
             }

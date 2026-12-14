@@ -27,8 +27,8 @@ namespace RaidPartyManager.Presentation
             else item.selected = true;
             if (item == null && slot == null) { loadoutHint = null; return; }
             if (Time.unscaledTime < rejectedUntil) return;
-            if (item != null) loadoutHint = IsBookCell(item) ? "请选择技能槽" : "请选择装备槽";
-            else loadoutHint = slot.section == "learned" ? "请选择技能书" : "请选择装备";
+            if (item != null) loadoutHint = IsBookCell(item) ? "选技能槽" : "选装备槽";
+            else loadoutHint = slot.section == "learned" ? "选技能书" : "选装备";
         }
 
         private void PickLoadoutCell(DeskControl row)
@@ -103,7 +103,11 @@ namespace RaidPartyManager.Presentation
             void Put(DeskControl r, int x, int y, int w, int h, string label = "")
                 => grid.Add(new Cell(rows.IndexOf(r), x, y, w, h, label));
 
-            if (page == "party-editor")
+            if (page == "opening-kits" && state.starters?.Length == 2 && rows.Count <= 4)
+            {
+                for (int i=0; i<rows.Count; i++) Put(rows[i], 6, 21 + 33*i, 244, 32, rows[i].label);
+            }
+            else if (page == "party-editor")
             {
                 var members = rows.Where(r => r.kind == "portrait").OrderBy(r => r.seat).ToArray();
                 if (members.Length > 6) return;
@@ -126,7 +130,7 @@ namespace RaidPartyManager.Presentation
                 for (int i=0;i<4;i++)
                 {
                     var r = rows[i];
-                    Put(r, 7 + (i%2)*122, 24 + i/2*53, 120, 49, r.label.Split('·')[0].Trim());
+                    Put(r, 7 + (i%2)*122, 24 + i/2*53, 120, 49, r.starter?.Name ?? r.label.Split('·')[0].Trim());
                 }
                 Put(rows[4], 7, 134, 120, 17, rows[4].label);
                 Put(rows[5], 129, 134, 120, 17, rows[5].label);
@@ -160,8 +164,8 @@ namespace RaidPartyManager.Presentation
         {
             if (page == "party-editor")
             {
-                if (r.kind == "move") return r.label + "\n选择一个出战位置或替补席。";
-                if (r.kind != "portrait") return "选择队员查看装备和技能。\n移到右列可以调整站位。";
+                if (r.kind == "move") return r.label + "\n出战 1～4　替补 5、6";
+                if (r.kind != "portrait") return "出战 1～4　替补 5、6";
                 var member = state.members.Find(m => m.position == r.seat);
                 if (member == null) return r.label;
                 return member.name + "   能量 " + member.energy + "/" + member.capacity +
@@ -173,19 +177,12 @@ namespace RaidPartyManager.Presentation
                     return text.Length == 0 ? "无" : text;
                 }
             }
-            if (page == "starter-draft")
-            {
-                var tokens = r.label.Split('·');
-                if (index >= 4 || tokens.Length < 3) return string.Join("  ", notes);
-                return tokens[2].Trim().Replace("攻击 ", "攻").Replace("防御 ", "防")
-                    .Replace("特防 ", "特").Replace("生命 ", "HP") + "\n" + string.Join("·", tokens.Skip(3)).Trim();
-            }
+            if (page == "starter-draft") return DraftDetail(r);
+            if (page == "opening-kits") return "";
             if (r.kind is "item" or "inspect" or "slot" or "unequip")
                 return (r.seat > 0 ? SeatLabel(r.seat) + "  " : "") + r.label + "\n" + r.detail;
             var active = rows.Find(t => t.section == "member-tabs" && t.selected)?.label;
             if (r.section == "member-tabs" && !r.selected) return "切换队员  " + r.label;
-            if (root.Q("party-guide-hint") != null && !FirstRunGuide.Prepared)
-                return "选中物品和对应槽位即可装配。\n先选哪一个都可以。";
             if (state.controls.Exists(s => s.kind == "ratings"))
                 return string.Join("\n", state.controls.Where(t => t.section is "dossier-thoughts" or "dossier-goals")
                     .Select(t => t.label + (t.kind == "goal" ? "  " + t.value : "")));
@@ -227,7 +224,7 @@ namespace RaidPartyManager.Presentation
                 bool again = index == cell.I;
                 index = cell.I;
                 Describe();
-                if (again || IsLoadoutCell(Focus) || Focus.kind is "portrait" or "move" or "inspect" ||
+                if (again || page == "starter-draft" || IsLoadoutCell(Focus) || Focus.kind is "portrait" or "move" or "inspect" ||
                     Focus.section is "detail-tabs" or "member-tabs" or "pack" or "pack-tabs") Confirm();
                 return;
             }
@@ -235,6 +232,7 @@ namespace RaidPartyManager.Presentation
 
         private void DrawGrid(NesCanvas c, float time)
         {
+            if (page == "opening-kits") { DrawPacking(c, time); return; }
             if (cardTable != null) DrawCardTable(c);
             else c.Window(0, 16, 256, 141);
             foreach (var tile in grid)
@@ -245,16 +243,8 @@ namespace RaidPartyManager.Presentation
                 int ink = here ? 0x01 : r.selected ? 0x0b : Ink;
                 int y = tile.Y, x = tile.X, mid = tile.Middle;
                 c.Rect(x,y,tile.W,tile.H,ink);
-                if (page == "starter-draft" && tile.I < 4)
-                {
-                    string who = RetroCast.Match(r.label);
-                    RetroCast.Draw(c, null, who, x+22, y+40, 31, false, time);
-                    c.Text(x+43,y+9,Fit(tile.Text,12),paper);
-                    var parts = r.label.Split('·');
-                    if (parts.Length > 1) c.Text(x+43,y+27,Fit(parts[1].Trim(), 11),r.selected?Gold:Cyan);
-                    if (r.selected) c.Text(x+100,y+27,"*",Gold);
-                    if (here) Cursor(c,x+1,y+18,Gold);
-                }
+                if (page == "starter-draft" && r.starter != null)
+                    DrawDraftCandidate(c, time, tile, r, paper, here);
                 else if (r.section == "member-tabs")
                 {
                     DrawSeat(c, x+10, y+1, r.seat);
@@ -351,22 +341,6 @@ namespace RaidPartyManager.Presentation
             c.Text(10,106,name.Substring(split),Gold);
             for (int i=0; i<8 && i+leaf*8<lines.Count; i++)
                 c.Text(72,22+i*14,lines[i+leaf*8],i==0?Gold:Paper);
-        }
-
-        private void PartyHealth(NesCanvas c)
-        {
-            c.Window(90, 159, 166, 64, Cyan);
-            foreach (var member in state.members)
-            {
-                if (string.IsNullOrEmpty(member.name)) continue;
-                int y = 164 + (member.position - 1) * 14;
-                int hp = Math.Max(0, member.hp);
-                int ink = hp == 0 ? Grey : hp * 4 <= member.maxHp ? 0x26 : Paper;
-                c.Text(97, y, member.position.ToString(), SeatColor(member.position));
-                c.Text(109, y, Fit(member.name, 12), hp == 0 ? Grey : Paper);
-                string value = $"HP {hp}/{member.maxHp}";
-                c.Text(249 - c.Width(value), y, value, ink);
-            }
         }
 
         private void Ending(NesCanvas c, float time)

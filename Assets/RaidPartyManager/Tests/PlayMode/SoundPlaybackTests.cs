@@ -100,17 +100,21 @@ namespace RaidPartyManager.Tests
         }
 
         [Test]
-        public void CatalogueLoadsAllNinetyRecordingsAndMapsEveryOriginalSkill()
+        public void CatalogueLoadsAllRecordingsAndMapsEveryOriginalSkill()
         {
             var bank = Resources.Load<ScriptableObject>("MistboundSounds");
             Assert.That(bank, Is.Not.Null);
             var clips = (AudioClip[])bank.GetType().GetField("clips", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(bank);
-            Assert.That(clips.Length, Is.EqualTo(91));
+            var cues = typeof(BattlePrototype).Assembly.GetType("RaidPartyManager.Presentation.SoundCue");
+            Assert.That(clips.Length, Is.EqualTo(Convert.ToInt32(Enum.Parse(cues, "RetroLink"))));
             for (int i = 1; i < clips.Length; i++)
             {
                 var clip = clips[i];
                 Assert.That(clip, Is.Not.Null, "Cue " + i);
-                Assert.That(clip.name, Does.StartWith(i.ToString("000") + "_"));
+                if (i < Convert.ToInt32(Enum.Parse(cues, "AmbMainMenuMarch")))
+                    Assert.That(clip.name, Does.StartWith(i.ToString("000") + "_"));
+                else
+                    Assert.That(clip.name.Replace("_", ""), Is.EqualTo(Enum.GetName(cues, i)).IgnoreCase);
                 Assert.That(clip.samples, Is.GreaterThan(0));
             }
             var book = typeof(BattlePrototype).Assembly.GetType("RaidPartyManager.Presentation.BattleSounds")

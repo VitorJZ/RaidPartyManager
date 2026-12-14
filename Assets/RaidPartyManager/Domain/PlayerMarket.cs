@@ -90,9 +90,14 @@ namespace RaidPartyManager.Domain
                 Math.Max(0, stats.SpecialDefense + gearBonus + rear), stats.Health);
         }
         public static int TraitCount => traits.Length - 1;
-        public static string Describe(PlayerTrait trait)
+        public static (string Name, string Effect) Details(PlayerTrait trait)
         {
             var entry = traits[(int)trait];
+            return (entry.Name, entry.Effect);
+        }
+        public static string Describe(PlayerTrait trait)
+        {
+            var entry = Details(trait);
             return trait == PlayerTrait.None ? "特性：无" : $"特性：{entry.Name}　{entry.Effect}";
         }
         public static int BaseValue(CharacterDefinition character) =>
@@ -100,6 +105,15 @@ namespace RaidPartyManager.Domain
         public static double SkillPremium(SkillBookDefinition skill)
         {
             if (skill?.BossExclusive == true) return 100;
+            if (skill?.RetroRevision == true)
+                switch (skill.SkillEffect)
+                {
+                    case SkillEffect.DoubleTime: return 16;
+                    case SkillEffect.DawnPrelude: return 18;
+                    case SkillEffect.ShieldRush: return 22;
+                    case SkillEffect.CometArrow: return 23;
+                    case SkillEffect.StarChorus: return 30;
+                }
             if (skill == null || !skill.Id.StartsWith("skill-book-", StringComparison.Ordinal) ||
                 !int.TryParse(skill.Id.Substring(11), out int id) || id < 1 || id >= skillRates.Length) return 0;
             return skillRates[id] * (skill.Cost <= Rules.DefaultEnergy ? 1d : .25d);

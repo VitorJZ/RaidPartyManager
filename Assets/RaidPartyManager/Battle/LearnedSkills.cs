@@ -44,6 +44,28 @@ namespace RaidPartyManager.Battle
                 int attack = CurrentAttack(actor);
                 switch (book.SkillEffect)
                 {
+                    case ShieldRush when direct.FirstOrDefault() is { } frontGuard:
+                        int guardPower = book.Scale(attack + 4) + actor.Shield;
+                        Add(frontGuard, book.Scale(4) + Math.Min(frontGuard.Health,
+                            ProjectedDamage(actor, frontGuard, new[] { (DamageType.Physical, guardPower) })));
+                        break;
+                    case DawnPrelude:
+                        Add(actor, book.Scale(5 * Math.Min(2, allies.Length)));
+                        break;
+                    case StarChorus:
+                        int hymn = attack + 1 + ChorusBonus(actor);
+                        Add(actor, direct.Sum(foe => (long)Estimate(foe, hymn, DamageType.Magic)));
+                        break;
+                    case CometArrow when direct.LastOrDefault() is { } rearGuard:
+                        Add(rearGuard, Estimate(rearGuard, attack + 2 + CometBonus(actor), DamageType.True));
+                        break;
+                    case DoubleTime when actor.Input.Character.BasicAttack is { Kind: ActionKind.Attack } basic:
+                        foreach (var foe in AttackTargets(actor, basic))
+                        {
+                            var parts = AttackComponents(actor, foe, basic, attack / 2);
+                            Add(foe, Math.Min(foe.Health, (long)book.Scale(2) * ProjectedDamage(actor, foe, parts)));
+                        }
+                        break;
                     case ExpressClearance:
                         Add(actor, direct.Take(2).Sum(e => (long)Estimate(e, attack + 4, DamageType.Physical) + 2));
                         break;
@@ -92,7 +114,8 @@ namespace RaidPartyManager.Battle
                             bool ignoresDefense = UsesShortbow(actor);
                             int normal = ProjectedDamage(actor, target, parts, ignoresDefense, weaponAttack: true);
                             int doubled = ProjectedDamage(actor, target, parts, ignoresDefense, weaponAttack: true, multiplier: book.Scale(2));
-                            return Math.Min(target.Health, doubled) - Math.Min(target.Health, normal);
+                            int extra = Math.Min(target.Health, doubled) - Math.Min(target.Health, normal);
+                            return extra + (book.RetroRevision && extra > 0 ? book.Scale(2) : 0);
                         }).DefaultIfEmpty(0).Max());
                         break;
                     case BlazingFire:
@@ -107,7 +130,7 @@ namespace RaidPartyManager.Battle
                             : allies.Sum(ally => HealingValue(ally, book.Scale(3))));
                         break;
                     case StoneGuard when actor.StoneGuardCharges == 0:
-                        Add(actor, 3);
+                        Add(actor, book.RetroRevision ? book.Scale(3) + 3 : 3);
                         break;
                     case HealingHands:
                         if (actor.Has(EquipmentEffect.RebelEarring))
@@ -157,7 +180,7 @@ namespace RaidPartyManager.Battle
                     case FleshFeast:
                         foreach (var corpse in units.Where(unit => unit.Input.Side != actor.Input.Side &&
                             unit.Health == 0 && !unit.CorpseConsumed))
-                            Add(corpse, 3);
+                            Add(corpse, book.RetroRevision ? book.Scale(3) + HealingGain(actor, book.Scale(3)) : 3);
                         break;
                     case Sidestep when actor.Layers(Purity) == 0:
                         Add(actor, 3);
@@ -176,7 +199,9 @@ namespace RaidPartyManager.Battle
                         }
                         break;
                     case HeroicAnthem:
-                        Add(actor, allies.Count(ally => ally.Statuses.Keys.Any(status => StatusRules.For(status).Negative)) * 2);
+                        Add(actor, book.RetroRevision
+                            ? allies.Sum(ally => (long)ally.Statuses.Keys.Count(status => StatusRules.For(status).Negative) * (2 + book.Scale(3)))
+                            : allies.Count(ally => ally.Statuses.Keys.Any(status => StatusRules.For(status).Negative)) * 2);
                         break;
                     case Intimidate:
                         Add(actor, enemies.Count(enemy => CanAffect(enemy, Stunned)) * 3);
@@ -216,7 +241,7 @@ namespace RaidPartyManager.Battle
 
         private static bool CanCastWithoutAttacking(Unit actor, SkillEffect effect) => effect switch
         {
-            WarCry or StoneGuard or SweepNextAttack or Sidestep or GoldenBell or HeroicAnthem or
+            DawnPrelude or WarCry or StoneGuard or SweepNextAttack or Sidestep or GoldenBell or HeroicAnthem or
                 TwinCover or BronzeMirror or Intercept or BackPay or FuryRiposte or BloodHunt or TwinHunt or ReturnFromDeath or ScarletWeb or DoomProphecy => true,
             Sunshine or HealingHands or FieldMedic or NightWatch or LongNightPrayer or AnnealingOrder or FleshFeast
                 => !actor.Has(EquipmentEffect.RebelEarring),
@@ -253,6 +278,7 @@ namespace RaidPartyManager.Battle
         private void CastLearnedSkill(Unit actor, Unit target, SkillBookDefinition book, DecisionReason reason, int spent)
         {
             actor.SpendEnergy(spent);
+            bool debut = actor.LastBookCast.Count == 0;
             actor.LastSkillRound = Round;
             actor.LastBookCast[book.Id] = Round;
             Report(BattleEventKind.Action, actor, actor, book.Name, ActionKind.Shield,
@@ -262,6 +288,34 @@ namespace RaidPartyManager.Battle
             int attack = CurrentAttack(actor);
             switch (book.SkillEffect)
             {
+                case ShieldRush:
+                    Shield(actor, 4);
+                    if (target.Health > 0 && target.CanBeTargeted)
+                        Strike(actor, target, book.Scale(attack) + actor.Shield, DamageType.Physical,
+                            book.Name, BattleEventKind.Effect, reason, skillBookId: book.Id);
+                    break;
+                case DawnPrelude:
+                    foreach (var ally in Teammates(actor).Take(2).ToArray())
+                    {
+                        Shield(ally, 3);
+                        Apply(ally, Vigor);
+                    }
+                    break;
+                case StarChorus:
+                    int hymn = attack + 1 + ChorusBonus(actor);
+                    foreach (var enemy in DirectOpponents(actor).ToArray())
+                        DamageEnemy(enemy, hymn, DamageType.Magic);
+                    break;
+                case CometArrow:
+                    DamageEnemy(target, attack + 2 + CometBonus(actor), DamageType.True);
+                    break;
+                case DoubleTime:
+                    // Each stroke is a hit, not an extra turn. Do not invoke the
+                    // character's full volley, recurse, or retarget a defeated foe.
+                    for (int i = 0; i < book.Scale(2) && target.Health > 0 && target.CanBeTargeted && CanActThisRound(actor); i++)
+                        Hit(actor, target, actor.Input.Character.BasicAttack, BattleEventKind.Effect, reason,
+                            book.Name, falloff: CurrentAttack(actor) / 2, skillBookId: book.Id);
+                    break;
                 case ExpressClearance:
                     foreach (var enemy in DirectOpponents(actor).OrderBy(e => e.Input.Position).Take(2).ToArray())
                     {
@@ -331,9 +385,11 @@ namespace RaidPartyManager.Battle
                     nightWatches.Add((actor, Round + 2, book)); break;
                 case SiegeBolt:
                     var neighbors = NearbyEnemies(actor, target).Where(e => e != target).ToArray();
+                    bool brokeWard = target.Shield > 0;
                     target.Shield = target.MirrorShield = 0;
                     target.ShieldSources.Clear();
                     target.ReliquaryWard = 0;
+                    if (brokeWard) HunterLostWard(target);
                     DamageEnemy(target, 2 * attack + 4, DamageType.Physical);
                     foreach (var enemy in neighbors) DamageEnemy(enemy, attack + 2, DamageType.Physical);
                     break;
@@ -352,6 +408,7 @@ namespace RaidPartyManager.Battle
                 case ThunderVerdict: actor.ThunderRound = Round + 1; actor.ThunderSkill = book; Show(actor); break;
                 case WarCry:
                     actor.NextAttackMultiplier = book.Scale(2);
+                    if (book.RetroRevision) Apply(actor, Vigor);
                     Show(actor);
                     break;
                 case BlazingFire:
@@ -369,6 +426,7 @@ namespace RaidPartyManager.Battle
                     break;
                 case StoneGuard:
                     actor.StoneGuardCharges = book.Multiplier;
+                    if (book.RetroRevision) Shield(actor, 3);
                     Show(actor);
                     ReportCountdown(actor, BattleCountdownKind.StoneGuard, actor.StoneGuardCharges);
                     break;
@@ -450,7 +508,12 @@ namespace RaidPartyManager.Battle
                     break;
                 case HeroicAnthem:
                     foreach (var ally in Allies())
-                        Apply(ally, Purity);
+                    {
+                        if (!book.RetroRevision) { Apply(ally, Purity); continue; }
+                        var ailments = ally.Statuses.Keys.Where(s => StatusRules.For(s).Negative).ToArray();
+                        foreach (var status in ailments) RemoveLayers(ally, status, int.MaxValue, actor);
+                        if (ailments.Length > 0) Shield(ally, 3 * ailments.Length);
+                    }
                     break;
                 case Intimidate:
                     foreach (var enemy in Opponents(actor))
@@ -464,6 +527,19 @@ namespace RaidPartyManager.Battle
                     DamageEnemy(target, ArrowPower(target), DamageType.True);
                     break;
             }
+
+            if (debut && actor.Specialty == RetroPassive.Rewind && actor.Health > 0)
+            {
+                int refund = Math.Min(Math.Min(RetroPassives.RewindLimit * actor.PassiveMultiplier, spent),
+                    actor.Energy.Capacity - actor.Energy.Remaining);
+                if (refund > 0)
+                {
+                    actor.SpendEnergy(-refund);
+                    Report(BattleEventKind.Effect, actor, actor, "时序回流", ActionKind.Shield,
+                        detail: $"能量 +{refund}", actorEnergy: actor.Energy);
+                }
+            }
+            AfterCasting(actor, debut);
 
             IEnumerable<Unit> Allies() => units.Where(unit => unit.Input.Side == actor.Input.Side && unit.Health > 0);
 

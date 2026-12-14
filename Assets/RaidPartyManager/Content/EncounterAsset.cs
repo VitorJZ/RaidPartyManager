@@ -8,6 +8,7 @@ namespace RaidPartyManager.Content
 {
     public sealed class EncounterData
     {
+        public bool Retro { get; }
         public string Name { get; }
         public IReadOnlyList<Combatant> Party { get; }
         public IReadOnlyList<Combatant> Enemies { get; }
@@ -47,8 +48,9 @@ namespace RaidPartyManager.Content
             IReadOnlyDictionary<string, Texture2D> battleProjectiles,
             IReadOnlyDictionary<string, Texture2D> campSprites, SkillBookDefinition[] skillBooks, Texture2D backpackIcon,
             IReadOnlyDictionary<string, Texture2D> skillEffects, IReadOnlyDictionary<string, (Texture2D Flight, Texture2D Fragments)> skillProjectiles,
-            IEnumerable<string> battlePortraitIds, EnemyFormation[] enemyFormations)
+            IEnumerable<string> battlePortraitIds, EnemyFormation[] enemyFormations, bool retro)
         {
+            Retro = retro;
             Name = name;
             Party = Array.AsReadOnly(party);
             Enemies = Array.AsReadOnly(enemies);
@@ -212,12 +214,14 @@ namespace RaidPartyManager.Content
 
             public CharacterAsset Character => character;
 
-            public Combatant ToCombatant(Side side)
+            public Combatant ToCombatant(Side side, bool retro)
             {
                 if (character == null)
                     throw new InvalidOperationException($"Encounter unit '{instanceId}' needs a character asset.");
                 var definition = character.ToDefinition();
-                int health = startingHealth == -1 ? definition.BaseStats.Health : startingHealth;
+                if (retro) definition = RetroBalance.Character(definition);
+                int health = startingHealth == -1 ? definition.BaseStats.Health :
+                    retro ? Math.Min(startingHealth, definition.BaseStats.Health) : startingHealth;
                 var statuses = startingStatuses.GroupBy(entry => entry.status)
                     .ToDictionary(group => group.Key, group => group.Sum(entry => entry.layers));
                 return new Combatant(instanceId, definition, side, position, definition.BaseStats, health,
@@ -287,10 +291,14 @@ namespace RaidPartyManager.Content
             return catalog;
         }
 
-        public EncounterData ToData()
+        public EncounterData ToData(bool retro = false)
         {
-            var partyInputs = party.Select(entry => entry.ToCombatant(Side.Party)).ToArray();
-            var enemyInputs = enemies.Select(entry => entry.ToCombatant(Side.Enemy)).ToArray();
+            CharacterDefinition Define(CharacterAsset asset) =>
+                retro ? RetroBalance.Character(asset.ToDefinition()) : asset.ToDefinition();
+            EquipmentDefinition Gear(EquipmentAsset asset) =>
+                retro ? RetroBalance.Gear(asset.ToDefinition()) : asset.ToDefinition();
+            var partyInputs = party.Select(entry => entry.ToCombatant(Side.Party, retro)).ToArray();
+            var enemyInputs = enemies.Select(entry => entry.ToCombatant(Side.Enemy, retro)).ToArray();
             // Fail at startup if a content author has created an invalid formation or duplicate ID.
             _ = new BattleRequest("encounter-validation", partyInputs.Concat(enemyInputs), tickLimit);
             var recruits = RecruitAssets().ToArray();
@@ -310,7 +318,7 @@ namespace RaidPartyManager.Content
                 .GroupBy(item => item.ToDefinition().Id, StringComparer.Ordinal)
                 .ToDictionary(group => group.Key, group => group.First().Icon, StringComparer.Ordinal);
             var skills = skillCatalog?.Skills ?? Array.Empty<SkillEntry>();
-            var books = skills.Select(skill => skill.ToBook()).ToArray();
+            var books = skills.Select(skill => retro ? RetroBalance.Book(skill.ToBook()) : skill.ToBook()).ToArray();
             var skillEffects = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
             var skillProjectiles = new Dictionary<string, (Texture2D Flight, Texture2D Fragments)>(StringComparer.Ordinal);
             for (int i = 0; i < books.Length; i++)
@@ -321,18 +329,24 @@ namespace RaidPartyManager.Content
                 if (skills[i].Projectile != null)
                     skillProjectiles.Add(books[i].Id, (skills[i].Projectile, skills[i].ProjectileFragments));
             }
-            var enemyDefinitions = enemyChoices.Select(character => character.ToDefinition()).ToArray();
+            var enemyDefinitions = enemyChoices.Select(Define).ToArray();
             var enemyById = enemyDefinitions.ToDictionary(enemy => enemy.Id, StringComparer.Ordinal);
             var formations = enemyFormations.Select(group => group.ToData(enemyById)).ToArray();
             if (formations.Select(group => group.Name).Distinct(StringComparer.Ordinal).Count() != formations.Length)
                 throw new InvalidOperationException($"Encounter '{displayName}' has duplicate enemy formation names.");
 
+            var stock = startingEquipment.Select(Gear);
+            if (retro)
+            {
+                stock = stock.Concat(RetroBalance.Additions);
+                books = books.Concat(RetroBalance.ExtraBooks).ToArray();
+            }
             return new EncounterData(displayName, partyInputs, enemyInputs,
-                startingEquipment.SelectMany(item => Enumerable.Repeat(item.ToDefinition(), startingCopies))
-                    .Concat(eventEquipment.Where(item => item != null).Select(item => item.ToDefinition())).ToArray(),
-                victoryReward != null ? victoryReward.ToDefinition() : null, tickLimit, portraits, equipmentIcons,
-                recruits.Select(character => character.ToDefinition()).ToArray(),
-                catalog.Values.Select(character => character.ToDefinition()).ToArray(), statusIcons, battleSpriteSheets,
+                stock.SelectMany(item => Enumerable.Repeat(item, startingCopies))
+                    .Concat(eventEquipment.Where(item => item != null).Select(Gear)).ToArray(),
+                victoryReward != null ? Gear(victoryReward) : null, tickLimit, portraits, equipmentIcons,
+                recruits.Select(Define).ToArray(),
+                catalog.Values.Select(Define).ToArray(), statusIcons, battleSpriteSheets,
                 battleAttackSheets, battleWalkSheets, arrowProjectile, magicProjectile,
                 enemyDefinitions,
                 catalog.Values.ToDictionary(character => character.Id, character => character.BattleExtras, StringComparer.Ordinal),
@@ -341,7 +355,7 @@ namespace RaidPartyManager.Content
                 catalog.Values.Where(character => character.CampSeatedSprite != null)
                     .ToDictionary(character => character.Id, character => character.CampSeatedSprite, StringComparer.Ordinal),
                 books, backpackIcon, skillEffects, skillProjectiles,
-                catalog.Values.Where(character => character.UsePortraitInBattle).Select(character => character.Id), formations);
+                catalog.Values.Where(character => character.UsePortraitInBattle).Select(character => character.Id), formations, retro);
         }
     }
 }

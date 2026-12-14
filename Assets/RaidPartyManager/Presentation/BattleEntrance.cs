@@ -82,6 +82,12 @@ namespace RaidPartyManager.Presentation
         private double? previousFrame;
         public float HudOpacity { get; private set; } = 1;
         public bool Active => arrivals.Count > 0;
+        internal BossEntranceCue CueFor(string id)
+        {
+            foreach (var arrival in arrivals)
+                if (arrival.Unit.Id == id) return arrival.Cue;
+            return null;
+        }
         internal float ProgressOf(string id)
         {
             foreach (var arrival in arrivals)

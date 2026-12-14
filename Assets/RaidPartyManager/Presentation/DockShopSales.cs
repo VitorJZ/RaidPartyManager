@@ -84,7 +84,8 @@ namespace RaidPartyManager.Presentation
                     var definition = item.Definition;
                     int price = party.ResalePrice(definition);
                     var row = PrototypeStyle.Button("", "sell-item-" + definition.Id, null);
-                    DescribeRetroBook(row, definition);
+                    RetroCommands.DescribeInRetro(row, EquipmentTooltip.RetroDescription(definition));
+                    RetroCommands.InspectItem(row, definition);
                     row.AddToClassList("company-offer");
                     row.style.flexDirection = FlexDirection.Row;
                     row.style.alignItems = Align.Center;

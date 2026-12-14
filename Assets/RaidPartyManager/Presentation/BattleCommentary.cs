@@ -15,15 +15,60 @@ namespace RaidPartyManager.Presentation
         private (string key, string text, TellerMood mood, int priority, double at) pending;
         private double started, until;
         private int priority;
+        private readonly List<(string Text, TellerMood Mood)> spoken = new();
+        internal IReadOnlyList<(string Text, TellerMood Mood)> Spoken => spoken;
         public string Text { get; private set; }
         public TellerMood Mood { get; private set; }
         public double PoseStart { get; private set; }
 
         private string huntBoss;
+        internal void OpenFirstFight(IReadOnlyList<Combatant> lineup, double now)
+        {
+            bool ice = false, bagua = false;
+            foreach (var hero in lineup)
+            {
+                if (hero.Side != Side.Party) continue;
+                bool Has(EquipmentEffect effect)
+                {
+                    foreach (var item in hero.Equipment) if (item.Effect == effect) return true;
+                    return false;
+                }
+                string name = hero.Character.Name;
+                ice |= Has(EquipmentEffect.IceRing);
+                bagua |= hero.Position % 2 == 1 && Has(EquipmentEffect.Bagua);
+                if (Has(EquipmentEffect.LightningRing) && Has(EquipmentEffect.ThunderEye))
+                {
+                    Intro($"{name}那枚戒指噼啪响，连我的头发都竖起来啦！");
+                    return;
+                }
+                if (Has(EquipmentEffect.MoneyTreeBranch))
+                {
+                    Intro($"{name}那根树枝叮当响，咱们今天有进账了！");
+                    return;
+                }
+                if (hero.Character.Trait == CharacterTrait.PoisonOnHit && Has(EquipmentEffect.PoisonRecipe))
+                {
+                    Intro("银叶的箭尖泛着绿光。是她的祖传毒方！");
+                    return;
+                }
+            }
+            if (ice && bagua) Intro("讨伐队一来，连海风里都飘起了雪花！");
+            else Opening(null, now);
+
+            void Intro(string line)
+            {
+                huntBoss = null;
+                Offer("opening", TellerMood.Rally, 5, now, line);
+                Advance(now);
+            }
+        }
+
         public void Opening(string boss, double now)
         {
             huntBoss = HuntDialogue.For(boss) != null ? boss : null;
-            if (huntBoss != null)
+            if (RetroMode.Enabled && Briefing(boss) is { } opening)
+                Offer("scout/" + boss, TellerMood.Rally, 7, now, opening);
+            else if (huntBoss != null)
             {
                 var cue = HuntDialogue.For(huntBoss);
                 Offer(huntBoss, cue.Mood, 7, now, cue.Commentary);
@@ -35,6 +80,26 @@ namespace RaidPartyManager.Presentation
                 Offer("boss", TellerMood.Rally, 5, now, $"是{boss}！讨伐队，盯紧它的起手。", $"{boss}上场了。今天的主角，我押讨伐队！", $"认准了，{boss}！讨伐队，稳住头一阵！");
             Advance(now);
         }
+
+        private static string Briefing(string boss) => boss switch
+        {
+            "封港提督" => "这哨声……提督的炮口正往咱们后排转！",
+            "沉灯巨魟" => "海面结冰了。魟背上那盏灯，居然还亮着！",
+            "无名葬王" => "葬王的名册上，排在头一个的是咱们伤得最重的人。",
+            "守墓圣母" => "随从的血正往圣母手里流。好一个慈悲心肠！",
+            "末班皇车" => "汽笛响了！这趟车可没打算停站。",
+            "天球摄政" => "星光落在咱们第一排。摄政开始点名了！",
+            "熔心执政官" => "那副铁壳还在发红，火焰根本烧不着它！",
+            "赤瞳狼王" => "一双红眼，盯着咱们两个人。狼王可真贪心！",
+            "荆棘巨熊" => "巨熊一抬掌，连盾上的刺都跟着立起来了！",
+            "血丝蛛母" => "两只小的都到了。它们身上的丝，全连着蛛母！",
+            "噬月蝠皇" => "月亮让它一口吞了！天一黑，这家伙就皮实得很。",
+            "无首猎骑" => "连头都没有，偏偏一枪就认准了咱们的前排！",
+            "双生猎魔人" => "前面上膛，后面念咒。两人却只有一个心跳！",
+            "血月先知" => "先知指着咱们后排。两位使者也在跟着念！",
+            "赤月猎王" => "四层路，八场猎。今天这顶王冠，讨伐队收了！",
+            _ => null
+        };
 
         private void Offer(string key, TellerMood mood, int rank, double now, params string[] lines)
         {
@@ -57,6 +122,9 @@ namespace RaidPartyManager.Presentation
             {
                 Text = pending.text;
                 Mood = pending.mood;
+                // Only lines that won the speaker's priority check belong in the log.
+                // A bubble can time out, but its line lasts until this encounter ends.
+                spoken.Add((Text, Mood));
                 priority = pending.priority;
                 lastSpoken[pending.key] = now;
                 lastVariant[pending.key] = pendingVariant;
@@ -109,12 +177,66 @@ namespace RaidPartyManager.Presentation
             Advance(now);
         }
 
-        public void Observe(BattleEvent e, string actor, string target, bool ally, int beforeHealth, int beforeShield,
+        public void Observe(BattleEvent e, string actor, string target, bool partyActor, bool ally, int beforeHealth, int beforeShield,
             IReadOnlyList<StatusStack> previous, double now, SkillEffect skill = SkillEffect.None)
         {
             void Say(string key, TellerMood mood, int rank, params string[] choices) =>
                 Offer(key + (ally ? "/party" : "/enemy"), mood, rank, now, choices);
             var name = e.ActionName;
+            var passive = RetroProcs.SpecialtyOf(e);
+            if (partyActor && passive != RetroPassive.None &&
+                !(passive == RetroPassive.Pursuit && e.TargetHealth == 0))
+            {
+                var (mood, line) = passive switch
+                {
+                    RetroPassive.LightPack => (TellerMood.Explain, $"轻装上阵也有好处！{target}领了份护盾。"),
+                    RetroPassive.Dividends => (TellerMood.Cheer, "钱袋一响，士气就涨！这笔本金还在呢。"),
+                    RetroPassive.Relics => (TellerMood.Watch, "宝贝刚穿上身，余烬就亮了！"),
+                    RetroPassive.Recon => (TellerMood.Rally, $"看准了！对面最能打的{target}被盯上了。"),
+                    RetroPassive.SharePotion => (TellerMood.Cheer, $"一瓶分两人！{target}也喝到了一口。"),
+                    RetroPassive.Starlight => (TellerMood.Relief, "特防撑起了星光盾，咱们多挣了点时间！"),
+                    RetroPassive.FallingStar => (TellerMood.Watch, "又落下一枚火种，下一击有看头了！"),
+                    RetroPassive.Rewind => (TellerMood.Surprise, "刚才那招打出去了，能量却倒流回来了！"),
+                    RetroPassive.MoonVenom => (TellerMood.Cheer, $"提前引爆{target}身上的毒，层数还留着！"),
+                    RetroPassive.ShieldWall => (TellerMood.Relief, "盾往两边一展，身旁的队友也护住了！"),
+                    RetroPassive.Pursuit => (TellerMood.Rally, $"趁势再追一击！{target}接招！"),
+                    RetroPassive.Rekindle => (TellerMood.Surprise, "打碎咱们的盾？正好给余烬添把火！"),
+                    RetroPassive.Weave => (TellerMood.Rally, "没人能再升阶？那就给全队鼓鼓劲！"),
+                    RetroPassive.Nectar when e.ActionKind != ActionKind.Heal =>
+                        (TellerMood.Surprise, "耳饰把花蜜变成毒刺，又扎了对面一下！"),
+                    RetroPassive.Nectar when e.Amount == 0 =>
+                        (TellerMood.Watch, "花开了，可惜这回没把血补回来。"),
+                    RetroPassive.Nectar => (TellerMood.Relief, $"对面毒发，咱们的花就开了！{target}回了{e.Amount}点血。"),
+                    _ => default
+                };
+                if (line != null)
+                {
+                    Say("passive/" + name, mood, passive is RetroPassive.MoonVenom or RetroPassive.Pursuit or
+                        RetroPassive.Rewind or RetroPassive.SharePotion or RetroPassive.Nectar ? 6 : 4, line);
+                    return;
+                }
+            }
+            if (e.Kind == BattleEventKind.Effect && e.Detail != "状态未生效")
+            {
+                var (mood, line) = name switch
+                {
+                    "狼群悲嗥" => (TellerMood.Warn, "狼王在叫阵！攻击变狠了，防守也露出空当了。"),
+                    "棘甲崩裂" => (TellerMood.Cheer, "盾碎了！巨熊晕了，讨伐队趁机追击！"),
+                    "血丝断裂" => (TellerMood.Cheer, "断了一根血丝，蛛母下一下要多吃一半伤害！"),
+                    "黎明禁疗" => (TellerMood.Rally, "天亮了！蝠皇吸不回血，正好一鼓作气！"),
+                    "冲锋受阻" => (TellerMood.Cheer, "挡住了！猎骑撞得发晕，咱们后排也保住了！"),
+                    "双生断契" => (TellerMood.Warn, "契约断了！两人都露了破绽，可得分开打倒了！"),
+                    "预言落空" => (TellerMood.Cheer, "使者全倒了，先知的预言落空了！"),
+                    "预言应验" => (TellerMood.Warn, "诅咒落下来了！咱们得赶快净化，否则每轮都会掉血。"),
+                    "王冠碎裂" => (TellerMood.Rally, "王冠碎了！猎王攻防翻倍，赶在赤月落下前收尾！"),
+                    _ => default
+                };
+                if (line != null)
+                {
+                    Offer("hunt/turn/" + name, mood, 9, now, line);
+                    return;
+                }
+            }
             if (HuntDialogue.For(e) is { } hunt)
             {
                 Offer("hunt/" + name, hunt.Mood, name == "血月狂猎" ? 9 : 7, now, hunt.Commentary);
@@ -159,13 +281,15 @@ namespace RaidPartyManager.Presentation
             if (e.Kind == BattleEventKind.Action && e.SkillBookId != null && e.ActorEnergy.HasValue)
             {
                 string tip = SkillTip(skill);
-                string prefix = ally ? $"看{actor}的「{name}」！" : $"当心{actor}的「{name}」！";
+                string prefix = partyActor ? $"看{actor}的「{name}」！" : $"当心{actor}的「{name}」！";
+                string key = "skill/" + name + (partyActor ? "/party" : "/enemy");
+                var mood = partyActor ? TellerMood.Explain : TellerMood.Warn;
                 if (tip != null)
-                    Say("skill/"+name, ally ? TellerMood.Explain : TellerMood.Warn, 6,
-                        prefix + tip, (ally ? $"讨伐队这手「{name}」有讲究。" : $"对面亮了「{name}」。") + tip);
+                    Offer(key, mood, 6, now, prefix + tip,
+                        (partyActor ? $"讨伐队这手「{name}」有讲究。" : $"对面亮了「{name}」。") + tip);
                 else
-                    Say("skill/"+name, ally ? TellerMood.Explain : TellerMood.Warn, 5, prefix + e.Detail + "。",
-                        ally ? $"好，{actor}把能量用在「{name}」上了！" : $"对面动真格了！{actor}使的是「{name}」。");
+                    Offer(key, mood, 5, now, string.IsNullOrEmpty(e.Detail) ? prefix : prefix + e.Detail + "。",
+                        partyActor ? $"好，{actor}把能量用在「{name}」上了！" : $"对面动真格了！{actor}使的是「{name}」。");
                 return;
             }
             if (e.VisualCue == BattleVisualCue.GraveyardCharge && !string.IsNullOrEmpty(e.Detail))
@@ -248,22 +372,33 @@ namespace RaidPartyManager.Presentation
                     ally ? $"{target}撑住！血量已经见底，还剩{e.TargetHealth}点。" : $"{target}的血线压下去了，只剩{e.TargetHealth}点！");
             if (previous != null && e.DamageTaken.Count > 0)
             {
-                bool wet = false, frozen = false;
+                bool wet = false, frozen = false, thorny = false;
                 foreach (var status in previous)
                 {
                     wet |= status.Kind == StatusKind.Wet;
                     frozen |= status.Kind == StatusKind.Frozen;
+                    thorny |= status.Kind == StatusKind.Thorns && status.Layers > 0;
                 }
+                int sparks = 0;
+                bool flame = false;
                 foreach (var damage in e.DamageTaken)
                 {
-                    if (wet && damage.Type == DamageType.Lightning)
-                        Say("conduct", ally ? TellerMood.Warn : TellerMood.Cheer, 7,
-                            ally ? $"{target}还湿着！雷打上去多算2点，难怪血条掉得快。" : $"好一个借水引雷！{target}身上有潮湿，这道雷多算2点。",
-                            ally ? $"看{target}身上的水！刚才那道雷吃到了潮湿加成。" : $"讨伐队赶上好时候，雷正落在湿透的{target}身上！");
-                    if (frozen && damage.Type == DamageType.Fire)
-                        Say("shatter", ally ? TellerMood.Wince : TellerMood.Cheer, 7,
-                            ally ? $"糟了，{target}冻着还挨了火，冰冻把这记火伤放大了！" : $"讨伐队这一下漂亮！{target}还冻着，火打上去格外疼。");
+                    if (damage.Type == DamageType.Lightning) sparks++;
+                    flame |= damage.Type == DamageType.Fire;
                 }
+                // A prism can send hundreds of arcs on one hit. Offer one line
+                // for that hit and count only segments that reached health.
+                if (!ally && RetroMode.Enabled && sparks >= 5)
+                    Say("prism", TellerMood.Cheer, 9, thorny
+                        ? "它以为满身刺就没人敢碰？咱们的感电棱镜，数一根刺就劈一道雷！"
+                        : $"这一击有{sparks}段雷伤打进了血条！感电棱镜就喜欢状态多的！");
+                else if (wet && sparks > 0)
+                    Say("conduct", ally ? TellerMood.Warn : TellerMood.Cheer, 7,
+                        ally ? $"{target}还湿着！雷打上去多算2点，难怪血条掉得快。" : $"好一个借水引雷！{target}身上有潮湿，这道雷多算2点。",
+                        ally ? $"看{target}身上的水！刚才那道雷吃到了潮湿加成。" : $"讨伐队赶上好时候，雷正落在湿透的{target}身上！");
+                if (frozen && flame)
+                    Say("shatter", ally ? TellerMood.Wince : TellerMood.Cheer, 7,
+                        ally ? $"糟了，{target}冻着还挨了火，冰冻把这记火伤放大了！" : $"讨伐队这一下漂亮！{target}还冻着，火打上去格外疼。");
             }
             if (e.PoisonDamage)
             {
@@ -283,6 +418,9 @@ namespace RaidPartyManager.Presentation
 
         private static string SkillTip(SkillEffect skill) => skill switch
         {
+            SkillEffect.HeroicAnthem when RetroMode.Enabled => "只清负面状态！每清掉一种，队友还能添3点护盾。",
+            SkillEffect.StoneGuard when RetroMode.Enabled => "先添护盾，下一次超过7点的重伤也能挡住！",
+            SkillEffect.WarCry when RetroMode.Enabled => "盛气上来了，下一次攻击还有双倍伤害！",
             SkillEffect.BloodHunt => "下一击打掉多少血，这场就能给自己添多少生命和上限。",
             SkillEffect.FuryRiposte => "反扑姿态摆好了。下次有人打中它，就得吃一记真伤！",
             SkillEffect.ScarletWeb => "能量全换成蛛丝了！花得越多，眩晕越久。",

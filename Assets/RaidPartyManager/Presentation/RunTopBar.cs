@@ -138,7 +138,7 @@ namespace RaidPartyManager.Presentation
                 }, "队伍");
                 teamButton.style.borderTopWidth = teamButton.style.borderBottomWidth =
                     teamButton.style.borderLeftWidth = teamButton.style.borderRightWidth =
-                        FirstRunGuide.AtDeparture(party) && !FirstRunGuide.Prepared ? 2 : 1;
+                        FirstRunGuide.ShowInstructions(party) && !FirstRunGuide.Prepared ? 2 : 1;
                 teamButton.style.marginRight = 12;
                 Add(teamButton);
             }
@@ -334,7 +334,7 @@ namespace RaidPartyManager.Presentation
             PrototypeStyle.Fill(editor);
             editor.style.top = Height;
             root.Add(editor);
-            if (enemyParty == null && FirstRunGuide.AtDeparture(party))
+            if (enemyParty == null && FirstRunGuide.ShowInstructions(party))
             {
                 guide = FirstRunGuide.EditorHint(editor);
                 bag.style.display = items.style.display = DisplayStyle.None;

@@ -225,6 +225,9 @@ namespace RaidPartyManager.Presentation
         EventCapitalMechanicalHands = 216,
         EventCapitalHalfGram = 217,
         EventCapitalLastNoon = 218,
+        // Console-only cues are synthesized, never indices in the recorded bank.
+        RetroLink = 219,
+        RetroFinisher = 220,
     }
 
     internal sealed class SoundBank : ScriptableObject

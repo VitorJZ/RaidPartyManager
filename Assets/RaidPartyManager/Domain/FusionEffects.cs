@@ -10,9 +10,9 @@ namespace RaidPartyManager.Domain
         {
             if (item.Quality == ItemQuality.Diamond) return false;
             if (item is SkillBookDefinition book) return book.SkillEffect is not (SkillEffect.None or SkillEffect.MoonKiss);
+            if (item.Quality == ItemQuality.Gold && item.Effect is (PanaceaBottle or ElvenCharm)) return false;
             var bonus = item.Bonus;
             if (bonus.Attack + (long)bonus.Defense + bonus.SpecialDefense + bonus.Health > 0) return true;
-            if (item.Quality == ItemQuality.Gold && item.Effect is (PanaceaBottle or ElvenCharm)) return false;
             return EquipmentText(item.Effect, item.Multiplier * 2) != null;
         }
 
@@ -37,8 +37,22 @@ namespace RaidPartyManager.Domain
             return item.Effect == None || string.IsNullOrEmpty(effect) ? stats : stats + effect;
         }
 
-        private static string EquipmentText(EquipmentEffect effect, int m) => effect switch
+        internal static string EquipmentText(EquipmentEffect effect, int m) => effect switch
         {
+            RainStone => $"开战时，对最前方的{m}名敌人各施加1层潮湿。",
+            BeePin => $"每回合首次攻击命中时，施加{m}层中毒。",
+            KindlingLamp => $"施放技能后，获得{2 * m}层余烬。",
+            WarmBell => $"每回合首次使友方恢复生命值时，为该友方提供{3 * m}点护盾。可作用于自身。",
+            ThornBuckle => $"回合开始时，若已有护盾，获得{m}层荆棘。",
+            FrostHammer => $"每回合首次攻击命中带寒冷或冰冻的目标时，追加{4 * m}点雷电伤害。",
+            TrialCask => $"第1回合开始时，触发{m}次盛气药水的效果。酒桶不会消耗。",
+            ChorusDrum => $"战斗开始和本场首次施放技能后，全体友方各获得{m}层盛气。",
+            RivetedShield => $"开战时获得{5 * m}点护盾。",
+            ShatterChime => $"每回合首次被敌方击破护盾且存活时，对全体敌人造成{2 * m}点真实伤害。",
+            StormFork => $"每回合我方首次施法后，对生命值最低的敌人造成{3 * m}点雷电伤害。",
+            DuetScore => $"本场每名友方首次施法后，自身获得{m}层盛气和{2 * m}点护盾。",
+            RelayRing => $"全队普攻每命中3次，自身获得{m}层盛气。",
+            StarShuttle => $"全队普攻每命中3次，对最后方的敌人造成{5 * m}点真实伤害。",
             WolfEye => $"每次攻击时，对同一目标追加{m}次攻击。追加攻击不会再次触发赤瞳。",
             ThornPaw => $"战斗开始时，获得{10 * m}层荆棘。",
             HeadlessCrown => $"战斗开始时，获得{3 * m}层无敌。无敌期间免疫所有伤害，回合结束时减少1层。",
@@ -100,10 +114,17 @@ namespace RaidPartyManager.Domain
             string Attack(int coefficient, int flat) => $"（{coefficient * m}×攻击力+{flat * m}）";
             return book.SkillEffect switch
             {
+                SkillEffect.ShieldRush => $"自身获得{4 * m}点护盾，再对最前方敌人造成（{(m == 1 ? "" : m + "×")}攻击力+当前护盾）点物理伤害。",
+                SkillEffect.DawnPrelude => $"最前方的2名友方各获得{3 * m}点护盾和{m}层盛气。",
+                SkillEffect.StarChorus => $"对全体敌人造成{Attack(1, 1)}点魔法伤害。本场每有1名其他友方施过法，伤害+{3 * m}。",
+                SkillEffect.CometArrow => $"对最后方敌人造成{Attack(1, 2)}点真实伤害。本场全队普攻每命中3次，伤害+{3 * m}。",
+                SkillEffect.DoubleTime => $"对同一目标连续普攻{2 * m}次，每次攻击力减半，向上取整。",
+                SkillEffect.WarCry when book.RetroRevision => $"获得{m}层盛气，下一次攻击造成{2 * m}倍伤害。",
                 SkillEffect.WarCry => $"下一次攻击造成{2 * m}倍伤害。",
                 SkillEffect.BlazingFire => $"对全体敌人各造成{Attack(1, 1)}点火焰伤害。",
                 SkillEffect.AbsoluteZero => $"对最多{2 * m}名敌人各施加1层冰冻。",
                 SkillEffect.Sunshine => $"全体友方各恢复{3 * m}点生命值。",
+                SkillEffect.StoneGuard when book.RetroRevision => $"获得{3 * m}点护盾。接下来{m}次受到超过7点的伤害时，免疫该次伤害。",
                 SkillEffect.StoneGuard => $"接下来{m}次受到超过7点的伤害时，免疫该次伤害。",
                 SkillEffect.HealingHands => $"为1名友方恢复{10 * m}点生命值。",
                 SkillEffect.SweepNextAttack => $"下一次攻击改为攻击全体敌人，对每名敌人造成{m}倍伤害。",
@@ -114,6 +135,7 @@ namespace RaidPartyManager.Domain
                 SkillEffect.GoldenBell => $"从本回合起，全体友方免疫来自敌人的伤害，持续{m}回合。",
                 SkillEffect.FieryEyes => $"对全体敌人各施加{m}层破绽。",
                 SkillEffect.CrimsonReap => $"对1名敌人造成自身攻击力{m}倍的真实伤害，并恢复等同于目标实际损失的生命值。",
+                SkillEffect.HeroicAnthem when book.RetroRevision => $"清除全体友方的负面状态。每为一人清除1种，该友方获得{3 * m}点护盾。",
                 SkillEffect.HeroicAnthem => $"全体友方各获得{m}层纯净，清除其他状态。",
                 SkillEffect.Intimidate => $"对全体敌人各施加{m}层眩晕。",
                 SkillEffect.Earthquake => $"对1名敌人及其相邻敌人各造成{Attack(1, 3)}点物理伤害。",

@@ -34,7 +34,8 @@ namespace RaidPartyManager.Battle
             SetConfiguredEnemyOpeningShields();
             ApplyBattleStartTraits();
             foreach (var bear in units.Where(u => u.Input.Character.Id == BloodMoonHunt.Bear && u.Health > 0))
-                GrantStatus(bear, bear, Thorns, 99, "荆棘披甲", kind: BattleEventKind.Effect);
+                GrantStatus(bear, bear, Thorns, bear.HasHuntRule ? HuntTactics.BearThorns : 99,
+                    "荆棘披甲", kind: BattleEventKind.Effect);
             StartPlayerTraits();
             UpdateEquipment();
             var usedNotices = new HashSet<EquippedItem>();
@@ -43,11 +44,19 @@ namespace RaidPartyManager.Battle
             foreach (var recruit in recruits)
                 ResolveOpeningGear(recruit, null);
             RemoveOpeningNotices(usedNotices);
+            if (request.RavenMark)
+                foreach (var enemy in units.Where(u => u.Health > 0 && u.Input.Side == Side.Enemy))
+                    GrantStatus(enemy, enemy, Exposed, 1, "渡鸦引路");
             if (request.GraveBell != 0)
             {
                 foreach (var side in units.Where(unit => unit.Health > 0).GroupBy(unit => unit.Input.Side))
                 {
                     var line = side.OrderBy(unit => unit.Input.Position);
+                    if (request.GraveBell == 2)
+                    {
+                        foreach (var unit in line) GrantStatus(unit, unit, Wet, 1, "墓钟 · 夜雨");
+                        continue;
+                    }
                     var target = request.GraveBell == 1 ? line.First() : line.Last();
                     if (request.GraveBell == 1) ShieldAlly(target, target, 3, "墓钟 · 守夜");
                     else GrantStatus(target, target, Vigor, 1, "墓钟 · 三响");
@@ -65,6 +74,15 @@ namespace RaidPartyManager.Battle
                     for (int recruit = 0; recruit < item.Definition.Multiplier && Summon(actor); recruit++)
                         usedNotices.Add(item);
                 }
+                else if (item.Definition.Effect == RainStone)
+                {
+                    foreach (var enemy in DirectOpponents(actor).OrderBy(u => u.Input.Position).Take(item.Definition.Multiplier))
+                        GrantStatus(actor, enemy, Wet, 1, item.Definition.Name, kind: BattleEventKind.Effect, equipment: RainStone);
+                }
+                else if (item.Definition.Effect == ChorusDrum)
+                    BeatDrum(actor, item.Definition);
+                else if (item.Definition.Effect == RivetedShield)
+                    ShieldAlly(actor, actor, item.Definition.Scale(5), item.Definition.Name, equipment: RivetedShield);
                 else if (item.Definition.Effect is ThornPaw or HeadlessCrown)
                 {
                     bool crown = item.Definition.Effect == HeadlessCrown;
@@ -167,6 +185,7 @@ namespace RaidPartyManager.Battle
 
         private void StartRound()
         {
+            HuntRound();
             foreach (var doomed in InEquipmentOrder(units).Where(u => u.Health > 0 && u.Layers(Doom) > 0).ToArray())
                 Strike(null, doomed, (int)Math.Ceiling(doomed.Stats.Health * .1 * doomed.Layers(Doom)),
                     DamageType.True, "终焉诅咒", BattleEventKind.Effect);
@@ -193,6 +212,15 @@ namespace RaidPartyManager.Battle
                         case StoneArmor:
                             ShieldAlly(actor, actor, item.Definition.Scale(2), "岩石铠甲", equipment: StoneArmor);
                             break;
+                        case ThornBuckle when actor.Shield > 0:
+                            GrantStatus(actor, actor, Thorns, item.Definition.Multiplier, item.Definition.Name,
+                                kind: BattleEventKind.Effect, equipment: ThornBuckle);
+                            break;
+                        case TrialCask when Round == 1 && Opponents(actor).Any():
+                            events.Add(EquipmentVisual(actor, actor, TrialCask));
+                            for (int dose = 0; dose < item.Definition.Multiplier; dose++)
+                                DrinkRoundPotion(actor, SampleDose);
+                            break;
                         case Megaphone when owner == actor && item.Transfers > 0 && Opponents(actor).Any():
                             ApplyMegaphoneBonus(actor, item.Definition.Scale(item.Transfers));
                             break;
@@ -211,6 +239,17 @@ namespace RaidPartyManager.Battle
             UpdateEquipment();
         }
 
+        // A tasting activates the same potion hooks without adding a bottle to the
+        // inventory or the set of consumed/preserved items.
+        private static readonly EquipmentDefinition SampleDose =
+            new("cask-dose", "盛气药水", default, effect: VigorPotion, canDropInBattle: false);
+
+        private void BeatDrum(Unit actor, EquipmentDefinition drum)
+        {
+            foreach (var ally in Teammates(actor))
+                GrantStatus(actor, ally, Vigor, drum.Multiplier, drum.Name, kind: BattleEventKind.Effect, equipment: ChorusDrum);
+        }
+
         private void DrinkRoundPotion(Unit drinker, EquipmentDefinition definition)
         {
             var potion = Potions[definition.Effect];
@@ -220,6 +259,7 @@ namespace RaidPartyManager.Battle
                 int dose = events.Count;
                 if (!GrantStatus(drinker, drinker, potion.Status, definition.Scale(potion.Layers), definition.Name,
                     BattleVisualCue.RoundStartBlessing, BattleEventKind.Effect, equipment: definition.Effect)) continue;
+                ShareFirstPotion(drinker, potion.Status, definition.Scale(potion.Layers));
                 if (use > 0)
                     events.Insert(dose, EquipmentVisual(drinker, drinker, MurkyWater));
 
@@ -338,6 +378,7 @@ namespace RaidPartyManager.Battle
             int lost = SumDamage(events.Skip(firstEvent).Where(entry => entry.PoisonDamage).Select(entry => entry.Amount));
             if (lost == 0) return;
 
+            HarvestNectar(target, lost);
             foreach (var wearer in InEquipmentOrder(units).ToArray())
                 foreach (var (owner, item) in GearEntries(wearer).ToArray())
                 {
@@ -632,11 +673,14 @@ namespace RaidPartyManager.Battle
             actor.LastAttackRound = Round;
             int thorns = target.Layers(Thorns);
             int ember = actor.Layers(Ember);
+            int priorPoison = actor.Specialty == RetroPassive.MoonVenom ? target.Layers(Poison) : 0;
+            // Fire and other hits can consume these statuses before gear settles.
+            bool hitCold = target.Layers(Chill) > 0 || target.Layers(Frozen) > 0;
             if (missed)
             {
                 Report(kind, actor, target, name, ActionKind.Attack, reason: reason, detail: "未命中", weaponAttack: true,
                     visual: visual, skillBookId: skillBookId, equipment: equipment, intercepted: intercepted);
-                AfterPassives(target, 0, 0, 0, Array.Empty<Unit>());
+                AfterPassives(target, 0, 0, 0, Array.Empty<Unit>(), false);
             }
             else
             {
@@ -657,8 +701,10 @@ namespace RaidPartyManager.Battle
             }
             return !missed;
 
-            void AfterPassives(Unit defender, int dealt, int physical, int magic, IReadOnlyCollection<Unit> wounded)
+            void AfterPassives(Unit defender, int dealt, int physical, int magic, IReadOnlyCollection<Unit> wounded, bool wardBroken)
             {
+                bool beat = !missed && countsAsAttack && firstTarget && action == actor.Input.Character.BasicAttack &&
+                    ++basicHits[(int)actor.Input.Side] % 3 == 0;
                 if (!missed)
                 {
                     if (countsAsAttack)
@@ -691,15 +737,37 @@ namespace RaidPartyManager.Battle
                     }
                 }
 
-                React(() => SettleGear(defender, physical, magic, wounded));
+                bool pursuit = false;
+                if (!missed && countsAsAttack && firstTarget && actor.Health > 0 &&
+                    action == actor.Input.Character.BasicAttack && actor.Input.Side != defender.Input.Side &&
+                    actor.LastSpecialtyRound != Round)
+                {
+                    if (actor.Specialty == RetroPassive.MoonVenom && priorPoison > 0 && defender.Health > 0)
+                    {
+                        actor.LastSpecialtyRound = Round;
+                        int dose = Math.Min(priorPoison, RetroPassives.VenomLimit * actor.PassiveMultiplier);
+                        Report(BattleEventKind.Effect, actor, defender, "月蚀催毒", ActionKind.Shield, detail: $"引发{dose}层中毒");
+                        SettlePoison(defender, dose);
+                    }
+                    else if (actor.Specialty == RetroPassive.Pursuit && (wardBroken || defender.Health == 0))
+                    {
+                        // Reserve it now. Item follow-ups and the chase itself also pass through Hit.
+                        actor.LastSpecialtyRound = Round;
+                        pursuit = true;
+                    }
+                }
+                React(() => SettleGear(defender, physical, magic, wounded, wardBroken, beat));
+                if (pursuit) React(() => Pursue(actor, action, reason));
             }
 
-            void SettleGear(Unit defender, int physical, int magic, IReadOnlyCollection<Unit> wounded)
+            void SettleGear(Unit defender, int physical, int magic, IReadOnlyCollection<Unit> wounded, bool wardBroken, bool beat)
             {
                 // The reliquary ward belongs to its recipient, including an adjacent ally without a reliquary.
                 bool attackConnected = countsAsAttack && !missed;
                 int ward = attackConnected && actor.Shield > 0 ? actor.ReliquaryWard : 0;
-                foreach (var unit in InEquipmentOrder(wounded.Append(actor).Append(defender).Distinct()))
+                var candidates = wounded.Append(actor).Append(defender);
+                if (beat) candidates = candidates.Concat(Teammates(actor));
+                foreach (var unit in InEquipmentOrder(candidates.Distinct()))
                 {
                     bool crownTriggered = false;
                     foreach (var (owner, item) in GearEntries(unit).ToArray())
@@ -711,6 +779,10 @@ namespace RaidPartyManager.Battle
                             TriggerCrown(unit, item.Definition.Multiplier, ref crownTriggered);
                         if (unit == defender && attackConnected && canCounter && item.Definition.Effect == CounterHorn)
                             CounterHit(defender, actor, item.Definition.Multiplier);
+                        if (unit == defender && wardBroken)
+                            RingBrokenWard(unit, item);
+                        if (beat && unit.Input.Side == actor.Input.Side)
+                            OnThirdHit(unit, item.Definition);
                         if (unit != actor) continue;
                         switch (item.Definition.Effect)
                         {
@@ -734,6 +806,14 @@ namespace RaidPartyManager.Battle
                                     equipmentGold += gain;
                                     Report(BattleEventKind.Effect, actor, actor, "摇钱树枝", ActionKind.Shield, detail: $"金币 +{gain}", equipment: MoneyTreeBranch);
                                 }
+                                break;
+                            case BeePin when attackConnected && defender.Health > 0 && item.FirstFor(actor, Round):
+                                GrantStatus(actor, defender, Poison, item.Definition.Multiplier, item.Definition.Name,
+                                    kind: BattleEventKind.Effect, equipment: BeePin);
+                                break;
+                            case FrostHammer when attackConnected && hitCold && defender.Health > 0 && item.FirstFor(actor, Round):
+                                Strike(actor, defender, item.Definition.Scale(4), DamageType.Lightning,
+                                    item.Definition.Name, BattleEventKind.Effect, equipment: FrostHammer);
                                 break;
                             case IceRing when attackConnected:
                                 GrantStatus(actor, defender, Chill, item.Definition.Scale(1), equipment: IceRing);
@@ -904,7 +984,7 @@ namespace RaidPartyManager.Battle
             IReadOnlyList<(DamageType Type, int Power)> parts, string name, BattleEventKind kind, DecisionReason reason,
             bool ignoreDefense = false, bool weaponAttack = false, BattleVisualCue visual = BattleVisualCue.None,
             int multiplier = 1, string skillBookId = null, bool intercepted = false, bool halfDamage = false,
-            Action<Unit, int, int, int, IReadOnlyCollection<Unit>> afterPassives = null, EquipmentEffect equipment = None)
+            Action<Unit, int, int, int, IReadOnlyCollection<Unit>, bool> afterPassives = null, EquipmentEffect equipment = None)
         {
             // Poison ticks have no attacker. Lethal damage redirected by Abyss Ward resolves separately.
             if (!target.CanBeTargeted && actor != null && actor.Input.Side != target.Input.Side)
@@ -984,12 +1064,13 @@ namespace RaidPartyManager.Battle
             int absorbed = poisonDamage || actor?.TalentCount(PlayerTrait.ShieldPiercer) > 0 && actor.Input.Side != target.Input.Side
                 ? 0 : Math.Min(target.Shield, damage);
             target.Shield -= absorbed;
+            bool wardBroken = absorbed > 0 && target.Shield == 0 && actor != null && actor.Input.Side != target.Input.Side;
             if (target.Shield == 0) target.ReliquaryWard = 0;
             int reflected = Math.Min(target.MirrorShield, absorbed);
             target.MirrorShield -= reflected;
             int healthDamage = damage - absorbed;
             var linked = healthDamage > 0 ? LinkedAllies(target) : new List<Unit>();
-            int incoming = LimitDamage(target, healthDamage);
+            int incoming = CrownLimit(target, LimitDamage(target, healthDamage), out bool crownBroken);
             int dealt = LoseHealth(target, incoming, out string protection, out var loadout, out bool charmTriggered, out var guardian);
             var lifeLost = LifeLossByType(resolved, absorbed, dealt);
             int physicalLost = lifeLost.Where(part => part.Type == DamageType.Physical).Sum(part => part.Amount);
@@ -1020,10 +1101,17 @@ namespace RaidPartyManager.Battle
                 ScoreStatus(actor, target, Evaporation, 1);
                 Report(BattleEventKind.Effect, actor, target, "蒸发", ActionKind.Shield, detail: $"潮湿遇火，蒸发达到 {steam} 层");
             }
+            if (crownBroken) ShatterCrown(target);
             if (target.Health == 0)
+            {
                 Report(BattleEventKind.Defeated, actor, target, name, ActionKind.Attack);
+                HunterLostEscort(target);
+            }
             if (target.Health > 0 && absorbed > 0 && target.Shield == 0)
+            {
                 BreakAnchorArmor(target);
+                HunterLostWard(target);
+            }
             if (reflected > 0 && actor?.Health > 0 && actor.Input.Side != target.Input.Side && name != "铜墙反震")
                 Strike(target, actor, reflected, DamageType.Fixed, "铜墙反震", BattleEventKind.Effect);
             if (target.Health > 0 && physicalLost > 0 && actor != null && target.Input.Side != actor.Input.Side && target.FirstTrigger(PlayerTrait.OldWound))
@@ -1035,6 +1123,8 @@ namespace RaidPartyManager.Battle
             }
             ReactToEnemyHealthLoss(target, dealt, physicalLost);
             OnLifeLost(actor, target, dealt);
+            if (wardBroken && target.Health > 0 && target.Specialty == RetroPassive.Rekindle)
+                GrantStatus(target, target, Ember, 2 * target.PassiveMultiplier, "碎甲复燃", kind: BattleEventKind.Effect);
             if (dealt > 0 && weaponAttack && actor.Input.Side != target.Input.Side &&
                 target.Trait == CharacterTrait.ExposeMeleeAttacker && IsMeleeStrike(actor))
                 GrantStatus(target, actor, Exposed, target.TraitPower);
@@ -1061,7 +1151,7 @@ namespace RaidPartyManager.Battle
                     events.Add(EquipmentVisual(target, ally, InsulatingOrb));
                 if (linkedDamage == 0)
                     continue;
-                int incomingMirror = LimitDamage(ally, linkedDamage);
+                int incomingMirror = BondDamage(target, ally, LimitDamage(ally, linkedDamage));
                 int mirrored = LoseHealth(ally, incomingMirror, out string allyProtection, out var allyLoadout,
                     out bool allyCharm, out var mirrorGuardian);
                 ScoreHit(actor, ally, mirrored, 0, poisonShares);
@@ -1083,15 +1173,18 @@ namespace RaidPartyManager.Battle
                 if (mirrored > 0 && ally.Health > 0) wounded.Add(ally);
             }
 
+            if (target.HasHuntRule) SeverBond(target);
             if (target.Health == 0 || linked.Any(ally => ally.Health == 0))
                 UpdateEquipment();
             int magicLost = lifeLost.Where(part => part.Type == DamageType.Magic).Sum(part => part.Amount);
             if (afterPassives != null)
-                afterPassives(target, dealt, physicalLost, magicLost, wounded);
+                afterPassives(target, dealt, physicalLost, magicLost, wounded, wardBroken);
             else
             {
                 var candidates = actor != null && magicLost > 0 && !actor.ResolvingCrystalHeal
                     ? wounded.Append(actor).Distinct() : wounded;
+                if (wardBroken && target.Health > 0 && !wounded.Contains(target))
+                    candidates = candidates.Append(target);
                 foreach (var unit in InEquipmentOrder(candidates))
                 {
                     bool crownTriggered = false;
@@ -1103,6 +1196,8 @@ namespace RaidPartyManager.Battle
                             TriggerCrown(unit, item.Definition.Multiplier, ref crownTriggered);
                         else if (item.Definition.Effect == ArcaneCrystal && unit == actor)
                             TriggerCrystal(unit, target, item.Definition.Scale(magicLost));
+                        else if (unit == target && wardBroken)
+                            RingBrokenWard(unit, item);
                     }
                 }
             }
@@ -1336,6 +1431,10 @@ namespace RaidPartyManager.Battle
                     skillBookId: skillBookId, equipment: equipment, healingForDisplay: healingForDisplay);
             if (amount > power && target.Has(HealingRing))
                 events.Add(EquipmentVisual(target, target, HealingRing));
+            if (amount > 0 && actor.Health > 0 && actor.Input.Side == target.Input.Side && actor.Has(WarmBell))
+                foreach (var (owner, item) in GearEntries(actor))
+                    if (item.Definition.Effect == WarmBell && IsActiveGear(actor, owner, item) && item.FirstFor(actor, Round))
+                        ShieldAlly(actor, target, item.Definition.Scale(3), item.Definition.Name, equipment: WarmBell);
             int roots = target.EffectPower(TreeRoot);
             if (amount > 0 && roots > 0)
                 foreach (var enemy in Opponents(target).ToArray())

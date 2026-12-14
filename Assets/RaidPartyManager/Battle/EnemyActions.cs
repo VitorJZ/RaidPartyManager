@@ -118,7 +118,7 @@ namespace RaidPartyManager.Battle
             // Configured enemies use their first authored attack for their normal damage type.
             if (enemy.EnemyBehavior?.Actions[0] is { Kind: EnemyActionKind.Attack } opening)
                 basic = new ActionDefinition("enemy-basic", "普攻", ActionKind.Attack, TargetRule.AnyEnemy,
-                    phasedEnemies.Contains(actor) ? enemy.EnemyBehavior.PhaseAttackBonus : 0, damageType: opening.DamageType);
+                    phasedEnemies.Contains(actor) ? enemy.EnemyBehavior.PhaseAttackBonus : 0, damageType: HuntDamage(actor, opening.DamageType));
             for (int i = 1; i < enemy.PositionSlots && CanMakeAttack(actor); i++)
             {
                 var target = IsRanged(actor) ? RandomTarget(TargetableOpponents(actor)) : FrontAttackTargets(actor).FirstOrDefault();

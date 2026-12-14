@@ -88,20 +88,25 @@ namespace RaidPartyManager.Presentation
             root.style.paddingBottom = 14;
             if (run == null)
             {
-                var content = assets.Encounter;
+                var content = assets.ForPlay();
                 root.style.backgroundColor = Color.clear;
                 stage = new DockEventStage(transform, root, stageArt, false);
                 var candidates = AdventureFlow.DrawStarters(content, new System.Random());
                 CharacterCodexProgress.Record(candidates);
-                root.Add(new StarterDraftView(content, candidates, selected =>
+                root.Add(new StarterDraftView(content, candidates, (selected, opening) =>
                 {
-                    run ??= AdventureFlow.StartRoute(content, selected);
+                    if (run != null) return;
+                    run = AdventureFlow.StartRoute(content, selected, opening);
+                    // Presets only bypass the empty first map screen. Enter the same
+                    // first node so time, checkpoint and battle settlement stay intact.
+                    if (opening != null && run.RouteOptions.Count == 1 &&
+                        run.RouteOptions[0] == NodeKind.NormalBattle && EnterRoute(0, StageTurn.Forward)) return;
                     Render();
                 }));
                 return;
             }
 
-            topBar = new RunTopBar(root, run.Party, assets.Encounter, OpenEditor, "event-party-editor",
+            topBar = new RunTopBar(root, run.Party, assets.ForPlay(), OpenEditor, "event-party-editor",
                 goldName: "adventure-gold", resetAdventure: run.IsInspection ? null : ResetAdventure);
             root.Add(topBar);
             body = new VisualElement();
@@ -190,11 +195,11 @@ namespace RaidPartyManager.Presentation
                     TheatreAudience.Discuss(AudienceTopic.HuntArrival, "林口");
             }
             if (run.Stage == 1 && (run.InGraveyard || run.InCapital || run.InBloodMoon || !DockPlayhouse.HoldingSet))
-                stage.ShowCompany(run.Party, assets.Encounter);
+                stage.ShowCompany(run.Party, assets.ForPlay());
             HideBackdrop();
             root.style.backgroundColor = Color.clear;
             if (run.CampaignWon) { AdventureFlow.FinishCampaign(); return; }
-            if (FirstRunGuide.AtDeparture(run.Party))
+            if (FirstRunGuide.ShowInstructions(run.Party))
             {
                 FirstRunGuide.ShowDeparture(screen, Render);
                 if (!FirstRunGuide.Prepared) return;
@@ -289,7 +294,7 @@ namespace RaidPartyManager.Presentation
                         Render();
                     }
                     else PrototypeSceneMenu.OpenScene("EventSelect");
-                }, topBar, () => stage.ShowEventCompany(run, assets.Encounter), () => StartCoroutine(ExitTeller()));
+                }, topBar, () => stage.ShowEventCompany(run, assets.ForPlay()), () => StartCoroutine(ExitTeller()));
                 body.Add(eventWindow);
             }
             else AdventureFlow.OpenNodeScene(AdventureFlow.SceneFor(current.Kind));
@@ -340,7 +345,7 @@ namespace RaidPartyManager.Presentation
                 screen.Q("adventure-party")?.RemoveFromHierarchy();
                 if (run.IsInspection) RenderParty();
                 if (run.Current != null || !DockPlayhouse.HoldingSet)
-                    stage?.ShowEventCompany(run, assets.Encounter);
+                    stage?.ShowEventCompany(run, assets.ForPlay());
                 eventWindow?.RefreshAfterPartyEdit();
             }, () => changed = true);
         }

@@ -127,6 +127,7 @@ namespace RaidPartyManager.Presentation
                 if (status.Layers <= Layers(previous, status.Kind)) continue;
                 var cue = status.Kind switch
                 {
+                    StatusKind.Chill when RetroMode.Enabled => GearIceRingSpread,
                     StatusKind.Chill or StatusKind.Frozen => FreezeForm,
                     StatusKind.Wet when Layers(previous, StatusKind.Wet) == 0 => StatusWetApply,
                     StatusKind.Evaporation => StatusEvaporationApply,
@@ -164,6 +165,14 @@ namespace RaidPartyManager.Presentation
 
         internal static SoundCue Equipment(EquipmentEffect effect) => effect switch
         {
+            EquipmentEffect.RainStone => GearFrostRelic,
+            EquipmentEffect.BeePin => GearPoisonRecipeAmplify,
+            EquipmentEffect.KindlingLamp => GearFireEmber,
+            EquipmentEffect.WarmBell => GearVitalityRestore,
+            EquipmentEffect.ThornBuckle => GearThornsPotion,
+            EquipmentEffect.FrostHammer => GearIceRingSpread,
+            EquipmentEffect.TrialCask => GearVigorPotion,
+            EquipmentEffect.ChorusDrum => GearMegaphoneBuff,
             EquipmentEffect.RitualMask => GearRitualMaskEcho,
             EquipmentEffect.WindGlove => GearWindGloveFollowup,
             EquipmentEffect.VigorPotion => GearVigorPotion,

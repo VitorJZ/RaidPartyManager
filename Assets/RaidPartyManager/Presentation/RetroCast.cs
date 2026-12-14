@@ -5,7 +5,7 @@ namespace RaidPartyManager.Presentation
 {
     // A 24-line metasprite. The same opaque pixel always belongs to one of the four
     // entries in this actor's palette, including the black contour. No texture imports.
-    internal static class RetroCast
+    internal static partial class RetroCast
     {
         private enum Body
         {
@@ -28,12 +28,15 @@ namespace RaidPartyManager.Presentation
 
         private readonly struct Look
         {
+            public readonly Hero Identity;
+            public Look(int colors, Hero hero) : this(colors, default, default, default) => Identity = hero;
             public readonly int Colors;
             public readonly Body Form;
             public readonly Hat Head;
             public readonly Prop Hand;
             public Look(int colors, Body form, Hat head, Prop hand)
             {
+                Identity = Hero.None;
                 Colors = colors;
                 Form = form;
                 Head = head;
@@ -63,47 +66,56 @@ namespace RaidPartyManager.Presentation
                 Enemies.Add(name);
             }
 
-            Register("CampGuard", "篝火守夜人", 0x071737, Body.Guard, Hat.Band, Prop.Light);
-            Register("KindleGuard", "薪火铁卫", 0x062730, Body.Plate, Hat.Flame, Prop.Shield);
-            Register("EmberBrawler", "余烬斗士", 0x162737, Body.Guard, Hat.Flame, Prop.Fist);
-            Register("ValiantSoldier", "英勇士兵", 0x112137, Body.Guard, Hat.Helm, Prop.Blade);
-            Register("Vanguard", "破阵先锋", 0x011630, Body.Plate, Hat.Crest, Prop.Pike);
-            Register("TwilightKnight", "残晖骑士", 0x052737, Body.Plate, Hat.Wings, Prop.Blade);
-            Register("HeavyWarrior", "重甲战士", 0x002130, Body.Plate, Hat.Visor, Prop.Hammer);
-            Register("HeavyBulwark", "重盾铁卫", 0x0C1030, Body.Plate, Hat.Visor, Prop.Shield);
-            Register("ShieldCommander", "盾阵统领", 0x012737, Body.Plate, Hat.Crest, Prop.Shield);
-            Register("GreenRanger", "青语游侠", 0x0A2A37, Body.Cloak, Hat.Hood, Prop.Bow);
-            Register("ForestStalker", "森语巡猎", 0x0B2937, Body.Cloak, Hat.Antlers, Prop.Longbow);
-            Register("StarChaser", "逐星神射", 0x122737, Body.Cloak, Hat.Star, Prop.Longbow);
-            Register("SilverArcher", "银叶射手", 0x112237, Body.Dress, Hat.Leaf, Prop.Bow);
-            Register("EclipseArcher", "月蚀箭姬", 0x032537, Body.Dress, Hat.Moon, Prop.Longbow);
-            Register("GloomWatcher", "幽林守望者", 0x0B2637, Body.Cloak, Hat.HoodMask, Prop.Bolt);
-            Register("StarMage", "星辉术师", 0x122C37, Body.Dress, Hat.Point, Prop.StaffStar);
-            Register("StarfireMage", "焚星魔导师", 0x052737, Body.Cloak, Hat.Flame, Prop.StaffStar);
-            Register("Chronomancer", "时序秘法师", 0x012737, Body.Cloak, Hat.Tall, Prop.Clock);
-            Register("ArcaneApprentice", "秘术学徒", 0x132337, Body.Dress, Hat.Bonnet, Prop.Book);
-            Register("CalamityChanter", "灾厄吟唱者", 0x032637, Body.Cloak, Hat.Horns, Prop.Orb);
-            Register("VoidWeaver", "虚空织法者", 0x042430, Body.Cloak, Hat.Hooded, Prop.StaffMoon);
-            Register("DawnHealer", "晨曦圣女", 0x172730, Body.Dress, Hat.Veil, Prop.Cross);
-            Register("DivinePriest", "神恩主祭", 0x112730, Body.Angel, Hat.Mitre, Prop.Cross);
-            Register("FallenAcolyte", "堕落神侍", 0x061630, Body.Angel, Hat.Horns, Prop.Scythe);
-            Register("GoldHunter", "寻金猎人", 0x072737, Body.Guard, Hat.Straw, Prop.Coin);
-            Register("RelicHunter", "秘宝猎手", 0x0C2737, Body.Guard, Hat.Goggles, Prop.Case);
-            Register("GildedMerchant", "鎏金商王", 0x062737, Body.Cloak, Hat.Tall, Prop.Coin);
-            Register("RadiantMixer", "灵辉调和师", 0x1C2837, Body.Dress, Hat.Bonnet, Prop.Flask);
-            Register("MistAlchemist", "幽雾炼药师", 0x042A37, Body.Cloak, Hat.Goggles, Prop.Flask);
-            Register("FateWeaver", "命运编织者", 0x142537, Body.Dress, Hat.Tiara, Prop.Orb);
-            Register("Apocalypse", "天启", 0x162730, Body.Angel, Hat.Halo, Prop.Book);
-            Register("Chant", "颂歌", 0x152737, Body.Dress, Hat.Halo, Prop.Harp);
-            Register("IntelligenceOfficer", "情报官", 0x072137, Body.Guard, Hat.Cap, Prop.Scroll);
-            Register("TianGong", "天弓", 0x132730, Body.Angel, Hat.Tiara, Prop.Longbow);
-            Register("DiSha", "地煞", 0x061627, Body.Plate, Hat.Horns, Prop.Axe);
-            Register("DeepSeaWhisper", "深海轻语", 0x112C30, Body.Mermaid, Hat.Tiara, Prop.Note);
-            Register("WhiteFeatherArcher", "白羽弓手", 0x122130, Body.Guard, Hat.Feather, Prop.Bow);
-            Register("GraveGardener", "墓园花匠", 0x1A2537, Body.Dress, Hat.Straw, Prop.Flower);
-            Register("RotBloomWitch", "腐花魔女", 0x042537, Body.Dress, Hat.Witch, Prop.Flower);
-            Register("AbyssKeeper", "冥渊", 0x021C30, Body.Ghost, Hat.Hooded, Prop.Orb);
-            Register("StarWeaver", "星罗", 0x132137, Body.Dress, Hat.Star, Prop.Orb);
+            void RegisterHero(Hero hero, string name, int palette)
+            {
+                var look = new Look(palette, hero);
+                Cast.Add(hero.ToString(), look);
+                Cast.Add("超级" + name, look);
+                Cast.Add(name, look);
+                Names.Add(name);
+            }
+
+            RegisterHero(Hero.CampGuard, "篝火守夜人", 0x071637);
+            RegisterHero(Hero.KindleGuard, "薪火铁卫", 0x2D1630);
+            RegisterHero(Hero.EmberBrawler, "余烬斗士", 0x061637);
+            RegisterHero(Hero.ValiantSoldier, "英勇士兵", 0x012737);
+            RegisterHero(Hero.Vanguard, "破阵先锋", 0x012737);
+            RegisterHero(Hero.TwilightKnight, "残晖骑士", 0x012730);
+            RegisterHero(Hero.HeavyWarrior, "重甲战士", 0x071037);
+            RegisterHero(Hero.HeavyBulwark, "重盾铁卫", 0x0C2737);
+            RegisterHero(Hero.ShieldCommander, "盾阵统领", 0x182730);
+            RegisterHero(Hero.GreenRanger, "青语游侠", 0x092B37);
+            RegisterHero(Hero.ForestStalker, "森语巡猎", 0x0B1937);
+            RegisterHero(Hero.StarChaser, "逐星神射", 0x0C2C37);
+            RegisterHero(Hero.SilverArcher, "银叶射手", 0x043237);
+            RegisterHero(Hero.EclipseArcher, "月蚀箭姬", 0x043337);
+            RegisterHero(Hero.GloomWatcher, "幽林守望者", 0x0C3D30);
+            RegisterHero(Hero.StarMage, "星辉术师", 0x012737);
+            RegisterHero(Hero.StarfireMage, "焚星魔导师", 0x052737);
+            RegisterHero(Hero.Chronomancer, "时序秘法师", 0x012C37);
+            RegisterHero(Hero.ArcaneApprentice, "秘术学徒", 0x032337);
+            RegisterHero(Hero.CalamityChanter, "灾厄吟唱者", 0x041637);
+            RegisterHero(Hero.VoidWeaver, "虚空织法者", 0x032337);
+            RegisterHero(Hero.DawnHealer, "晨曦圣女", 0x172737);
+            RegisterHero(Hero.DivinePriest, "神恩主祭", 0x012737);
+            RegisterHero(Hero.FallenAcolyte, "堕落神侍", 0x052737);
+            RegisterHero(Hero.GoldHunter, "寻金猎人", 0x071637);
+            RegisterHero(Hero.RelicHunter, "秘宝猎手", 0x0C1037);
+            RegisterHero(Hero.GildedMerchant, "鎏金商王", 0x062737);
+            RegisterHero(Hero.RadiantMixer, "灵辉调和师", 0x183D37);
+            RegisterHero(Hero.MistAlchemist, "幽雾炼药师", 0x0B1037);
+            RegisterHero(Hero.FateWeaver, "命运编织者", 0x132730);
+            RegisterHero(Hero.Apocalypse, "天启", 0x142737);
+            RegisterHero(Hero.Chant, "颂歌", 0x071730);
+            RegisterHero(Hero.IntelligenceOfficer, "情报官", 0x2D1737);
+            RegisterHero(Hero.TianGong, "天弓", 0x033230);
+            RegisterHero(Hero.DiSha, "地煞", 0x051537);
+            RegisterHero(Hero.DeepSeaWhisper, "深海轻语", 0x112C30);
+            RegisterHero(Hero.WhiteFeatherArcher, "白羽弓手", 0x033337);
+            RegisterHero(Hero.GraveGardener, "墓园花匠", 0x0C2630);
+            RegisterHero(Hero.RotBloomWitch, "腐花魔女", 0x053237);
+            RegisterHero(Hero.AbyssKeeper, "冥渊", 0x022C37);
+            RegisterHero(Hero.StarWeaver, "星罗", 0x132330);
 
             // Port, lanterns and salt.
             Register("EnemyRoadBrute", "拦路蛮兵", 0x071637, Body.Guard, Hat.Bandana, Prop.Axe);
@@ -231,27 +243,39 @@ namespace RaidPartyManager.Presentation
                     if (at == 0) break;
                 }
             }
+            // The roster, event and detail panels pass display labels, not instances.
+            if (match != null && best >= 2 && label[best-2] == '超' && label[best-1] == '级')
+                return label.Substring(best - 2, match.Length + 2);
             return match;
         }
 
         private static Look Design(string key) => key != null && Cast.TryGetValue(key, out var look) ? look : default;
 
         internal static void Draw(NesCanvas c, string id, string name, int x, int feet, int height,
-            bool enemy, float time, bool attack = false, bool hit = false, bool walking = false)
+            bool enemy, float time, bool attack = false, bool hit = false, bool walking = false, bool super = false)
+            => DrawTo(c, id, name, x, feet, height, enemy, time, attack, hit, walking, super, NesCanvas.H);
+
+        internal static void DrawTo(NesCanvas c, string id, string name, int x, int feet, int height,
+            bool enemy, float time, bool attack, bool hit, bool walking, bool super, int bottom)
         {
             if (height < 1) return;
             var look = Design(id);
-            if (look.Colors == 0) look = Design(name);
-            if (look.Colors == 0 && name != null) look = Design(Match(name));
+            if (look.Colors == 0 && name != null)
+            {
+                if (!Cast.ContainsKey(name)) name = Match(name);
+                look = Design(name);
+            }
             if (look.Colors == 0)
                 look = enemy ? new Look(0x051630, Body.Skeleton, Hat.Skull, Prop.Blade)
                     : new Look(0x112737, Body.Guard, Hat.Helm, Prop.Blade);
             var sprite = new Doll(stackalloc byte[Doll.Stride * 24], look, time, walking, attack, hit);
-            sprite.Compose(name != null && name.StartsWith("超级", StringComparison.Ordinal));
-            sprite.Blit(c, x, feet, height, enemy);
+            super = (super || name?.StartsWith("超级", StringComparison.Ordinal) == true) && height >= 15;
+            sprite.Compose();
+            if (super) sprite.Radiance(c, x, feet, height);
+            sprite.Blit(c, x, feet, height, enemy, super, bottom);
         }
 
-        private ref struct Doll
+        private ref partial struct Doll
         {
             public const int Stride = 48;
             private const int Black = 1, Base = 2, Trim = 3, Light = 4;
@@ -312,7 +336,7 @@ namespace RaidPartyManager.Presentation
 
             // Nearest-neighbour sampling and a single black outer pixel at the native
             // scale. Batch equal pixels; no sprites or buffers accumulate over time.
-            public void Blit(NesCanvas canvas, int x, int feet, int height, bool mirror)
+            public void Blit(NesCanvas canvas, int x, int feet, int height, bool mirror, bool super, int bottom)
             {
                 int palette = look.Colors;
                 int low = palette >> 16, mid = (palette >> 8) & 63, high = palette & 63;
@@ -322,18 +346,28 @@ namespace RaidPartyManager.Presentation
                     mid = (tick & 1) == 0 ? 0x27 : 0x25;
                     high = 0x30;
                 }
+                int shine = super && !hurt ? ShinePosition() : -1;
                 int shift = hurt ? -1 - (tick & 1) : attacking ? push : 0;
                 int origin = x + (mirror ? -shift : shift);
                 for (int row = 0; row < 24; row++)
                 {
                     int top = (row * height + 12) / 24;
                     int h = ((row + 1) * height + 12) / 24 - top;
+                    int y = feet + 1 - height + top;
+                    if (y >= bottom) return;
+                    h = Math.Min(h, bottom - y);
                     if (h == 0) continue;
                     int run = 0, start = 0, offset = row * Stride;
                     for (int col = 0; col <= Stride; col++)
                     {
                         int i = offset + col;
                         int ink = col < Stride ? cells[i] : 0;
+                        if (shine >= 0 && ink is Base or Trim)
+                        {
+                            int d = col + row / 2 - shine;
+                            if (d == 0 || d == 1) ink = Light;
+                            else if (d == 2 || d == -1) ink = Trim;
+                        }
                         if (ink == 0 && col < Stride &&
                             ((col > 0 && cells[i - 1] != 0) || (col < Stride - 1 && cells[i + 1] != 0) ||
                              (row > 0 && cells[i - Stride] != 0) || (row < 23 && cells[i + Stride] != 0)))
@@ -345,7 +379,7 @@ namespace RaidPartyManager.Presentation
                             int right = (col * height + 12) / 24 - height;
                             int color = run switch { Base => low, Trim => mid, Light => high, _ => 0x0F };
                             if (right > left) canvas.Rect(origin + (mirror ? -right : left),
-                                feet + 1 - height + top, right - left, h, color);
+                                y, right - left, h, color);
                         }
                         run = ink;
                         start = col;
@@ -353,9 +387,10 @@ namespace RaidPartyManager.Presentation
                 }
             }
 
-            public void Compose(bool super)
+            public void Compose()
             {
-                switch (look.Form)
+                if (look.Identity != Hero.None) DrawHero(look.Identity);
+                else switch (look.Form)
                 {
                     case Body.Dog: case Body.Boar: case Body.Wolf: case Body.Bear: Beast(); break;
                     case Body.Bat: case Body.Ray: case Body.Moth: case Body.Raven: case Body.Stone: Winged(); break;
@@ -365,7 +400,6 @@ namespace RaidPartyManager.Presentation
                     case Body.Rider: Rider(); break;
                     default: Person(); break;
                 }
-                if (super) Spark(-8 + sway, 4 + 2 * sway);
                 if (attacking && (tick & 1) != 0) Spark(10 + push, 8 + sway);
             }
 

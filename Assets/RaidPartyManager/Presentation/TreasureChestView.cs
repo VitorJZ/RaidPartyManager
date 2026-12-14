@@ -85,6 +85,8 @@ namespace RaidPartyManager.Presentation
                 var art = content.IconFor(item.Id);
                 var button = Target("chest-reward-" + i);
                 button.tooltip = item.Name + " · " + item.Description;
+                RetroCommands.Describe(button, caption: item.Name);
+                RetroCommands.DescribeLoot(button, item);
                 button.Add(new EquipmentIcon(item,art));
                 button.SetEnabled(false);
                 button.clicked += () =>

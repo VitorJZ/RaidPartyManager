@@ -207,21 +207,24 @@ namespace RaidPartyManager.Domain
         public AttackReach Reach { get; }
         public CharacterTrait Trait { get; }
         public int TraitPower { get; }
+        public RetroPassive Specialty { get; }
+        internal string CoreTraitText { get; }
         public string TraitText { get; }
         public string BattleFormId { get; }
         public IReadOnlyList<string> EvolutionIds { get; }
         public IReadOnlyList<SkillBookDefinition> InnateSpells { get; }
         public EnemyBehaviorDefinition EnemyBehavior { get; }
 
-        public CharacterDefinition WithName(string name) => new(Id, name, Profession, Personality, BaseStats, ActionInterval, BasicAttack, Skill, RosterNumber, Stage, Reach, Trait, TraitPower, TraitText, BattleFormId, EvolutionIds, Rank, PositionSlots, EnemyBehavior, InnateSpells);
-        public CharacterDefinition WithPersonality(Personality personality) => personality == Personality ? this : new(Id, Name, Profession, personality, BaseStats, ActionInterval, BasicAttack, Skill, RosterNumber, Stage, Reach, Trait, TraitPower, TraitText, BattleFormId, EvolutionIds, Rank, PositionSlots, EnemyBehavior, InnateSpells);
+        public CharacterDefinition WithName(string name) => new(Id, name, Profession, Personality, BaseStats, ActionInterval, BasicAttack, Skill, RosterNumber, Stage, Reach, Trait, TraitPower, CoreTraitText, BattleFormId, EvolutionIds, Rank, PositionSlots, EnemyBehavior, InnateSpells, Specialty);
+        public CharacterDefinition WithPersonality(Personality personality) => personality == Personality ? this : new(Id, Name, Profession, personality, BaseStats, ActionInterval, BasicAttack, Skill, RosterNumber, Stage, Reach, Trait, TraitPower, CoreTraitText, BattleFormId, EvolutionIds, Rank, PositionSlots, EnemyBehavior, InnateSpells, Specialty);
 
         public CharacterDefinition(string id, string name, Profession profession, Personality personality,
             Stats baseStats, int actionInterval, ActionDefinition basicAttack, ActionDefinition skill = null,
             int rosterNumber = 0, int stage = 1, AttackReach reach = AttackReach.Unspecified,
             CharacterTrait trait = CharacterTrait.None, int traitPower = 0, string traitText = null,
             string battleFormId = null, IEnumerable<string> evolutionIds = null, EnemyRank rank = EnemyRank.Unspecified,
-            int positionSlots = 1, EnemyBehaviorDefinition enemyBehavior = null, IEnumerable<SkillBookDefinition> innateSpells = null)
+            int positionSlots = 1, EnemyBehaviorDefinition enemyBehavior = null, IEnumerable<SkillBookDefinition> innateSpells = null,
+            RetroPassive specialty = RetroPassive.None)
         {
             if (string.IsNullOrWhiteSpace(id) || baseStats.Health <= 0 || actionInterval <= 0 || !Rules.Fits(1, positionSlots))
                 throw new ArgumentException("A character needs an ID, positive health and an action interval.");
@@ -244,7 +247,9 @@ namespace RaidPartyManager.Domain
             Reach = reach;
             Trait = trait;
             TraitPower = traitPower;
-            TraitText = traitText;
+            Specialty = specialty;
+            CoreTraitText = traitText;
+            TraitText = RetroPassives.Describe(specialty, traitText, PassiveMultiplier);
             BattleFormId = battleFormId;
             EvolutionIds = Array.AsReadOnly(evolutionIds?.ToArray() ?? Array.Empty<string>());
             EnemyBehavior = enemyBehavior;
@@ -339,7 +344,8 @@ namespace RaidPartyManager.Domain
         HeroicAnthem, Intimidate, Earthquake, CloudPiercer,
         HookArrow, TwinCover, FieldMedic, ColdTide, BronzeMirror, NightWatch, SiegeBolt, Intercept, BackPay, ThunderVerdict,
         BlockadeSalvo, DeepwaterSurge, BurialEdict, LongNightPrayer, ExpressClearance, MeridianTransit, AnnealingOrder,
-        VenomSurge, BloodHunt, FuryRiposte, ScarletWeb, MoonKiss, ReturnFromDeath, TwinHunt, DoomProphecy
+        VenomSurge, BloodHunt, FuryRiposte, ScarletWeb, MoonKiss, ReturnFromDeath, TwinHunt, DoomProphecy,
+        ShieldRush, DawnPrelude, StarChorus, CometArrow, DoubleTime
     }
 
     public sealed class SkillBookDefinition : EquipmentDefinition
@@ -347,12 +353,13 @@ namespace RaidPartyManager.Domain
         public SkillRequirement Requirement { get; }
         public int Cost { get; }
         public SkillEffect SkillEffect { get; }
+        public bool RetroRevision { get; }
         public bool SpendsAllEnergy => SkillEffect is SkillEffect.VenomSurge or SkillEffect.ScarletWeb;
 
         public int EnergyCost(int remaining) => SpendsAllEnergy ? Math.Max(Cost, remaining) : Cost;
 
         public SkillBookDefinition(string id, string name, string description, SkillRequirement requirement, int cost, int tier,
-            SkillEffect skillEffect = SkillEffect.None, string rewardBossId = null)
+            SkillEffect skillEffect = SkillEffect.None, string rewardBossId = null, bool retroRevision = false)
             : base(id, name, default, description, tier: tier, price: !string.IsNullOrEmpty(rewardBossId) ? 150 : tier switch { 0 => 75, 1 => 53, 2 => 38, _ => 23 }, rewardBossId: rewardBossId)
         {
             if (cost < 1 || cost > Rules.MaximumEnergy)
@@ -360,6 +367,7 @@ namespace RaidPartyManager.Domain
             Requirement = requirement;
             Cost = cost;
             SkillEffect = skillEffect;
+            RetroRevision = retroRevision;
         }
 
         internal SkillBookDefinition(SkillBookDefinition book, ItemQuality quality) : base(book, quality)
@@ -367,6 +375,7 @@ namespace RaidPartyManager.Domain
             Requirement = book.Requirement;
             Cost = book.Cost;
             SkillEffect = book.SkillEffect;
+            RetroRevision = book.RetroRevision;
         }
 
         public bool CanLearn(CharacterDefinition character) => Requirement switch
@@ -456,12 +465,13 @@ namespace RaidPartyManager.Domain
 
         public string PallbearerId { get; }
         public int GraveBell { get; }
+        public bool RavenMark { get; }
 
         public BattleRequest(string id, IEnumerable<Combatant> combatants, int tickLimit,
             IEnumerable<CharacterDefinition> recruitmentPool = null, IEnumerable<CharacterDefinition> characterCatalog = null,
             int partyGold = 0, int recruitLimit = Rules.Positions, bool hardFight = false, string pallbearerId = null, int graveBell = 0,
             bool capitalField = false, int reserveArcherCount = 0, int reserveAccessoryHunterCount = 0,
-            IEnumerable<CharacterDefinition> partyRoster = null)
+            IEnumerable<CharacterDefinition> partyRoster = null, bool ravenMark = false)
         {
             if (string.IsNullOrWhiteSpace(id) || tickLimit <= 0 || partyGold < 0)
                 throw new ArgumentException("A battle needs an ID and a positive time limit.");
@@ -489,6 +499,7 @@ namespace RaidPartyManager.Domain
                 .Sum(character => (long)character.TraitPower);
             PallbearerId = pallbearerId;
             GraveBell = graveBell;
+            RavenMark = ravenMark;
             CapitalField = capitalField;
             HardFight = hardFight || units.Any(u => u.Side == Side.Enemy && u.Character.Rank is EnemyRank.Elite or EnemyRank.Boss);
             RecruitmentPool = Array.AsReadOnly(recruitmentPool?.ToArray() ?? Array.Empty<CharacterDefinition>());

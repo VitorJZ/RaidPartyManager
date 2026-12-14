@@ -106,6 +106,7 @@ namespace RaidPartyManager.Presentation
                     RetroCommands.Describe(row, detail,
                         caption: $"{product.Name}{catalyst}  {fee}金币");
                     RetroCommands.DescribeInRetro(row, detail);
+                    RetroCommands.InspectItem(row, product);
                     row.AddToClassList("toy-inset");
                     row.AddToClassList("company-offer");
                     row.style.flexDirection = FlexDirection.Row;

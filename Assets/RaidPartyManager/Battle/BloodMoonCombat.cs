@@ -39,6 +39,7 @@ namespace RaidPartyManager.Battle
         }
 
         private static bool AreHuntTwins(Unit a, Unit b) => a != b && a.Input.Side == b.Input.Side &&
+            !a.HuntBondBroken && !b.HuntBondBroken &&
             a.Input.Character.Id == BloodMoonHunt.Twins && b.Input.Character.Id == BloodMoonHunt.Twins;
 
         private void HuntBossOnHit(Unit actor, Unit target, int damage)
@@ -54,6 +55,9 @@ namespace RaidPartyManager.Battle
                 case BloodMoonHunt.Knight when damage > 0:
                     foreach (var other in DirectOpponents(actor).Where(u => u != target).ToArray())
                         Strike(actor, other, damage, DamageType.Fixed, "无首冲阵", BattleEventKind.Effect);
+                    break;
+                case BloodMoonHunt.Knight when actor.HasHuntRule && actor.Health > 0:
+                    StaggerHunter(actor, "冲锋受阻");
                     break;
             }
         }

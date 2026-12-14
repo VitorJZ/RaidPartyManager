@@ -18,6 +18,7 @@ namespace RaidPartyManager.Presentation
         private const int GoldTenths = 60, SilverTenths = 30;
         private static readonly Color MvpMedalTint = new Color32(216, 67, 87, 255);
         private static readonly string[] Columns = { "伤害", "治疗", "承伤", "挡伤", "异常", "击败" };
+        internal BattleRating? PartyMvp { get; }
 
         public BattleScoreboard(IReadOnlyList<BattleRating> ratings, EncounterData content)
         {
@@ -66,8 +67,9 @@ namespace RaidPartyManager.Presentation
                 var amounts = Amounts(row);
                 for (int i = 0; i < amounts.Length; i++) leaders[i] = System.Math.Max(leaders[i], amounts[i]);
             }
-            string star = ratings.Where(r => r.Side == Side.Party && r.ScoreTenths > 0).OrderByDescending(r => r.ScoreTenths)
-                .ThenBy(r => r.Position).Select(r => r.UnitId).FirstOrDefault();
+            PartyMvp = ratings.Where(r => r.Side == Side.Party && r.ScoreTenths > 0).OrderByDescending(r => r.ScoreTenths)
+                .ThenBy(r => r.Position).Select(r => (BattleRating?)r).FirstOrDefault();
+            string star = PartyMvp?.UnitId;
 
             foreach (var side in new[] { Side.Party, Side.Enemy })
             {

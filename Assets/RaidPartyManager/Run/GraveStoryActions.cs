@@ -50,7 +50,9 @@ namespace RaidPartyManager.Run
                 {
                     var subject = candidates[random.Next(candidates.Length)];
                     graveVisit.PrintedMember = subject.Id;
-                    Current.Message = $"瞧，明天的讣告上写着「{subject.Character.Name}」！花 3 金币能撤稿。也可以让记者跟访，只要这位队员下场出战并活着回来，队伍就得 12 金币。";
+                    Current.Message = retro
+                        ? $"明天的讣告写着「{subject.Character.Name}」！拿报纸包伤口，或带记者上阵。本人下场出战并存活，报社赔12金币。"
+                        : $"瞧，明天的讣告上写着「{subject.Character.Name}」！花 3 金币能撤稿。也可以让记者跟访，只要这位队员下场出战并活着回来，队伍就得 12 金币。";
                 }
             }
 
@@ -76,6 +78,14 @@ namespace RaidPartyManager.Run
 
             if (kind == DeadLetters)
                 Current.Message = GraveStories.Intro(kind) + " 第一封写着：「" + LetterClues[graveVisit.Order[0]] + "」";
+            if (retro && kind == HoundWalk)
+                Current.Message = "一条老狗叼着主人的项圈。找人牵它一程，看看项圈里藏了什么线索。";
+            if (retro && kind == Ravens)
+                Current.Message = returnedPurse
+                    ? "渡鸦认出你帮过码头的信鸥。灯下多了封回信！补给、领路、回信，只能挑一样。"
+                    : "渡鸦叼着一盏灯。打碎灯罩拿补给，或让它下场替咱们照出敌人的破绽。";
+            if (retro && kind == BellRope)
+                Current.Message = "碑上写着「一声守夜，两声求雨，三声壮胆」。钟声只管下一场，敌我双方都能听到。";
             if (!GraveEligible(kind))
                 Current.Message = kind switch
                 {
@@ -128,7 +138,7 @@ namespace RaidPartyManager.Run
 
             if (!GraveEligible(kind))
             {
-                Add("pass", "告辞", () => Finish(Current.Message));
+                Add("pass", retro ? "继续赶路" : "告辞", () => Finish(Current.Message));
                 return options;
             }
 
@@ -172,11 +182,34 @@ namespace RaidPartyManager.Run
                     break;
             }
 
-            Add("pass", "就此告辞", () => Finish("守门人合起名册，给队伍让出了路。"));
+            // The first inspection is free, buying a box is not. A free
+            // inscription only warrants an exit if it replaces another goal.
+            bool replacingGoal = kind == Epitaph && (member == null
+                ? present.Where(m => Career(m).Inscription.Kind == EmployeeGoalKind.None)
+                    .All(m => Party.EmployeeProfileFor(m.Id).Goals.Count >= 2)
+                : Party.EmployeeProfileFor(member.Id).Goals.Count >= 2);
+            if (!retro || options.Count == 0 || kind is Pallbearer or BellRope or SoulWard ||
+                kind == Auction && scene.Inspected >= 0 || replacingGoal)
+                Add("pass", !retro ? "就此告辞" : kind switch
+                {
+                    Pallbearer => "留力备战，不抬棺",
+                    Auction => "放弃竞拍",
+                    BellRope => "不敲钟，保持原状",
+                    SoulWard => "保持原有生命值",
+                    Epitaph => "保留现有目标",
+                    _ => "继续赶路"
+                }, () => Finish(retro ? "讨伐队沿原路继续前进。" : "守门人合起名册，给队伍让出了路。"));
             return options;
             void OfferObituary()
             {
-                if (Party.Gold >= 3)
+                if (retro && present.FirstOrDefault(m => m.Id == scene.PrintedMember) is { } subject)
+                    Add("bandage", "拿讣告包扎，恢复5点生命", () =>
+                    {
+                        int healed = Party.AdjustCapitalHealth(subject.Id, 5);
+                        Party.GraveMemory(subject.Id, "我拿自己的讣告裹了伤。那张纸上唯一说准的，是我的名字。", true);
+                        Finish($"{subject.Character.Name}把讣告撕成纸条，恢复{healed}点生命。「这下我可算把死期撕了。」");
+                    });
+                else if (!retro && Party.Gold >= 3)
                     Add("retract", "花 3 金币撤稿", () =>
                     {
                         if (Party.TrySpendGold(3, "撤回讣告"))
@@ -211,7 +244,7 @@ namespace RaidPartyManager.Run
 
                 int gold = (int)Math.Min(10, Career(member).LastBattleBlocked / 5 * 2);
                 Add("team", $"{gold} 金币归队", () => Pay(false));
-                Add("employee", $"{gold} 金币归本人", () => Pay(true));
+                Add("employee", retro ? "给本人，满意度+1" : $"{gold} 金币归本人", () => Pay(true));
                 void Pay(bool personal)
                 {
                     if (!personal)
@@ -253,7 +286,8 @@ namespace RaidPartyManager.Run
                     People(present, m => "让" + m.Character.Name + "牵绳", m =>
                     {
                         Select(m);
-                        Current.Message = "老狗在" + Headstones[scene.Order[0]] + "旁趴了下来。您要把项圈挂在哪块碑上？";
+                        Current.Message = retro ? CollarClues[scene.Order[0]] :
+                            "老狗在" + Headstones[scene.Order[0]] + "旁趴了下来。您要把项圈挂在哪块碑上？";
                     });
                     return;
                 }
@@ -265,6 +299,12 @@ namespace RaidPartyManager.Run
                     {
                         bool right = n == scene.Order[0];
                         Party.GraveMemory(member.Id, right ? "我把项圈挂回去了。老狗这回肯松嘴了。" : "我走错了碑。那条狗又叼起项圈，领我走了一遍。", right);
+                        if (retro && right)
+                        {
+                            Party.AddGold(8);
+                            Finish($"老狗把项圈挂好，刨出主人埋的零钱袋，推到{member.Character.Name}脚边。获得8金币，牵绳人满意度+1。");
+                            return;
+                        }
                         Finish(right ? "项圈轻碰石碑。老狗在碑脚蜷起，你们等它睡熟才走。" : "老狗没有责怪谁。它把项圈叼到隔壁碑前，安安稳稳卧下了。");
                     });
                 }
@@ -286,6 +326,13 @@ namespace RaidPartyManager.Run
                         if (right)
                             scene.Correct++;
                         Current.Message = right ? LetterReplies[n] : "信纸从墓缝里悄悄滑了出来。";
+                        if (retro && scene.Step == 2)
+                        {
+                            // With one address left there's nothing to guess.
+                            if ((scene.Used & 1 << scene.Order[2]) == 0) scene.Correct++;
+                            scene.Step++;
+                            Current.Message += "邮差把最后一封送去了剩下那家。";
+                        }
                         if (scene.Step < 3)
                             Current.Message += " 〔下一封写着：" + LetterClues[scene.Order[scene.Step]] + "〕";
                         else
@@ -296,6 +343,22 @@ namespace RaidPartyManager.Run
 
             void OfferRavens()
             {
+                if (retro)
+                {
+                    Add("lamp", "打碎灯罩，拿补给", () => Finish(Gift("灯罩底下果然藏着补给。")));
+                    Add("watch", "留下灯，下场全敌破绽", () =>
+                    {
+                        promises.RavenMark = true;
+                        Finish("渡鸦衔灯飞向前方。下场开战时，每名敌人获得1层破绽，下一次受到的伤害增加50%。");
+                    });
+                    if (returnedPurse)
+                        Add("letter", "拆开船童的回信", () =>
+                        {
+                            Party.AddGold(16);
+                            Finish("「上次您还了我的工钱。现在船上分红，这份归您！」信里夹着16金币和一根白羽毛。");
+                        });
+                    return;
+                }
                 Add("lamp", "先打灯", () => Finish(Gift("渡鸦啄破了灯罩底的补给袋。")));
                 Add("watch", "别碰灯", () =>
                 {
@@ -313,12 +376,18 @@ namespace RaidPartyManager.Run
 
             void OfferBellRope()
             {
-                Add("once", "轻拉一声", () =>
+                Add("once", retro ? "一响，双方前排加3盾" : "轻拉一声", () =>
                 {
                     promises.Bell = 1;
                     Finish("绳尾摆了一下。下场开战，双方最前方单位各获 3 点护盾。");
                 });
-                Add("three", "连拉三响", () =>
+                if (retro)
+                    Add("twice", "两响，全场潮湿", () =>
+                    {
+                        promises.Bell = 2;
+                        Finish("雨点敲遍每块墓碑。下场开战时，敌我全员各获得1层潮湿。小心双方的寒冷与雷电！");
+                    });
+                Add("three", retro ? "三响，双方后排加1盛气" : "连拉三响", () =>
                 {
                     promises.Bell = 3;
                     Finish("第三道回声越过围墙。下场开战，双方最后方单位各获 1 层盛气。");
@@ -472,6 +541,12 @@ namespace RaidPartyManager.Run
             }
         }
 
+        private static readonly string[] CollarClues =
+        {
+            "项圈上系着半块三角形的碎石，断口还很新。哪块碑能和它拼起来？",
+            "项圈里缝着一张拓印。四个小圆点，下面一个大肉垫。去哪块碑找主人？",
+            "铜扣上沾着一层湿漉漉的绿绒，老狗又往背阴处钻。主人长眠在哪里？"
+        };
         private static readonly string[] Headstones =
         {
             "缺角的石碑",

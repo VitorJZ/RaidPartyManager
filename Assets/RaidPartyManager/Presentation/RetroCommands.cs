@@ -23,6 +23,15 @@ namespace RaidPartyManager.Presentation
         [NonSerialized] internal string element;
         [NonSerialized] internal bool preview;
         [NonSerialized] internal int seat;
+        [NonSerialized] internal CharacterDefinition starter;
+        [NonSerialized] internal CharacterDefinition applicant;
+        [NonSerialized] internal PlayerTrait applicantTrait;
+        [NonSerialized] internal EquipmentDefinition loot;
+        [NonSerialized] internal int draftOrder;
+        [NonSerialized] internal RetroOpening opening;
+        [NonSerialized] internal string huntId;
+        [NonSerialized] internal Run.RouteStop? stop;
+        [NonSerialized] internal Run.AdventureEventKind? story;
         public int id;
         public string kind, label, value, detail, section, tone, badge;
         public DeskRating[] ratings;
@@ -42,6 +51,8 @@ namespace RaidPartyManager.Presentation
     {
         public string page, title, location;
         [NonSerialized] internal string deadline;
+        [NonSerialized] internal CharacterDefinition[] starters;
+        [NonSerialized] internal BattleRating? mvp;
         public bool battleStatus;
         public string[] top;
         public List<DeskControl> controls = new();
@@ -70,6 +81,9 @@ namespace RaidPartyManager.Presentation
             public int Id;
             public Func<bool> Visible;
             public string Detail, RetroDetail, Tone, Caption, Badge;
+            public EquipmentDefinition Loot;
+            public CharacterDefinition Applicant;
+            public PlayerTrait ApplicantTrait;
             public int Seat;
         }
         static int nextId;
@@ -90,6 +104,20 @@ namespace RaidPartyManager.Presentation
         }
         internal static void ShowWhen(VisualElement view, Func<bool> visible) => For(view).Visible = visible;
         internal static void DescribeInRetro(VisualElement view, string text) => For(view).RetroDetail = text;
+        internal static void InspectItem(VisualElement view, EquipmentDefinition item) => For(view).Loot = item;
+        internal static void InspectApplicant(VisualElement view, CharacterDefinition hero, PlayerTrait trait)
+        {
+            var binding = For(view);
+            binding.Applicant = hero;
+            binding.ApplicantTrait = trait;
+        }
+
+        internal static void DescribeLoot(VisualElement view, EquipmentDefinition offer)
+        {
+            var binding = For(view);
+            binding.Loot = offer;
+            binding.RetroDetail = EquipmentTooltip.RetroDescription(offer);
+        }
 
         internal static void Describe(VisualElement view, string detail = null, string tone = null, string caption = null, string badge = null, int seat = 0)
         {
@@ -127,7 +155,8 @@ namespace RaidPartyManager.Presentation
             ["market-recruit-confirmation"] = "招募队员",
             ["victory-rewards"] = "战斗胜利",
             ["defeat-ratings"] = "战斗结算",
-            ["starter-draft"] = "选择初始队员"
+            ["starter-draft"] = "选择初始队员",
+            ["opening-kits"] = "首战行装"
         };
         static readonly HashSet<string> StageOnly =
             new() { "battlefield", "battle-teller", "battle-number-layer", "battle-meteor-layer", "audience-speech",
@@ -203,6 +232,7 @@ namespace RaidPartyManager.Presentation
             if (scope != root)
             {
                 state.page = scope.name ?? "page";
+                if (state.page == "opening-kits") state.starters = scope.userData as CharacterDefinition[];
                 state.title = state.page == "shop-fusion-panel" && scope.Q<Label>("shop-fusion-title") is {} fusion ? fusion.text :
                     state.page == "market-dialogue" ? "队员转会" :
                     Pages.GetValueOrDefault(state.page) ?? scope.Q<Label>()?.text ?? "队伍详情";
@@ -227,8 +257,13 @@ namespace RaidPartyManager.Presentation
             {
                 // Each controller recipe already carries its effect and materials. Keep the receipt after crafting.
                 if (e.name == "shop-fusion-preview" && e.ClassListContains("fusion-selection-preview")) return;
-                // Keep the original settlement intact for a mid-screen switch back to normal mode.
-                if (e is BattleScoreboard or FloorRatingChart ||
+                // Reuse the settled score, including the game's tie-break and restored rewards.
+                if (e is BattleScoreboard scoreboard)
+                {
+                    state.mvp = scoreboard.PartyMvp;
+                    return;
+                }
+                if (e is FloorRatingChart ||
                     e.name is "settlement-recovery" or "settlement-defeat-recap" ||
                     e.name?.StartsWith("settlement-heading-", StringComparison.Ordinal) == true)
                     return;
@@ -317,7 +352,7 @@ namespace RaidPartyManager.Presentation
                         return;
                     string nested = string.Join(" · ", b.Query<Label>()
                                                            .ToList()
-                                                           .Where(l => Shown(l))
+                                                           .Where(l => Shown(l) && !l.ClassListContains("draft-stamp"))
                                                            .Select(l => Clean(l.text))
                                                            .Where(s => s.Length > 0)
                                                            .Distinct());
@@ -349,14 +384,45 @@ namespace RaidPartyManager.Presentation
                         label = "返回酒馆";
                         detail = null;
                     }
-                    if (b.GetFirstAncestorOfType<DockRouteSigns>() != null)
-                    {
-                        label = "向前·" + label;
-                        detail = null;
-                    }
                     var control = Add(For(e).Id, kind, label,
                         _ => Submit(b), disabled, detail: detail == label ? null : detail);
                     Decorate(control, b, section);
+                    if (b.GetFirstAncestorOfType<DockRouteSigns>() != null)
+                    {
+                        control.detail = null;
+                        var route = AdventureFlow.Active;
+                        if (b.userData is Run.RouteStop stop && stop.Kind.HasValue)
+                        {
+                            control.label = stop.Kind == Run.NodeKind.Boss ? "首领战" : AdventureFlow.NodeName(stop.Kind.Value);
+                            control.stop = stop;
+                            control.story = route?.StoryAt(stop);
+                            if (control.story.HasValue) control.label = AdventureFlow.EventName(control.story.Value);
+                            if (route?.InBloodMoon == true && stop.Kind == Run.NodeKind.Boss &&
+                                stop.Number is >= 1 and <= Run.DockRoute.Stages)
+                                control.huntId = BloodMoonHunt.BossAt(stop.Number);
+                        }
+                        else if (b.name == "route-next-floor")
+                        {
+                            control.label = "前往下一层";
+                            if (route?.InCapital == true) control.huntId = BloodMoonHunt.Wolf;
+                        }
+                        if (control.huntId != null)
+                        {
+                            var guide = HuntTactics.For(control.huntId);
+                            control.label = b.name == "route-next-floor" ? "血月猎场" : guide.Name;
+                            control.detail = guide.Name + " · " + guide.Title + "\n" + guide.Omen;
+                        }
+                        // Keep the stale-command check tied to the sign the
+                        // player can actually see, including named encounters.
+                        if (control.label != label && actions.TryGetValue(control.id, out var action))
+                            actions[control.id] = (control.label, action.run);
+                    }
+                    if (scope is StarterDraftView draft && b.userData is CharacterDefinition starter)
+                    {
+                        control.starter = starter;
+                        control.draftOrder = draft.Order(starter);
+                    }
+                    if (b.userData is RetroOpening kit) control.opening = kit;
                     control.toolbar = b.GetFirstAncestorOfType<RunTopBar>() != null;
                     control.selected = b.ClassListContains("loadout-member-selected") || b.ClassListContains("retro-selected-tab") || b.ClassListContains("starter-candidate-selected");
                     if (b.ClassListContains("fusion-selected")) control.selected = true;
@@ -516,6 +582,9 @@ namespace RaidPartyManager.Presentation
             if (bindings.TryGetValue(element, out var binding))
             {
                 control.preview = binding.RetroDetail != null;
+                control.loot = binding.Loot;
+                control.applicant = binding.Applicant;
+                control.applicantTrait = binding.ApplicantTrait;
                 control.seat = binding.Seat;
                 string detail = control.preview ? binding.RetroDetail : binding.Detail;
                 if (detail != null) control.detail = Clean(detail);

@@ -28,6 +28,10 @@ namespace RaidPartyManager.Presentation
             AdventureFlow.Active is { Floor: 1, Stage: 1, CompletedNodes: 0, Current: null } run &&
             run.Party == party && Has(GuideStep.Started) && !Has(GuideStep.Departed);
 
+        // The cartridge layout already labels the current action at the cursor.
+        // Keep first-run bookkeeping independent of any modal tutorial.
+        internal static bool ShowInstructions(PartyRun party) => !RetroMode.Enabled && AtDeparture(party);
+
         internal static void Practiced(PartyRun party, GuideStep step)
         {
             if (AtDeparture(party)) Remember(step);
@@ -92,7 +96,7 @@ namespace RaidPartyManager.Presentation
         internal static void ShowFacility(VisualElement parent, AdventureRun run, GuideStep facility,
             params (VisualElement sign, string tip)[] tips)
         {
-            if (run.IsInspection || Has(facility)) return;
+            if (RetroMode.Enabled || run.IsInspection || Has(facility)) return;
             Remember(facility);
             string text = facility == GuideStep.Town
                 ? "点挂牌进店，店里点城镇牌回来。\n逛完了，点石路牌出发。"

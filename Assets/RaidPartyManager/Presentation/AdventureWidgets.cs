@@ -158,7 +158,7 @@ namespace RaidPartyManager.Presentation
                 string id = "claim-loot-" + i;
                 var item = run.Current.Rewards[index];
                 var option = Item(parent, item, content, id, () => collect(id, () => run.ClaimReward(index)));
-                RetroCommands.DescribeInRetro(option, EquipmentTooltip.RetroDescription(item));
+                RetroCommands.DescribeLoot(option, item);
             }
             if (run.Current.NeedsEvolution)
                 EvolutionChoices(parent, run, content, run.Evolve, refresh, run.Current.EvolutionMemberId, run.ChooseEvolutionMember);

@@ -1307,7 +1307,7 @@ namespace RaidPartyManager.Tests
             Assert.That(ChantBadge().Q<Label>("status-stack-count").text, Is.EqualTo("3"));
             var countdownIcon = ChantBadge().Q<Image>("battle-countdown-icon");
             var shieldIcon = root.Q("status-row-chanter").Q<Image>("battle-shield-icon");
-            Assert.That(countdownIcon?.image?.name, Is.EqualTo("BattleBadgeIcons"));
+            Assert.That(countdownIcon?.image?.name, Is.EqualTo("BattleBadgeIcons (Miniature)").Or.EqualTo("BattleBadgeIcons"));
             Assert.That(shieldIcon?.image, Is.SameAs(countdownIcon.image));
             Assert.That(shieldIcon.sourceRect, Is.Not.EqualTo(countdownIcon.sourceRect));
 
@@ -2748,12 +2748,12 @@ namespace RaidPartyManager.Tests
             var mood = type.GetProperty("Mood");
             var hit = new BattleEvent(12, BattleEventKind.Action, "actor", "target", "普攻", ActionKind.Attack,
                 amount: 1, targetHealth: 9, targetShield: 0, maximumHealth: 10, shieldAbsorbed: 4);
-            observe.Invoke(voice, new object[] { hit, "攻击者", "守卫", partyTarget, 10, 4, null, 0d, SkillEffect.None });
+            observe.Invoke(voice, new object[] { hit, "攻击者", "守卫", !partyTarget, partyTarget, 10, 4, null, 0d, SkillEffect.None });
             advance.Invoke(voice, new object[] { 0d });
             Assert.That(text.GetValue(voice).ToString(), Does.Contain("守卫").And.Contain("盾"));
             Assert.That(mood.GetValue(voice).ToString(), Is.EqualTo(reaction));
             var lightHit = new BattleEvent(13, BattleEventKind.Action, "actor", "target", "普攻", amount: 1, targetHealth: 8);
-            observe.Invoke(voice, new object[] { lightHit, "攻击者", "守卫", partyTarget, 9, 0, null, .2d, SkillEffect.None });
+            observe.Invoke(voice, new object[] { lightHit, "攻击者", "守卫", !partyTarget, partyTarget, 9, 0, null, .2d, SkillEffect.None });
             advance.Invoke(voice, new object[] { 5d });
             Assert.That(text.GetValue(voice), Is.Null);
         }

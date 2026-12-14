@@ -3,6 +3,7 @@ using System.Collections;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
+using RaidPartyManager.Content;
 using RaidPartyManager.Domain;
 using RaidPartyManager.Presentation;
 using RaidPartyManager.Run;
@@ -59,6 +60,39 @@ namespace RaidPartyManager.Tests
             var shown = frame.GetPixels32().Distinct().ToArray();
             Assert.That(shown.Length, Is.GreaterThan(4));
             Assert.That(shown.All(colors.Contains), Is.True);
+        }
+
+        [Test]
+        public void SuperHeroKeepsAnimatedGlintsInRosterMenuAndBattle()
+        {
+            var cast = Presentation("RetroCast");
+            var draw = cast.GetMethod("Draw", Hidden);
+            var match = cast.GetMethod("Match", Hidden);
+            var canvas = Activator.CreateInstance(Presentation("NesCanvas"), true);
+            var clear = canvas.GetType().GetMethod("Clear", Instance);
+            var copy = canvas.GetType().GetMethod("CopyTo", Instance);
+            var label = (string)match.Invoke(null, new object[] { "1号 超级天弓 · 出战" });
+            Assert.That(label, Is.EqualTo("超级天弓"));
+
+            byte[] Frame(string id, string name, bool super, float time, int height)
+            {
+                clear.Invoke(canvas, new object[] { 0x0f });
+                draw.Invoke(null, new object[] { canvas, id, name, 64, 60, height, false, time,
+                    false, false, false, super });
+                var frame = new byte[256 * 240];
+                copy.Invoke(canvas, new object[] { frame });
+                return frame;
+            }
+
+            foreach (int height in new[] { 17, 26, 30 })
+            {
+                var normal = Frame("TianGong", null, false, 0, height);
+                var hero = Frame("TianGong", null, true, 0, height);
+                Assert.That(normal.Count(p => p == 0x27), Is.Zero);
+                Assert.That(hero.Count(p => p == 0x27), Is.Positive);
+                Assert.That(hero.SequenceEqual(Frame(null, label, false, 0, height)), Is.True);
+                Assert.That(hero.SequenceEqual(Frame("TianGong", "天弓", true, .1f, height)), Is.False);
+            }
         }
 
         [Test]
@@ -193,6 +227,262 @@ namespace RaidPartyManager.Tests
         private static string Name(object row) => (string)Field(row, "element");
         private static string Kind(object row) => (string)Field(row, "kind");
         private static string Label(object row) => (string)Field(row, "label");
+
+        private static IList ReadCurrentAndReturn(VisualElement overlay)
+        {
+            var before = Field(Screen, "index");
+            Key(overlay, KeyCode.H);
+            var book = Field(Screen, "handbook");
+            Assert.NotNull(book);
+            Assert.IsFalse((bool)book.GetType().GetProperty("Index", Instance).GetValue(book));
+            var current = ((IEnumerable)Field(book, "chapters")).Cast<IList>().First();
+            Key(overlay, KeyCode.H);
+            Assert.IsNull(Field(Screen, "handbook"));
+            Assert.AreEqual(before, Field(Screen, "index"));
+            return current;
+        }
+
+        [Test]
+        public void NewLootHasDistinctPixelIconsAndReadableUpgrades()
+        {
+            var type = Presentation("NesCanvas");
+            var canvas = Activator.CreateInstance(type, true);
+            var clear = type.GetMethod("Clear", Instance);
+            var copy = type.GetMethod("CopyTo", Instance);
+            var draw = Presentation("RetroItems").GetMethod("Draw", Hidden);
+            var describe = Presentation("EquipmentTooltip").GetMethod("RetroDescription", Hidden);
+            var tiles = new System.Collections.Generic.HashSet<string>();
+            var frame = new byte[256 * 240];
+            foreach (var item in RetroBalance.Additions.Concat(RetroBalance.ExtraBooks))
+            foreach (var quality in new[] { ItemQuality.Standard, ItemQuality.Gold, ItemQuality.Diamond })
+            {
+                var preview = item.WithQuality(quality);
+                string detail = (string)describe.Invoke(null, new object[] { preview });
+                Assert.That(detail, Does.Contain(preview.Description).And.Not.Contain("<color"), preview.Name);
+                Assert.That(preview.Description, Is.Not.Empty, preview.Name);
+                clear.Invoke(canvas, new object[] { 0x0f });
+                Assert.IsTrue((bool)draw.Invoke(null, new object[] { canvas, preview.Name, 0, 0, 1 }), preview.Name);
+                copy.Invoke(canvas, new object[] { frame });
+                var tile = Enumerable.Range(0, 16*16).Select(i => frame[i/16*256 + i%16]).ToArray();
+                Assert.That(tile.Distinct().Count(), Is.GreaterThan(2), preview.Name);
+                Assert.IsTrue(tiles.Add(Convert.ToBase64String(tile)), preview.Name);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator HandbookHasAllStatusesVoicesAndTraitsAndDoesNotSubmitTheMenu()
+        {
+            Presentation("AdventureFlow").GetMethod("Reset", Hidden).Invoke(null, null);
+            Mode.SetValue(null, true);
+            yield return SceneManager.LoadSceneAsync("MainMenu");
+            yield return new WaitForSecondsRealtime(.8f);
+            var ui = Presentation("RetroMode").GetField("instance", Hidden).GetValue(null);
+            var overlay = (VisualElement)Field(ui, "overlay");
+            object before = Field(Screen, "index");
+            // Simulate a returning party without changing the player's saved discoveries.
+            var field = Presentation("CharacterCodexProgress").GetField("discovered", Hidden);
+            var discoveries = field.GetValue(null);
+            try
+            {
+                field.SetValue(null, new System.Collections.Generic.HashSet<string>
+                    { "item:guardian-banner", "item:star-chorus", "item:skill-book-01", "item:retired-item" });
+                Key(overlay, KeyCode.H);
+            }
+            finally { field.SetValue(null, discoveries); }
+            yield return null;
+            var book = Field(Screen, "handbook");
+            Assert.NotNull(book);
+            var sections = ((IEnumerable)Field(book, "chapters")).Cast<IList>().ToArray();
+            Assert.That(sections.Length, Is.EqualTo(9));
+            Assert.IsTrue(sections.All(s => s.Count > 0));
+            Assert.AreEqual(Enum.GetValues(typeof(StatusKind)).Length, sections[2].Count);
+            Assert.AreEqual(Enum.GetValues(typeof(Personality)).Length + 1, sections[3].Count);
+            Assert.AreEqual(PlayerMarket.TraitCount + 1, sections[4].Count);
+            var titles = sections[6].Cast<object>().Concat(sections[7].Cast<object>())
+                .Where(row => Field(row, "Tag") is "T0" or "T1" or "T2" or "T3" or "特殊" or "首领")
+                .Select(row => (string)Field(row, "Name")).ToArray();
+            CollectionAssert.Contains(titles, "守护者之旗");
+            CollectionAssert.Contains(titles, "群星合鸣");
+            CollectionAssert.DoesNotContain(titles, "蜂刺徽针");
+            Assert.AreEqual(3, titles.Length);
+            foreach (var section in sections)
+            foreach (var topic in section)
+                Assert.IsFalse(string.IsNullOrWhiteSpace((string)Field(topic, "Body")));
+            Key(overlay, KeyCode.Alpha4);
+            Key(overlay, KeyCode.D);
+            yield return null;
+            Assert.AreEqual(1, ((int[])Field(book, "bookmarks"))[3]);
+            Key(overlay, KeyCode.LeftArrow);
+            Key(overlay, KeyCode.S);
+            Key(overlay, KeyCode.S);
+            Assert.AreEqual(10, ((int[])Field(book, "bookmarks"))[3], "Reach the last voice from the right column");
+            Key(overlay, KeyCode.Alpha3);
+            Key(overlay, KeyCode.RightArrow);
+            Assert.AreEqual(6, ((int[])Field(book, "bookmarks"))[2]);
+            Key(overlay, KeyCode.E);
+            Key(overlay, KeyCode.E);
+            yield return null;
+            Assert.IsNull(Field(Screen, "handbook"));
+            Assert.AreEqual(before, Field(Screen, "index"));
+            Assert.AreEqual("MainMenu", SceneManager.GetActiveScene().name);
+            CheckFrame(overlay);
+        }
+
+        [UnityTest]
+        public IEnumerator HandbookSuspendsOnlyTheVisibleBattleAndRestoresItsClock()
+        {
+            Presentation("AdventureFlow").GetMethod("Reset", Hidden).Invoke(null, null);
+            typeof(BattlePrototype).GetMethod("ResetPlaySession", Hidden).Invoke(null, null);
+            Mode.SetValue(null, true);
+            yield return SceneManager.LoadSceneAsync("BattlePrototype");
+            yield return new WaitForSecondsRealtime(.4f);
+            var fight = Object.FindAnyObjectByType<BattlePrototype>();
+            var root = fight.GetComponent<UIDocument>().rootVisualElement;
+            var overlay = root.panel.visualTree.Q("retro-screen");
+            typeof(BattlePrototype).GetMethod("StartBattle", Instance).Invoke(fight, null);
+            yield return new WaitForSecondsRealtime(.4f);
+            var clock = typeof(BattlePrototype).GetProperty("DisplayTime", Instance);
+            var speed = root.Q<Button>("battle-speed").text;
+            Key(overlay, KeyCode.H);
+            double at = (double)clock.GetValue(fight);
+            Assert.NotNull(Field(Screen, "handbook"));
+            Key(overlay, KeyCode.Alpha1);
+            yield return new WaitForSecondsRealtime(.45f);
+            Assert.AreEqual(at, clock.GetValue(fight));
+            CheckFrame(overlay);
+            Key(overlay, KeyCode.H);
+            yield return new WaitForSecondsRealtime(.1f);
+            Assert.Greater((double)clock.GetValue(fight), at);
+            Assert.AreEqual(speed, root.Q<Button>("battle-speed").text);
+            Assert.IsNull(Field(Screen, "handbook"));
+            var readout = typeof(BattlePrototype).GetProperty("DisplayReadout", Instance).GetValue(fight);
+            var seen = readout.GetType().GetProperty("LastHit", Instance);
+            float end = Time.realtimeSinceStartup + 10;
+            while (seen.GetValue(readout) == null && Time.realtimeSinceStartup < end) yield return null;
+            Assert.IsNotNull(seen.GetValue(readout));
+            var actual = (BattleEvent)seen.GetValue(readout);
+            var notes = ReadCurrentAndReturn(overlay);
+            Assert.AreEqual("最近受击", Field(notes[0], "Name"));
+            Assert.That((string)Field(notes[0], "Body"), Does.Contain($"实际扣血 {actual.Amount}　剩余 {actual.TargetHealth}"));
+            Assert.IsTrue(notes.Cast<object>().Any(t => (string)Field(t, "Name") == "战斗时限"));
+        }
+
+        [UnityTest]
+        public IEnumerator BattleLogFollowsSpokenLinesAndLeavesSpeedControlsAlone()
+        {
+            Presentation("AdventureFlow").GetMethod("Reset", Hidden).Invoke(null, null);
+            typeof(BattlePrototype).GetMethod("ResetPlaySession", Hidden).Invoke(null, null);
+            Mode.SetValue(null, true);
+            yield return SceneManager.LoadSceneAsync("BattlePrototype");
+            yield return new WaitForSecondsRealtime(.4f);
+            var fight = Object.FindAnyObjectByType<BattlePrototype>();
+            var root = fight.GetComponent<UIDocument>().rootVisualElement;
+            var overlay = root.panel.visualTree.Q("retro-screen");
+            Assert.That(Field(Screen, "logSource"), Is.Null);
+            typeof(BattlePrototype).GetMethod("StartBattle", Instance).Invoke(fight, null);
+            yield return new WaitForSecondsRealtime(.35f);
+            var spoken = (IList)typeof(BattlePrototype).GetProperty("DisplayCommentary", Instance).GetValue(fight);
+            Assert.That(Field(Screen, "logSource"), Is.SameAs(spoken));
+            var pages = (IList)Field(Screen, "logPages");
+            string Page(int i) => string.Concat((string[])Field(pages[i], "Item1"));
+            Assert.That(Page(0), Is.EqualTo(root.Q<Label>("commentator-line").text));
+            Assert.That(Page(0), Does.Contain("讨伐队"));
+            var speed = root.Q<Button>("battle-speed").text;
+            var command = Field(Screen, "index");
+            float until = Time.realtimeSinceStartup + 12f;
+            while (pages.Count < 2 && Time.realtimeSinceStartup < until) yield return null;
+            Assert.That(pages.Count, Is.GreaterThanOrEqualTo(2));
+            Key(overlay, KeyCode.LeftArrow);
+            yield return null;
+            Assert.That(Field(Screen, "reviewPage"), Is.EqualTo(0));
+            Key(overlay, KeyCode.RightArrow);
+            yield return null;
+            Assert.That(Field(Screen, "reviewPage"), Is.EqualTo(-1));
+            Assert.That(Field(Screen, "index"), Is.EqualTo(command));
+            Assert.That(root.Q<Button>("battle-speed").text, Is.EqualTo(speed));
+            CheckFrame(overlay);
+
+            typeof(BattlePrototype).GetMethod("ResetDemo", Instance).Invoke(fight, new object[] { false });
+            yield return new WaitForSecondsRealtime(.25f);
+            Assert.That(pages, Is.Empty, "A new encounter must not show the last battle's log.");
+        }
+
+        [TestCase("时序回流", RetroPassive.Rewind, "能量")]
+        [TestCase("乘胜追击", RetroPassive.Pursuit, "追一击")]
+        [TestCase("月蚀催毒", RetroPassive.MoonVenom, "毒")]
+        [TestCase("灵辉分饮", RetroPassive.SharePotion, "分两人")]
+        [TestCase("毒花回春", RetroPassive.Nectar, "花")]
+        public void SpecialtiesShareOneVisibleCueAndOneSpokenLine(string action, RetroPassive expected, string subject)
+        {
+            var filter = Presentation("RetroProcs").GetMethod("SpecialtyOf", Hidden);
+            var voiceType = Presentation("BattleCommentary");
+            var voice = Activator.CreateInstance(voiceType, true);
+            foreach (var cue in new[]
+            {
+                new BattleEvent(1, BattleEventKind.Effect, "a", "b", action,
+                    actionKind: expected == RetroPassive.Nectar ? ActionKind.Heal : ActionKind.Attack, amount: 2, targetHealth: 5),
+                new BattleEvent(1, BattleEventKind.Defeated, "a", "b", action),
+                new BattleEvent(1, BattleEventKind.Effect, "a", "b", action, detail: "状态未生效")
+            })
+            {
+                Assert.AreEqual(cue.TargetHealth == 5 ? expected : RetroPassive.None, filter.Invoke(null, new object[] { cue }));
+                if (cue.TargetHealth != 5) continue;
+                voiceType.GetMethod("Observe").Invoke(voice, new object[] {
+                    cue, "甲", "乙", true, expected is not (RetroPassive.MoonVenom or RetroPassive.Pursuit), 8, 0, null, 3d, SkillEffect.None });
+                voiceType.GetMethod("Advance").Invoke(voice, new object[] { 3d });
+                Assert.That((string)voiceType.GetProperty("Text").GetValue(voice), Does.Contain(subject));
+            }
+        }
+
+        [TestCase(true, false, "Explain")]
+        [TestCase(false, true, "Warn")]
+        [TestCase(true, true, "Explain")]
+        public void CommentaryRecognisesTheCasterRegardlessOfTarget(bool partyActor, bool partyTarget, string expected)
+        {
+            var t = Presentation("BattleCommentary");
+            var voice = Activator.CreateInstance(t, true);
+            var cue = new BattleEvent(1, BattleEventKind.Action, "caster", "target", "闪电鞭",
+                actorEnergy: new BattleEnergy(2, 1), skillBookId: "test-book");
+            t.GetMethod("Observe").Invoke(voice, new object[] {
+                cue, "甲", "乙", partyActor, partyTarget, 8, 0, null, 3d, SkillEffect.LightningWhip });
+            t.GetMethod("Advance").Invoke(voice, new object[] { 3d });
+            Assert.AreEqual(expected, t.GetProperty("Mood").GetValue(voice).ToString());
+            Assert.That(t.GetProperty("Text").GetValue(voice).ToString(), Does.Contain("闪电鞭"));
+        }
+
+        [Test]
+        public void BattleLogKeepsWholePhrasesAfterTheBubbleFades()
+        {
+            var voiceType = Presentation("BattleCommentary");
+            var voice = Activator.CreateInstance(voiceType, true);
+            var advance = voiceType.GetMethod("Advance");
+            var text = voiceType.GetProperty("Text");
+            var spoken = (IList)voiceType.GetProperty("Spoken", Instance).GetValue(voice);
+            var screen = Activator.CreateInstance(Presentation("RetroScreen"), true);
+            var canvas = Activator.CreateInstance(Presentation("NesCanvas"), true);
+            var draw = screen.GetType().GetMethod("DrawLog", Instance);
+            screen.GetType().GetMethod("BindLog", Instance).Invoke(screen, new object[] { spoken });
+            var pages = (IList)Field(screen, "logPages");
+            voiceType.GetMethod("Opening").Invoke(voice, new object[] { "赤月猎王", 0d });
+            var opening = (string)text.GetValue(voice);
+            Assert.That(opening, Does.Contain("猎王"));
+            advance.Invoke(voice, new object[] { 8d });
+            Assert.That(text.GetValue(voice), Is.Null);
+            draw.Invoke(screen, new[] { canvas, 8f });
+            Assert.That(string.Concat((string[])Field(pages[0], "Item1")), Is.EqualTo(opening));
+
+            var cue = new BattleEvent(1, BattleEventKind.Action, "boss", "ally", "血月狂猎");
+            voiceType.GetMethod("Observe").Invoke(voice, new object[] {
+                cue, "赤月猎王", "天弓", false, true, 10, 0, null, 9d, SkillEffect.None });
+            Assert.That(spoken.Count, Is.EqualTo(1), "A pending line has not been spoken yet.");
+            advance.Invoke(voice, new object[] { 9d });
+            draw.Invoke(screen, new[] { canvas, 9f });
+            Assert.That(string.Concat((string[])Field(pages[1], "Item1")), Is.EqualTo(text.GetValue(voice)));
+            voiceType.GetMethod("Result").Invoke(voice, new object[] { BattleOutcome.Victory, 10d });
+            draw.Invoke(screen, new[] { canvas, 10f });
+            Assert.That(pages.Count, Is.EqualTo(3));
+            Assert.That(string.Concat((string[])Field(pages[2], "Item1")), Does.Contain("猎王倒了"));
+        }
 
         [UnityTest]
         public IEnumerator TavernHandsStaySeparateFromNotesAndCommandsInRetroMode()
@@ -484,7 +774,7 @@ namespace RaidPartyManager.Tests
                 RaidPartyManager.Run.MemberView Guard() => party.Members.Single(m => m.Id == "guard");
                 yield return Click(root.Q("edit-item-" + items[0].Id).parent.name);
                 Assert.That(Guard().EquipmentIds[0], Is.Null);
-                Assert.That(Field(Screen, "loadoutHint"), Is.EqualTo("请选择装备槽"));
+                Assert.That(Field(Screen, "loadoutHint"), Is.EqualTo("选装备槽"));
                 Key(overlay, KeyCode.Z);
                 yield return new WaitForSecondsRealtime(.2f);
                 Assert.That(Field(Screen, "loadoutHint"), Is.Null);
@@ -522,7 +812,7 @@ namespace RaidPartyManager.Tests
                 yield return Click("loadout-member-2");
                 Assert.That(Field(Screen, "loadoutHint"), Is.Null);
                 yield return Click("skill-slot-0");
-                Assert.That(Field(Screen, "loadoutHint"), Is.EqualTo("请选择技能书"));
+                Assert.That(Field(Screen, "loadoutHint"), Is.EqualTo("选技能书"));
                 var mageBook = party.SkillBooks.Take(16).First(b => party.CanLearnSkill("mage", 0, b.Id));
                 yield return Click(root.Q("edit-book-" + mageBook.Id).parent.name);
                 Assert.That(party.Members.Single(m => m.Id == "mage").LearnedSkills[0], Is.SameAs(mageBook.Definition));
@@ -535,7 +825,7 @@ namespace RaidPartyManager.Tests
             var rows = Rows;
             var signs = rows.Where(r => Name(r)?.StartsWith("route-choice-") == true).ToArray();
             Assert.That(signs, Is.Not.Empty);
-            Assert.That(signs.All(r => Label(r).StartsWith("向前·")), Is.True);
+            Assert.That(signs.Select(Label), Is.EqualTo(new[] { "普通战" }));
             Assert.That(Array.IndexOf(rows, signs.Last()) + 1, Is.EqualTo(Array.FindIndex(rows, r => Label(r) == "队伍编辑")));
         }
 
@@ -551,7 +841,7 @@ namespace RaidPartyManager.Tests
                 var overlay = root.panel.visualTree.Q("retro-screen");
                 Choose(overlay, "route-choice-0");
                 yield return new WaitForSecondsRealtime(.2f);
-                Assert.That(Label(Field(Screen, "townExit")), Is.EqualTo("向前·宝箱"));
+                Assert.That(Label(Field(Screen, "townExit")), Is.EqualTo("宝箱"));
                 Assert.That(Field(Screen, "exitYes"), Is.False);
                 Key(overlay, KeyCode.Q);
                 Assert.That(Field(Screen, "townExit"), Is.Null);
@@ -737,7 +1027,7 @@ namespace RaidPartyManager.Tests
             yield return DirectLoad("EventSelect");
         }
 
-        internal static IEnumerator CheckCampFormation(VisualElement root, int firstItem)
+        internal static IEnumerator CheckCampFormation(VisualElement root, int firstItem, MemberView reserve)
         {
             int? before = PlayerPrefs.HasKey(Pref) ? PlayerPrefs.GetInt(Pref) : null;
             try
@@ -760,6 +1050,15 @@ namespace RaidPartyManager.Tests
                 Assert.That(colors.Distinct().Count(), Is.EqualTo(3));
                 Assert.That(Rows.Where(r => Kind(r) == "portrait").Select(Seat), Is.EquivalentTo(seats));
 
+                // A gap in the front line must not turn the first reserve into slot 3.
+                int origin = (int)Field(Screen, "index");
+                for (int i = 0; i < 3 && Seat(Rows[(int)Field(Screen, "index")]) != seats[2]; i++)
+                    Key(overlay, KeyCode.S);
+                Assert.AreEqual("edit-member-" + reserve.Id, Name(Rows[(int)Field(Screen, "index")]));
+                var archive = ReadCurrentAndReturn(overlay);
+                Assert.That((string)Field(archive[0], "Name"), Is.EqualTo(reserve.Character.Name));
+                for (int i = 0; i < 3 && (int)Field(Screen, "index") != origin; i++) Key(overlay, KeyCode.W);
+                Assert.AreEqual(origin, Field(Screen, "index"));
                 Key(overlay, KeyCode.Z);
                 yield return new WaitForSecondsRealtime(.25f);
                 Assert.That(Rows.Where(r => (string)Field(r, "section") == "member-tabs").Select(Seat).Take(3),
@@ -929,6 +1228,10 @@ namespace RaidPartyManager.Tests
                     Choose(overlay, "fuse-item-" + recipeBook.Id);
                     yield return new WaitForSecondsRealtime(.16f);
                     Assert.That((string)Field(Screen, "lastText"), Does.Contain(recipeBook.WithQuality(ItemQuality.Gold).Description));
+                    var reference = ReadCurrentAndReturn(overlay);
+                    var goldBook = recipeBook.WithQuality(ItemQuality.Gold);
+                    Assert.That(Field(reference[0], "Name"), Is.EqualTo(goldBook.Name));
+                    Assert.That((string)Field(reference[0], "Body"), Does.Contain(goldBook.Description));
                     Assert.That(Rows.Count(r => (bool)Field(r, "selected")), Is.EqualTo(2));
                     Assert.That(Label(Rows.Single(r => Name(r) == "shop-confirm-fusion")), Does.Contain("40"));
                     FocusRow(overlay, "shop-confirm-fusion");
@@ -981,6 +1284,96 @@ namespace RaidPartyManager.Tests
             }
             Key(overlay, KeyCode.X);
             yield return DirectLoad("Town");
+        }
+
+        [UnityTest]
+        public IEnumerator ManualDepartureAndFirstFacilitiesHaveNoTutorialGate()
+        {
+            var flow = Presentation("AdventureFlow");
+            var path = flow.GetField("checkpointPathOverride", Hidden);
+            object previousPath = path.GetValue(null);
+            string temp = System.IO.Path.Combine(Application.temporaryCachePath, Guid.NewGuid() + ".json");
+            path.SetValue(null, temp);
+            try
+            {
+                flow.GetMethod("Reset", Hidden).Invoke(null, null);
+                Mode.SetValue(null, true);
+                yield return SceneManager.LoadSceneAsync("EventSelect");
+                var hub = Object.FindAnyObjectByType<AdventureEventHub>();
+                var data = ((AdventureContentAsset)Field(hub, "assets")).EncounterAsset.ToData(retro: true);
+                var starters = data.CharacterCatalog.Where(c => c.RosterNumber > 0 && c.Stage == 1).Take(2).ToArray();
+                var run = (AdventureRun)flow.GetMethod("StartRoute", Hidden).Invoke(null, new object[] { data, starters, null });
+                typeof(AdventureEventHub).GetMethod("ShowRun", Instance).Invoke(hub, new object[] { false });
+                yield return new WaitForSecondsRealtime(.75f);
+                var guide = Presentation("FirstRunGuide");
+                Assert.IsTrue((bool)guide.GetMethod("AtDeparture", Hidden).Invoke(null, new object[] { run.Party }));
+                Assert.That(Rows.Select(Name), Does.Contain("route-choice-0").And.Contain("event-party-editor")
+                    .And.Not.Contain("skip-departure-guide"));
+                Assert.IsNull(hub.GetComponent<UIDocument>().rootVisualElement.Q("departure-guide"));
+                var facility = new VisualElement();
+                foreach (var name in new[] { "Town", "Camp" })
+                {
+                    object step = Enum.Parse(Presentation("GuideStep"), name);
+                    guide.GetMethod("ShowFacility", Hidden).Invoke(null,
+                        new object[] { facility, run, step, Array.Empty<(VisualElement, string)>() });
+                    Assert.AreEqual(0, facility.childCount, name);
+                }
+            }
+            finally
+            {
+                flow.GetMethod("Reset", Hidden).Invoke(null, null);
+                path.SetValue(null, previousPath);
+                PlayerPrefs.DeleteKey("RaidPartyManager.Guide.v1:" + temp);
+                System.IO.File.Delete(temp);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator NamedRouteSignOpensItsAdvertisedFreeChoiceWithoutAFarewell()
+        {
+            var flow = Presentation("AdventureFlow");
+            var path = flow.GetField("checkpointPathOverride", Hidden);
+            object previousPath = path.GetValue(null);
+            string temp = System.IO.Path.Combine(Application.temporaryCachePath, Guid.NewGuid() + ".json");
+            path.SetValue(null, temp);
+            try
+            {
+                flow.GetMethod("Reset", Hidden).Invoke(null, null);
+                Mode.SetValue(null, true);
+                yield return SceneManager.LoadSceneAsync("EventSelect");
+                var hub = Object.FindAnyObjectByType<AdventureEventHub>();
+                var data = ((AdventureContentAsset)Field(hub, "assets")).EncounterAsset.ToData(retro: true);
+                var starters = data.CharacterCatalog.Where(c => c.RosterNumber > 0 && c.Stage == 1).Take(2).ToArray();
+                var start = (AdventureRun)flow.GetMethod("CreateRun", Hidden)
+                    .Invoke(null, new object[] { data, starters, false, new System.Random(5), null });
+                var state = start.CaptureProgressCheckpoint();
+                state.Stage = 2;
+                state.Options = new[] { NodeKind.NormalBattle, NodeKind.Event };
+                state.Nodes[1].AdvertisedStoryPlusOne = (int)AdventureEventKind.FoundCoins + 1;
+                var run = AdventureRun.RestoreCheckpoint(state, data.CharacterCatalog, data.StartingEquipment.Concat(data.SkillBooks),
+                    contractsEnabled: false, retro: true);
+                flow.GetField("route", Hidden).SetValue(null, run);
+                typeof(AdventureEventHub).GetMethod("ShowRun", Instance).Invoke(hub, new object[] { false });
+                var overlay = hub.GetComponent<UIDocument>().rootVisualElement.panel.visualTree.Q("retro-screen");
+                yield return new WaitForSecondsRealtime(.75f);
+                Assert.That(Label(Rows[1]), Does.Contain("海鸥"));
+                // This goes through the actual stale command guard, not a direct route call.
+                Key(overlay, KeyCode.Alpha2);
+                yield return new WaitForSecondsRealtime(.8f);
+                Assert.AreEqual(AdventureEventKind.FoundCoins, run.Current?.Event);
+                CollectionAssert.IsSubsetOf(new[] { "event-collect-coins", "event-return-purse" }, Rows.Select(Name));
+                Assert.That(Rows.Select(Name), Does.Not.Contain("decline-event"));
+                Key(overlay, KeyCode.Alpha2);
+                yield return new WaitForSecondsRealtime(.75f);
+                Assert.That(run.CourierStatus, Does.Contain("海鸥"));
+            }
+            finally
+            {
+                flow.GetMethod("Reset", Hidden).Invoke(null, null);
+                path.SetValue(null, previousPath);
+                PlayerPrefs.DeleteKey("RaidPartyManager.Guide.v1:" + temp);
+                System.IO.File.Delete(temp);
+            }
         }
 
         private static IEnumerator DirectLoad(string scene)
@@ -1046,6 +1439,11 @@ namespace RaidPartyManager.Tests
                 if (entry == "market-list-open")
                 {
                     Assert.That(Kind(Rows[(int)Field(Screen, "index")]), Is.EqualTo("candidate"));
+                    var who = (CharacterDefinition)Field(Rows[(int)Field(Screen, "index")], "applicant");
+                    Assert.NotNull(who);
+                    var notes = ReadCurrentAndReturn(overlay);
+                    Assert.That(notes.Cast<object>().Any(t => (string)Field(t, "Tag") == "性格"), Is.True);
+                    Assert.That(notes.Cast<object>().Any(t => (string)Field(t, "Name") == who.Name), Is.True);
                     Key(overlay, KeyCode.Z);
                     yield return new WaitForSecondsRealtime(.16f);
                     Assert.That(Rows.Select(Name), Does.Contain("confirm-market-recruit"));

@@ -27,7 +27,7 @@ namespace RaidPartyManager.Presentation
         {
             root = GetComponent<UIDocument>().rootVisualElement;
             PrototypeStyle.ApplySystemFont(root, out localFont, out localFontAsset);
-            content = encounter.ToData();
+            content = encounter.ForPlay();
             adventure = AdventureFlow.ForScene("Camp");
             standalone = adventure == null;
             run = adventure?.Party ?? BattlePrototype.GetPlaySession(content);

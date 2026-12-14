@@ -96,19 +96,20 @@ namespace RaidPartyManager.Presentation
             titleTexture = Resources.Load<Texture2D>("Codex/CodexTitle");
             ribbonTexture = Resources.Load<Texture2D>("Codex/CodexBookmark");
             frameSourceWidth = Art("CodexFrame")?.width ?? 900;
-            numbers = catalog != null ? new Dictionary<string, int>(catalog.StableNumbers()) : new Dictionary<string, int>();
+            bool retro = RetroMode.Enabled;
+            numbers = catalog != null ? new Dictionary<string, int>(catalog.StableNumbers(retro)) : new Dictionary<string, int>();
             if (catalog != null)
             {
-                foreach (var entry in catalog.Entries(CharacterCodexProgress.Characters)
+                foreach (var entry in catalog.Entries(CharacterCodexProgress.Characters, retro)
                     .OrderBy(entry => entry.IsEnemy).ThenBy(entry => entry.Character.RosterNumber)
                     .ThenBy(entry => entry.Region).ThenBy(entry => entry.Character.Rank).ThenBy(entry => entry.Character.Name))
                     leaves.Add((entry.IsEnemy ? Chapter.Enemies : Chapter.Characters, entry.Character.Id, entry.Character.Name, entry, null));
-                foreach (var entry in catalog.Items(CharacterCodexProgress.Items)
+                foreach (var entry in catalog.Items(CharacterCodexProgress.Items, retro)
                     .OrderBy(entry => entry.Item is SkillBookDefinition).ThenBy(entry => entry.Item.Tier).ThenBy(entry => entry.Item.Name))
                     leaves.Add((entry.Item is SkillBookDefinition ? Chapter.Skills : Chapter.Equipment, entry.Item.Id, entry.Item.Name, null, entry));
                 totals[(int)Chapter.Characters] = catalog.TotalCharacters;
                 totals[(int)Chapter.Enemies] = catalog.TotalEnemies;
-                totals[(int)Chapter.Equipment] = catalog.TotalEquipment;
+                totals[(int)Chapter.Equipment] = catalog.TotalEquipment + (retro ? RetroBalance.Additions.Count : 0);
                 totals[(int)Chapter.Skills] = catalog.TotalSkills;
                 grandTotal = totals.Sum();
             }

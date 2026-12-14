@@ -76,7 +76,7 @@ namespace RaidPartyManager.Presentation
         private void ShowMainMenu()
         {
             root.style.backgroundColor = PrototypeStyle.Background;
-            var content = menuEncounter != null ? menuEncounter.ToData() : null;
+            var content = menuEncounter != null ? menuEncounter.ForPlay() : null;
             var company = AdventureFlow.MenuCompany();
             CharacterCodexProgress.RecordIds(company.Members);
             var cast = company.Members?.Length > 0 ? company.Members :

@@ -125,7 +125,8 @@ namespace RaidPartyManager.Tests
             run.Party.AddEquipment(item);
             Press(Root<AdventureEventHub>(), "inspect-node-Camp");
             yield return WaitScene("Camp");
-            yield return RetroModeTests.CheckCampFormation(Root<CampPrototype>(), first);
+            yield return RetroModeTests.CheckCampFormation(Root<CampPrototype>(), first,
+                run.Party.Members.Single(m => !m.Position.HasValue));
         }
 
         private IEnumerator OpenMenu()
@@ -446,7 +447,10 @@ namespace RaidPartyManager.Tests
             var motes = Object.FindObjectsByType<SpriteRenderer>(FindObjectsSortMode.None)
                 .Where(mote => mote.name.StartsWith("超级粒子") && mote.enabled).ToArray();
             Assert.That(motes.Length, Is.EqualTo(4));
-            Assert.That(motes.All(mote => mote.sprite.texture.name == terminal.Id), Is.True);
+            // The ink shader retains the original ID and adds a suffix. With no GPU
+            // available the same atlas is used directly.
+            Assert.That(motes.Select(mote => mote.sprite.texture.name).Distinct().Single(),
+                Is.EqualTo(terminal.Id + " (Miniature)").Or.EqualTo(terminal.Id));
             var position = motes[0].transform.localPosition;
             yield return null;
             Assert.That(motes[0].transform.localPosition, Is.Not.EqualTo(position));
@@ -2191,8 +2195,14 @@ namespace RaidPartyManager.Tests
             Assert.That(root.Q<Button>("leave-companion-" + id).enabledInHierarchy, Is.False);
             var supplies = run.Party.Inventory.GroupBy(item => item.Definition.Id).ToArray();
             var books = run.Party.SkillBooks.GroupBy(item => item.Definition.Id).ToArray();
-            Assert.That(supplies.Length, Is.EqualTo(51));
-            Assert.That(books.Length, Is.EqualTo(30));
+            var content = ((AdventureContentAsset)typeof(AdventureEventHub).GetField("assets", Private)
+                .GetValue(Object.FindAnyObjectByType<AdventureEventHub>())).Encounter;
+            var catalogue = content.StartingEquipment.Concat(content.SkillBooks).Append(content.VictoryReward)
+                .Where(item => item != null && !item.BossExclusive);
+            Assert.That(supplies.Select(g => g.Key), Is.EquivalentTo(catalogue
+                .Where(item => item is not SkillBookDefinition).Select(item => item.Id).Distinct()));
+            Assert.That(books.Select(g => g.Key), Is.EquivalentTo(catalogue.OfType<SkillBookDefinition>()
+                .Select(item => item.Id).Distinct()));
             Assert.That(supplies.Select(group => group.Count()), Is.All.EqualTo(4));
             Assert.That(books.Select(group => group.Count()), Is.All.EqualTo(4));
             Press(root, "back-party-editor");
@@ -2398,7 +2408,12 @@ namespace RaidPartyManager.Tests
             Assert.That(strip.Q<Image>().image.name, Is.EqualTo("MistboundPromenade"));
             float scrollBefore = strip.style.translate.value.x.value;
             var firstCel = sprite.sourceRect;
-            yield return new WaitForSecondsRealtime(.23f);
+            // A slow first layout can land on the same cel after a whole walk cycle.
+            // Observe both changes as the panel ticks instead of sampling a single instant.
+            float walkDeadline = Time.realtimeSinceStartup + 1.3f;
+            while ((sprite.sourceRect == firstCel || strip.style.translate.value.x.value >= scrollBefore) &&
+                   Time.realtimeSinceStartup < walkDeadline)
+                yield return null;
             Assert.That(strip.style.translate.value.x.value, Is.LessThan(scrollBefore));
             Assert.That(sprite.sourceRect, Is.Not.EqualTo(firstCel));
             Press(menu, "open-route");
@@ -3697,7 +3712,8 @@ namespace RaidPartyManager.Tests
                     var stop = (RouteStop)choices[i].userData;
                     Assert.That(choices[i].text, Is.Empty);
                     Assert.That(choices[i].Q<Label>(), Is.Null);
-                    Assert.That(choices[i].tooltip, Is.Null.Or.Empty);
+                    string caption = (string)Flow.GetMethod("NodeName", PrivateStatic).Invoke(null, new object[] { kinds[i] });
+                    Assert.That(choices[i].tooltip, Is.EqualTo((choices.Count > 1 && i == 0 ? "向左 · " : "向右 · ") + caption));
                     Assert.That(stop.Number, Is.EqualTo(stage));
                     Assert.That(stop.Kind, Is.EqualTo(kinds[i]));
                     string direction = choices.Count > 1 && i == 0 ? "Left arrow" : "Right arrow";

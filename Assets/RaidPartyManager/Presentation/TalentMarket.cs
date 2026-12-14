@@ -34,11 +34,11 @@ namespace RaidPartyManager.Presentation
             run = AdventureFlow.TownFacilityRun(assets, "TalentMarket");
             var candidates = run.Current.Recruits.Where(c => c.CanSuperTrain || run.Party.Members.All(m => m.Character.Id != c.Id)).ToArray();
             CharacterCodexProgress.Record(candidates);
-            stage = new TalentMarketStage(transform, root, stageArt, candidates, assets.Encounter, run.InGraveyard, run.InCapital);
+            stage = new TalentMarketStage(transform, root, stageArt, candidates, assets.ForPlay(), run.InGraveyard, run.InCapital);
             returnRequested = false;
             root.style.backgroundColor = Color.clear;
             marketTargets = new (Button Entry, Label Price)[candidates.Length];
-            topBar = new RunTopBar(root, run.Party, assets.Encounter, () => topBar.EditParty(topBar.Refresh), "open-market-editor");
+            topBar = new RunTopBar(root, run.Party, assets.ForPlay(), () => topBar.EditParty(topBar.Refresh), "open-market-editor");
             RunTopBar.PlaceAtTop(root, topBar);
             BuildMarket(candidates);
         }
@@ -180,6 +180,7 @@ namespace RaidPartyManager.Presentation
                         return true;
                     }
                 });
+                RetroCommands.InspectApplicant(entry, c, trait);
                 RetroCommands.Describe(entry, details,
                     tone: isSpecial ? "special" : null, caption: c.Name,
                     badge: isSpecial ? $"{special} · {signingPrice} 金币" : $"{signingPrice} 金币");

@@ -353,7 +353,7 @@ namespace RaidPartyManager.Presentation
             }
             if (kind == AdventureEventKind.SoulWard)
             {
-                SyncPatients(run, assets.Encounter, false);
+                SyncPatients(run, assets.ForPlay(), false);
                 return;
             }
             if (kind == AdventureEventKind.TidePact)
@@ -398,7 +398,7 @@ namespace RaidPartyManager.Presentation
             if (!atTable) return;
             BuildTable(lab);
             if (!lab) { BuildHats(assets.Hat); return; }
-            var content = assets.Encounter;
+            var content = assets.ForPlay();
             for (int i = 0; i < visit.Potions.Count; i++)
             {
                 var bottle = Table + new Vector3((i-1)*.91f, .32f, -.14f);

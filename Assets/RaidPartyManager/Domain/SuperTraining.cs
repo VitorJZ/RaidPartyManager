@@ -53,11 +53,12 @@ namespace RaidPartyManager.Domain
                 CharacterTrait.RottenBloom => "敌人攻击后，攻击者获得4层中毒。中毒的单位倒下时，将其剩余的中毒层数转移给离它最近的敌人。若距离相同，随机选择1名。",
                 CharacterTrait.GravePollen => "敌人攻击后，攻击者获得4层中毒。",
                 _ when source.Id == "VoidWeaver" => "普攻造成4段伤害，其中2段为物理伤害，2段为魔法伤害。",
-                _ => source.TraitText
+                _ => source.CoreTraitText
             };
             return new CharacterDefinition(source.Id, "超级" + source.Name, source.Profession, source.Personality,
                 stats, source.ActionInterval, attack, source.Skill, source.RosterNumber, 3, source.Reach,
-                source.Trait, power, text, positionSlots: source.PositionSlots, innateSpells: source.InnateSpells);
+                source.Trait, power, text, positionSlots: source.PositionSlots, innateSpells: source.InnateSpells,
+                specialty: source.Specialty);
         }
     }
 }

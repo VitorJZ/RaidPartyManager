@@ -57,11 +57,14 @@ namespace RaidPartyManager.Domain
         public int PhaseThresholdPercent { get; }
         public int PhaseAttackBonus { get; }
         public CharacterDefinition Reinforcement { get; }
+        public bool RetroHunt { get; }
 
         public EnemyBehaviorDefinition(IEnumerable<EnemyActionDefinition> actions, int openingShield = 0,
-            int phaseThresholdPercent = 0, int phaseAttackBonus = 0, CharacterDefinition reinforcement = null)
+            int phaseThresholdPercent = 0, int phaseAttackBonus = 0, CharacterDefinition reinforcement = null,
+            bool retroHunt = false)
         {
             var entries = actions?.ToArray() ?? Array.Empty<EnemyActionDefinition>();
+            RetroHunt = retroHunt;
             if (entries.Length == 0 || entries.Any(action => action == null) || openingShield < 0 ||
                 phaseThresholdPercent < 0 || phaseThresholdPercent > 100 || phaseAttackBonus < 0 ||
                 entries.Sum(action => (long)action.Weight) > int.MaxValue ||

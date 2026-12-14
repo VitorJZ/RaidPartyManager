@@ -38,6 +38,8 @@ namespace RaidPartyManager.Presentation
             if (button == null) return;
             var id = button.name ?? "";
             var cue = UiConfirm;
+            // The direct-departure option leads straight into the battle pickup.
+            if (RetroMode.Enabled && button.enabledInHierarchy && id.StartsWith("equip-opening-")) return;
             if (!button.enabledInHierarchy) cue = UiRestricted;
             else if (id.StartsWith("close-") || id.StartsWith("return-") || id.StartsWith("back-") ||
                 id.StartsWith("cancel-") || id == "auction-floor") cue = UiCancel;

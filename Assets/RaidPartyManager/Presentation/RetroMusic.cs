@@ -4,7 +4,7 @@ using UnityEngine;
 namespace RaidPartyManager.Presentation
 {
     // Offline four-voice tracker. GameAudio owns both the clip and its lifetime.
-    internal static class RetroMusic
+    internal static partial class RetroMusic
     {
         private const int Rate = 22050;
         private enum Feel
@@ -57,6 +57,7 @@ namespace RaidPartyManager.Presentation
 
         private static Score Scene(string region, string setting)
         {
+            if (setting == "Elite") return Elite(region);
             if (setting == "MainMenu")
                 return new(60, 124, Major, Feel.March,
                     "1/3-5-8-9a 5/9-5--.35 6/6-856-3- 4/4-3-2-12 " +
@@ -179,6 +180,16 @@ namespace RaidPartyManager.Presentation
         // into a shared regional battle loop.
         private static Score Boss(string id) => id switch
         {
+            BrokenCrown => new(62, 184, Minor, Feel.Rush,
+                "1/8.88853. 7/9.99975. 4/b.864.68 V/s-5.25s5 " +
+                "1/a-8.5835 6/8-6.3686 2/9-642.46 V/s-52s.25 " +
+                "4/b.a89.64 5/9.752.57 6/a.863.68 7/975.2579 " +
+                "1/35a.8531 4/46b.8641 2/469.8642 V/5.s.952s"),
+            SeveredTwins => new(62, 168, Dorian, Feel.Raid,
+                "1/8..53585 4/b..64686 7/9..72579 3/a..75357 " +
+                "6/8.368a8. 4/b.468b8. 2/9.24696. V/5.25s95. " +
+                "1/13.58a8. 7/25.7975. 6/36.8a86. 4/46.8b86. " +
+                "3/a..7535. 4/b..8646. 2/9..6424. V/s.52.s52"),
             "EnemyBlockadeAdmiral" => new(60, 148, Dorian, Feel.March,
                 "1/1-1.5-58 4/6-6.4--6 1/5-3.1-35 7/2-7-5-2. " +
                 "1/8-8.5-8a 4/b-a98-6- 2/4-4.6-98 V/s-5-2--5 " +
@@ -293,15 +304,15 @@ namespace RaidPartyManager.Presentation
         internal static AudioClip Compose(string region, string setting, string bossId)
         {
             bool boss = !string.IsNullOrEmpty(bossId);
-            var score = boss ? Boss(bossId) : Scene(region, setting);
-            var samples = Render(score);
+            var score = boss ? Boss(bossId) : Bridge(Scene(region, setting), setting);
+            var samples = Render(score, region, setting, bossId);
             var clip = AudioClip.Create("FC-" + (boss ? bossId : region + "-" + setting),
                 samples.Length, 1, Rate, false);
             clip.SetData(samples, 0);
             return clip;
         }
 
-        private static float[] Render(Score score)
+        private static float[] Render(Score score, string region, string setting, string boss)
         {
             // Numbers select successive chord tones. A rest leaves the other
             // channels space for the tune. Only the four monophonic parts mix.
@@ -340,13 +351,14 @@ namespace RaidPartyManager.Presentation
             int beats = reply.Length;
             int stride = beats + 3;
             int step = (Rate * 30 + score.Bpm / 2) / score.Bpm;
-            int swing = score.Style == Feel.Sway ? step / 6 : 0;
+            int swing = score.Style == Feel.Sway || (setting == "Tavern" && beats == 8 && boss == null) ? step / 6 : 0;
             int count = (score.Bars.Length + 1) / stride;
             var samples = new float[count * beats * step];
             int noise = 1;
             int At(int i) => i * step + (i & 1) * swing;
             for (int bar = 0; bar < count; bar++)
             {
+                var part = Arrange(region, setting, boss, bar, lead, reply, bass, drums);
                 int offset = bar * stride;
                 bool dominant = score.Bars[offset] == 'V';
                 int root = dominant ? 5 : score.Bars[offset] - '0';
@@ -373,31 +385,36 @@ namespace RaidPartyManager.Presentation
                         int pitch = key == 's' ? score.Root + 11 : score.Pitch("lmn123456789abc".IndexOf(key) - 2);
                         int length = At(until) - At(beat);
                         int gate = until > beat + 1 ? 97 : shortNotes ? 68 : fast ? 88 : 93;
-                        float gain = drums[beat] == 'k' || (beat & 1) == 0 ? .242f : .215f;
-                        Tone(samples, where, length * gate / 100, pitch, lead,
-                            gain * (quiet ? .82f : lead == Pipe ? 1.22f : 1f), shortNotes ? .38f : .66f);
+                        float gain = part.Drums[beat] == 'k' || (beat & 1) == 0 ? .242f : .215f;
+                        var voice = part.Alternate != null && beat >= beats / 2 ? part.Alternate : part.Voice;
+                        bool plucked = shortNotes || part.Staccato;
+                        int duration = length * (part.Staccato ? Math.Min(gate, 56) : gate) / 100;
+                        Tone(samples, where, duration, pitch + part.Octave, voice,
+                            gain * (quiet ? .82f : voice == Pipe ? 1.16f : 1f), plucked ? .38f : .66f,
+                            slide: part.Bend && length > step);
                     }
-                    if (reply[beat] >= '0')
+                    if (part.Reply[beat] >= '0')
                     {
                         int until = beat + 1;
-                        while (until < beats && reply[until] == '-') until++;
-                        int pitch = arpPitch + Chord(reply[beat] - '0');
+                        while (until < beats && part.Reply[until] == '-') until++;
+                        int pitch = arpPitch + Chord(part.Reply[beat] - '0') + part.ReplyOctave;
                         float gain = (key is '.' or '-') ? .127f : .095f;
-                        Tone(samples, where, (At(until) - At(beat)) * 9 / 10, pitch, lead == Reed ? Pluck : Reed,
+                        Tone(samples, where, (At(until) - At(beat)) * 9 / 10, pitch, part.Voice == Reed ? Pluck : Reed,
                             gain * energy, quiet ? .33f : .44f);
                     }
-                    if (bass[beat] >= '0')
+                    if (part.Bass[beat] >= '0')
                     {
                         int until = beat + 1;
-                        while (until < beats && bass[until] == '-') until++;
-                        int pitch = bassPitch + Chord(bass[beat] - '0');
+                        while (until < beats && part.Bass[until] == '-') until++;
+                        int pitch = bassPitch + Chord(part.Bass[beat] - '0');
                         Tone(samples, where, (At(until) - At(beat)) * 95 / 100, pitch, Bass,
-                            quiet ? .135f : .18f, .87f, drums[beat] == 'k');
+                            quiet ? .135f : .18f, .87f, part.Drums[beat] == 'k');
                     }
-                    char drum = drums[beat];
-                    bool fill = fast && (bar & 3) == 3 && beat >= beats - 2;
+                    char drum = part.Drums[beat];
+                    bool fill = (fast || part.Roll) && (bar & 3) == 3 && beat >= beats - 2;
                     if (drum != '.') Noise(samples, where, fill ? 's' : drum, energy, ref noise);
                     if (fill) Noise(samples, where + width / 2, beat == beats - 2 ? 's' : 'h', .65f, ref noise);
+                    else if (drum == 'g') Noise(samples, where + width / 2, 'k', .74f, ref noise);
                 }
             }
             return samples;
@@ -406,7 +423,7 @@ namespace RaidPartyManager.Presentation
         // Each note starts and ends at zero with a short ramp. All gates close
         // inside the final cell, so sample zero follows the tail without a click.
         private static void Tone(float[] pcm, int start, int length, int pitch, float[] wave,
-            float gain, float sustain, bool kick = false)
+            float gain, float sustain, bool kick = false, bool slide = false)
         {
             uint step = (uint)(4294967296.0 * 440 / Rate * Math.Pow(2, (pitch - 69) / 12.0));
             uint phase = 0;
@@ -416,6 +433,8 @@ namespace RaidPartyManager.Presentation
             float faded = gain * sustain;
             float rise = gain / attack, fall = (gain - faded) / decay, tail = faded / (release - 1);
             uint drop = kick ? step / 110 : 0;
+            // Slide a held note up a semitone, like an arpeggiator pitch command.
+            uint bend = slide ? step / 18 : 0;
             for (int i = 0; i < length; i++)
             {
                 float level = i < attack ? i * rise :
@@ -424,6 +443,7 @@ namespace RaidPartyManager.Presentation
                 pcm[start + i] += wave[phase >> 23] * level;
                 phase = unchecked(phase + step);
                 if (kick && i < 330) phase = unchecked(phase + drop * (uint)(330 - i));
+                if (slide && i < 1800) phase = unchecked(phase - bend / 1800 * (uint)(1800 - i));
             }
         }
 

@@ -34,7 +34,7 @@ namespace RaidPartyManager.Presentation
             town = new VisualElement { name = "town-content" };
             PrototypeStyle.Fill(town);
             root.Add(town);
-            topBar = new RunTopBar(root, run.Party, assets.Encounter, () => topBar.EditParty(Render), "open-town-editor");
+            topBar = new RunTopBar(root, run.Party, assets.ForPlay(), () => topBar.EditParty(Render), "open-town-editor");
             RunTopBar.PlaceAtTop(root, topBar);
             Render();
         }
@@ -55,7 +55,7 @@ namespace RaidPartyManager.Presentation
 
         private void Render()
         {
-            stage.ShowCompany(run.Party, assets.Encounter);
+            stage.ShowCompany(run.Party, assets.ForPlay());
             town.Clear();
             topBar.Refresh();
             var header = PrototypeStyle.Row();

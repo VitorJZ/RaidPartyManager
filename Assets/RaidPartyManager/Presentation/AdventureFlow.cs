@@ -22,7 +22,7 @@ namespace RaidPartyManager.Presentation
         private static string CheckpointPath => checkpointPathOverride ??
             Path.Combine(Application.persistentDataPath, "raid-adventure-v1.json");
         internal static string GuideKey => "RaidPartyManager.Guide.v1:" + CheckpointPath;
-        internal static SkillBookDefinition PracticeBook => routeArt.Encounter.SkillBooks.FirstOrDefault(book =>
+        internal static SkillBookDefinition PracticeBook => routeArt.ForPlay().SkillBooks.FirstOrDefault(book =>
             book.AvailableInRegularPool && book.Requirement == SkillRequirement.None && !book.SpendsAllEnergy && book.Cost == 1);
         private static string invalidatedPath;
         private static string InvalidatedSaveKey => "RaidPartyManager.InvalidatedSave:" + CheckpointPath;
@@ -62,7 +62,7 @@ namespace RaidPartyManager.Presentation
             {
                 if (reset || inspection == null)
                 {
-                    var content = assets.Encounter;
+                    var content = assets.ForPlay();
                     var random = new System.Random();
                     inspection = CreateRun(content, DrawInspectionParty(content, random), true, random);
                 }
@@ -70,7 +70,7 @@ namespace RaidPartyManager.Presentation
             else if (reset)
                 route = null;
             else if (route == null && HasSave)
-                route = LoadCheckpoint(assets.Encounter, out resumeMarket);
+                route = LoadCheckpoint(assets.ForPlay(), out resumeMarket);
 
             Active = inspectionMode ? inspection : route;
             destination = "EventSelect";
@@ -107,17 +107,18 @@ namespace RaidPartyManager.Presentation
             }).ToArray();
         }
 
-        internal static AdventureRun StartRoute(EncounterData content, IReadOnlyList<CharacterDefinition> selected)
+        internal static AdventureRun StartRoute(EncounterData content, IReadOnlyList<CharacterDefinition> selected,
+            RetroOpening opening = null)
         {
             if (selected.Count != 2 || selected[0].Id == selected[1].Id)
                 throw new ArgumentException("A new route needs two different starters.", nameof(selected));
 
-            FirstRunGuide.Remember(GuideStep.Started);
-            return Active = route = CreateRun(content, selected, false, new System.Random());
+            if (opening == null) FirstRunGuide.Remember(GuideStep.Started);
+            return Active = route = CreateRun(content, selected, false, new System.Random(), opening);
         }
 
         private static AdventureRun CreateRun(EncounterData content, IReadOnlyList<CharacterDefinition> starters,
-            bool inspectionMode, System.Random random)
+            bool inspectionMode, System.Random random, RetroOpening opening = null)
         {
             var members = starters.Select((character, index) => new PartyMemberStart(
                 "crew-" + (index + 1), character, index + 1, character.BaseStats.Health));
@@ -126,9 +127,15 @@ namespace RaidPartyManager.Presentation
                 ? gear.Where(item => item.AvailableInRegularPool && item.Price > 0 && item.Tier == 3).OrderBy(_ => random.Next()).Take(2)
                     .Concat(gear.Where(item => item.AvailableInRegularPool && item.Price > 0 && item.Tier == 2).OrderBy(_ => random.Next()).Take(2))
                 : gear.Where(item => !item.IsPotion && item.Tier is 1 or 2).OrderBy(_ => random.Next()).Take(2);
-            var party = new PartyRun(members, bag, ContractsEnabled);
+            // Resolve the original draw even for a preset. Choosing a loadout must
+            // not advance the route and trait random streams differently.
+            var rolled = bag.ToArray();
+            var party = new PartyRun(members, opening?.Items ?? rolled, ContractsEnabled);
             party.AddGold(100);
-            return new AdventureRun(party, content.CharacterCatalog, gear.Concat(content.SkillBooks), inspectionMode, random, foundingGrant: true);
+            var run = new AdventureRun(party, content.CharacterCatalog, gear.Concat(content.SkillBooks), inspectionMode, random,
+                foundingGrant: true, retro: content.Retro);
+            opening?.Equip(party);
+            return run;
         }
 
         private static AdventureCheckpoint ReadCheckpoint() =>
@@ -171,7 +178,7 @@ namespace RaidPartyManager.Presentation
                     .Append(content.VictoryReward).Where(item => item != null);
                 var beforeVisit = string.IsNullOrEmpty(saved?.BeforeVisitJson) ? null :
                     JsonUtility.FromJson<AdventureCheckpoint>(saved.BeforeVisitJson);
-                var restored = AdventureRun.RestoreCheckpoint(saved, content.CharacterCatalog, items, ContractsEnabled, beforeVisit);
+                var restored = AdventureRun.RestoreCheckpoint(saved, content.CharacterCatalog, items, ContractsEnabled, beforeVisit, content.Retro);
                 resumeMarket = saved.HasShopVisit && saved.ShopVisit.InTalentMarket && restored.Current?.Kind == NodeKind.Town;
                 return restored;
             }
@@ -514,8 +521,10 @@ namespace RaidPartyManager.Presentation
         internal static string EventName(AdventureEventKind kind) => CapitalStories.Contains(kind) ? CapitalStories.For(kind).Title : GraveStories.Contains(kind) ? GraveStories.Title(kind) : kind switch
         {
             AdventureEventKind.RecruitmentWheel => "天降招募转盘",
-            AdventureEventKind.GraveSeed => "温室里的种子", AdventureEventKind.TidePact => "潮汐之约", AdventureEventKind.Investor => "引资的创业者", AdventureEventKind.Ambush => "随机敌人",
-            AdventureEventKind.LostTraveler => "呼朋引伴", AdventureEventKind.FoundCoins => "捡到钱了",
+            AdventureEventKind.GraveSeed => "温室里的种子", AdventureEventKind.TidePact => "潮汐之约",
+            AdventureEventKind.Investor => RetroMode.Enabled ? "第一网鱼" : "引资的创业者",
+            AdventureEventKind.Ambush => RetroMode.Enabled ? "雾里一盏灯" : "随机敌人",
+            AdventureEventKind.LostTraveler => "呼朋引伴", AdventureEventKind.FoundCoins => RetroMode.Enabled ? "海鸥认得失主" : "捡到钱了",
             AdventureEventKind.HatTrick => "帽子戏法", AdventureEventKind.Forge => "锻造台",
             AdventureEventKind.LockedChest => "上锁的宝箱", AdventureEventKind.AscensionTrial => "升阶试炼", _ => "炼药师的小白鼠"
         };

@@ -46,7 +46,7 @@ namespace RaidPartyManager.Presentation
                 Describe();
                 GameAudio.Play(SoundCue.UiPageTurn, .40f);
             }
-            else if (Leaves > 1) Turn(delta);
+            else if (Combat || Leaves > 1) Turn(delta);
         }
 
         private static int Digit(KeyCode key)
@@ -92,13 +92,13 @@ namespace RaidPartyManager.Presentation
 
         private static string ShortName(DeskControl r)
         {
+            if (r.starter != null) return r.starter.Name;
             if (r.kind == "move") return "换位";
             if (r.element == "battle-speed") return "切换倍速";
             if (r.element == "open-character-loadout") return "装备技能";
             if (r.kind == "portrait")
                 return r.label.Replace("打开", "").Replace("的面板和背包", "");
             string label = r.label;
-            if (label.StartsWith("向前·", StringComparison.Ordinal)) label = label[3..].Trim();
             if (label.Length > 2 && label.StartsWith("购买", StringComparison.Ordinal)) label = label[2..].Trim();
             string text = label.Split('·', '\n')[0].Trim();
             return text.Length == 0 ? label : text;
@@ -121,7 +121,27 @@ namespace RaidPartyManager.Presentation
             // Free text (e.g. the codex search) must accept the literal letters Q and E.
             if (state == null || finale != null || (edit != null && Focus?.kind == "text")) return;
             int y = 43;
-            Heading(0, "操作指南", Cyan);
+            Heading(0, edit == null && handbook == null ? "" : "按键", Cyan);
+            if (handbook != null)
+            {
+                Pair(KeyCode.W, KeyCode.S, "换行");
+                Pair(KeyCode.A, KeyCode.D, "横移");
+                if (handbook.Sheets > 1) Pair(KeyCode.LeftArrow, KeyCode.RightArrow, "翻页");
+                if (handbook.Index || handbook.More) Single(KeyCode.Q, handbook.Index ? "打开" : "续读");
+                Single(KeyCode.E, handbook.Index ? "返回" : "目录");
+                Single(KeyCode.H, "关闭");
+                Heading(Wing, "章节", Gold);
+                for (int i = 0; i < Handbook.Names.Length; i++)
+                    Number(i + 1, Handbook.Names[i], i == handbook.Chapter, false);
+                return;
+            }
+            if (edit == null)
+            {
+                // Leave room for both the live fight readout and the page counter.
+                Cap(14, 12, 16, "H", Gold);
+                c.Text(36, 14, "帮助", Gold);
+                guideButtons.Add((new RectInt(2, 10, Wing - 4, 20), KeyCode.H));
+            }
             if (edit != null)
             {
                 Single(KeyCode.Q, "提交");
@@ -153,7 +173,9 @@ namespace RaidPartyManager.Presentation
             bool nativePages = prev != null || next != null;
             if (rows.Count > 1)
                 Pair(KeyCode.W, KeyCode.S, grid.Count > 0 ? "换行" : "选择");
-            if (nativePages || ListPages || Leaves > 1)
+            if (Combat)
+                Pair(KeyCode.LeftArrow, KeyCode.RightArrow, "翻日志", LogPage > 0, LogPage + 1 < logPages.Count);
+            else if (nativePages || ListPages || Leaves > 1)
                 Pair(KeyCode.LeftArrow, KeyCode.RightArrow,
                     nativePages || ListPages ? "翻页" : "读说明",
                     !nativePages || prev?.disabled == false, !nativePages || next?.disabled == false);
@@ -162,6 +184,8 @@ namespace RaidPartyManager.Presentation
             if (Focus != null)
                 Single(KeyCode.Q, Focus.kind switch
                 {
+                    _ when Focus.starter != null => Focus.selected ? "撤下" : "选入",
+                    _ when page == "opening-kits" => Focus.opening == null ? "整备" : "开战",
                     "move" => "换位", "toggle" or "select" => "切换", "portrait" => "查看",
                     "range" => "增加", "text" or "number" => "输入", "inspect" => "查看",
                     "slot" => "选槽位", _ => "确认"
@@ -178,10 +202,20 @@ namespace RaidPartyManager.Presentation
                 var row = rows[target];
                 Number(n, ShortName(row), target == index || row.selected, row.disabled);
             }
-            if (Leaves > 1)
+            if (!Combat && Leaves > 1)
                 Counter(0, $"说明 {leaf + 1}/{Leaves}", Cyan);
             if (ListPages)
                 Counter(Wing, $"选项 {First / Count + 1}/{(rows.Count + Count - 1) / Count}", Gold);
+            if (Combat && rows.Count <= 2)
+                battle.DisplayReadout?.Draw(c, Wing, Time.unscaledTime, battle.DisplayBoss, battle.DisplayRound);
+            else if (Focus?.huntId != null && rows.Count <= 5)
+                RetroBattleReadout.Preview(c, Wing, Focus.huntId, Time.unscaledTime);
+            else if (page is "victory-rewards" or "defeat-ratings" && state.mvp is { } mvp)
+                RetroBattleReadout.DrawMvp(c, Wing, mvp, rows.Count, Time.unscaledTime);
+            if (!Combat && y <= 137 && Focus?.stop is { } stop && AdventureFlow.Active is { } journey)
+                DrawItinerary(c, journey, stop, Focus.story);
+            else if (!Combat && y <= 137 && Focus?.loot != null)
+                DrawOwned(c);
 
             void Counter(int x, string label, int color)
             {

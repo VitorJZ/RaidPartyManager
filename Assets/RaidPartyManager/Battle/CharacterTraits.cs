@@ -29,7 +29,12 @@ namespace RaidPartyManager.Battle
                     ally.Input.Character.Stage == 1 && ally.Input.Character.EvolutionIds.Any(request.CharacterCatalog.ContainsKey))
                     .ToArray();
                 if (allies.Length == 0)
+                {
+                    if (unit.Specialty == RetroPassive.Weave)
+                        foreach (var ally in Teammates(unit))
+                            GrantStatus(unit, ally, Vigor, unit.PassiveMultiplier, "续织命运", kind: BattleEventKind.Effect);
                     continue;
+                }
 
                 foreach (var target in allies.OrderBy(_ => random.Next()).Take(unit.PassiveMultiplier))
                 {
@@ -37,6 +42,10 @@ namespace RaidPartyManager.Battle
                     ChangeForm(unit, target, request.CharacterCatalog[forms[random.Next(forms.Length)]], "本场进阶");
                 }
             }
+            // Resolve the final forms after copying and temporary promotions.
+            foreach (var unit in units)
+                if (unit.Health > 0 && unit.Specialty != RetroPassive.None)
+                    OpeningSpecialty(unit);
         }
 
         private void ApplyRoundStartTraits()
@@ -48,6 +57,10 @@ namespace RaidPartyManager.Battle
 
             foreach (var unit in living)
             {
+                if (unit.Specialty == RetroPassive.ShieldWall)
+                    foreach (var ally in Teammates(unit))
+                        if (System.Math.Abs(unit.Input.Position - ally.Input.Position) == 1)
+                            ShieldAlly(unit, ally, 2 * unit.PassiveMultiplier, "左右列盾");
                 switch (unit.Trait)
                 {
                     case SoakEnemyEachRound:
@@ -95,6 +108,8 @@ namespace RaidPartyManager.Battle
                     unit.AttackGrowth += gain;
                     Report(BattleEventKind.Effect, unit, unit, "星辉增长", ActionKind.Shield, detail: $"攻击 +{gain}",
                         visual: BattleVisualCue.RoundEndGrowth);
+                    if (unit.Specialty == RetroPassive.FallingStar)
+                        GrantStatus(unit, unit, Ember, unit.PassiveMultiplier, "星火坠落", kind: BattleEventKind.Effect);
                 }
                 else if (unit.Trait == GainShieldAtRoundEnd)
                     ShieldAlly(unit, unit, unit.TraitPower, "重甲护甲");

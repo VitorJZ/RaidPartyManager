@@ -28,14 +28,14 @@ namespace RaidPartyManager.Presentation
         private readonly HangingSign exit;
         private readonly RunTopBar topBar;
         private readonly List<string> forge = new List<string>();
-        private bool choosingChestCompanion;
+        private bool choosingChestCompanion, copyingPattern;
         private string tideGear, tideBook;
         private readonly TreasureChestView treasureChest;
         private bool awaitingSigns, leftTable, leaving;
 
         internal AdventureEventWindow(AdventureRun run, AdventureContentAsset art, DockEventStage stage, Action close, RunTopBar topBar, Action refreshCast, Action startEncounter)
         {
-            this.run = run; this.art = art; this.close = close; content = art.Encounter;
+            this.run = run; this.art = art; this.close = close; content = art.ForPlay();
             this.topBar = topBar;
             this.refreshCast = refreshCast;
             this.startEncounter = startEncounter;
@@ -204,9 +204,17 @@ namespace RaidPartyManager.Presentation
             choices.Reset(run.Current.Event == AdventureEventKind.Forge);
             PopulateChoices();
             var visit = run.Current;
-            if (!run.IsInspection && visit.Kind == NodeKind.Event && !visit.Resolved && visit.Battle == null &&
-                !GraveStories.Contains(visit.Event) && visit.Event is not (AdventureEventKind.LockedChest or AdventureEventKind.GraveSeed) && visit.PendingRecruit == null)
-                choices.Choice("向对方告辞", "decline-event", Decline);
+            if (!run.IsInspection && visit.Kind == NodeKind.Event && run.OfferFarewell && !copyingPattern)
+                choices.Choice(run.RetroStories ? visit.Event switch
+                {
+                    AdventureEventKind.Ambush => "绕开伏兵",
+                    AdventureEventKind.TidePact => "保留物品，继续赶路",
+                    AdventureEventKind.Investor => "不投资，继续赶路",
+                    AdventureEventKind.Forge => "收起装备，离开铁匠铺",
+                    AdventureEventKind.BoilerUnion => "不冒险，绕开锅炉",
+                    AdventureEventKind.SpareHands => "不加工，收好金币",
+                    _ => "继续赶路"
+                } : "向对方告辞", "decline-event", Decline);
             choices.Arrange();
             if ((!run.IsInspection || visit.Event.HasValue && !StagedStory(visit.Event)) && visit.Resolved && !awaitingSigns)
             {
@@ -223,6 +231,24 @@ namespace RaidPartyManager.Presentation
             }
         }
 
+        // The cartridge view has just three lines of story text. Put the
+        // trade on the sign and keep that space for a clue or a consequence.
+        private static string CapitalSign(CapitalChoice choice)
+        {
+            string reward = choice.Reward switch
+            {
+                CapitalReward.Gear => $"T{choice.Amount}装备",
+                CapitalReward.Book => "技能书",
+                CapitalReward.Potion => "药水",
+                CapitalReward.Gold => $"{choice.Amount}金币",
+                CapitalReward.Treat => $"单人回血{choice.Amount}",
+                CapitalReward.Rest => $"全队回血{choice.Amount}%",
+                _ => "全队满意度+1"
+            };
+            string terms = choice.Cost > 0 ? $"{choice.Cost}金换" : choice.Chance < 100 ? $"{choice.Chance}%得" : "";
+            return $"{choice.Label}  {terms}{reward}";
+        }
+
         private void PopulateChoices()
         {
             refreshCast();
@@ -235,8 +261,20 @@ namespace RaidPartyManager.Presentation
                     _ when visit.Resolved => visit.Message,
                     _ when StagedStory(topic) && !string.IsNullOrEmpty(visit.Message) => visit.Message,
                     _ when visit.PendingRecruit != null => "队伍满了。点选哪位老队员的牌子，他就会离队，把位置让给新人。",
+                    AdventureEventKind.SpareHands when copyingPattern => "选一件普通品质的装备翻模。花15金币复制一件，原件照常使用。",
+                    AdventureEventKind.FoundCoins when run.RetroStories => "钱袋上绣着船名，海鸥脚上也绑着同样的布条。它在等你把失主的工钱交给它。",
+                    AdventureEventKind.Investor when run.RetroStories => "货船就差一笔缆绳钱。小股要两胜后回款，两场结束时出战队员都活着就多拿8金币。包下首网可当场拿货。",
+                    AdventureEventKind.Ambush when run.RetroStories => "伏兵在等灯号。掐灭灯芯，只打眼前这队。把灯升高，还能把带货的头目引来。",
+                    AdventureEventKind.SeedArchive when run.RetroStories => "一颗种荚能换一瓶药水。给培养床加钱，还能分出第二瓶不同的药。",
+                    AdventureEventKind.SpareHands when run.RetroStories => "机械手会造装备，也会写技能书。还有一道刻着「原样再来一件」的模槽，能复制已有的普通 T1～T3 装备。",
+                    _ when run.RetroStories && CapitalStories.Contains(topic) => CapitalStories.For(topic).Intro,
                     AdventureEventKind.LockedChest when choosingChestCompanion => "选一位留下开锁的队员。要是还想带他赶路，点击「返回」就能重选。",
-                    AdventureEventKind.Forge when run.ForgeInputs.Count < 2 => "这炉要用两件旧装备。您背包里的闲置装备还没凑够，可以整理装备，也可以点击告辞牌离开。",
+                    AdventureEventKind.Forge when run.RetroStories && forge.Count == 2 =>
+                        run.PreviewForge(forge[0], forge[1]) is { } product
+                            ? $"确认后消耗两件材料。成品「{product.Name}」放入背包。{product.Description}"
+                            : "这两件炼不出更高阶的新装备。取消一件，再试别的搭配。",
+                    AdventureEventKind.Forge when run.RetroStories => "选两件普通品质的旧装备，锻造更高档的新装备。可以选身上穿的，确认后会卸下消耗。",
+                    AdventureEventKind.Forge when run.ForgeInputs.Count < 2 => "这炉要用两件旧物。背包里的闲置物品还没凑够，可以先整理装备，或直接离开。",
                     AdventureEventKind.Investor when run.InvestmentPaid => "两件装备已经交给你们了。船也出港了，咱们继续赶路吧。",
                     AdventureEventKind.Investor when !visit.InvestorAvailable => "船主今天已经收好账本，这一趟不能再投钱了。",
                     _ => AdventureFlow.Narrative(topic)
@@ -276,12 +314,25 @@ namespace RaidPartyManager.Presentation
             if (StagedStory(visit.Event))
             {
                 bool city = CapitalStories.Contains(visit.Event);
+                if (run.RetroStories && visit.Event == AdventureEventKind.SpareHands && copyingPattern)
+                {
+                    foreach (var item in run.WorkshopPatterns())
+                    {
+                        string key = "mould-" + item.Id;
+                        var button = AdventureWidgets.Action(choices, "复制" + item.Name, key,
+                            () => Collect(key, () => run.CopyPattern(item.Id)), run.Party.Gold >= 15);
+                        RetroCommands.Describe(button, item.Description);
+                    }
+                    AdventureWidgets.Action(choices, "返回", "mould-cancel", () => { copyingPattern = false; RenderChoices(); });
+                    return;
+                }
                 var offers = city
-                    ? CapitalStories.For(visit.Event.Value).Choices.Select((c, i) => (key: i.ToString(), text: c.Label, ready: run.CanTakeCapitalChoice(c)))
+                    ? CapitalStories.For(visit.Event.Value).Choices.Select((c, i) =>
+                        (key: i.ToString(), text: run.RetroStories ? CapitalSign(c) : c.Label, ready: run.CanTakeCapitalChoice(c)))
                     : run.GraveChoices().Select(o => (key: o.key, text: o.text, ready: true));
                 foreach (var option in offers)
                 {
-                    choices.Choice(option.text, (city ? "capital-" : "grave-") + option.key, () =>
+                    var sign = choices.Choice(option.text, (city ? "capital-" : "grave-") + option.key, () =>
                     {
                         if (!(city ? run.ChooseCapital(int.Parse(option.key)) : run.ChooseGrave(option.key))) return;
                         var kind = visit.Event.Value;
@@ -297,7 +348,8 @@ namespace RaidPartyManager.Presentation
                             stage.SyncPatients(run, content, true);
                             GameAudio.Play(sound, .51f);
                         }
-                        else stage.CueGraveAction(sound, kind == AdventureEventKind.BellRope && option.key == "three" ? 3 : 1);
+                        else stage.CueGraveAction(sound, kind == AdventureEventKind.BellRope
+                            ? option.key == "three" ? 3 : option.key == "twice" ? 2 : 1 : 1);
                         choices.Reset(false);
                         choices.SetEnabled(false);
                         schedule.Execute(() =>
@@ -307,7 +359,21 @@ namespace RaidPartyManager.Presentation
                             RenderChoices();
                         }).Every(25).Until(() => leaving || run.Current != visit || choices.enabledSelf);
                     }, option.ready);
+                    if (city && run.RetroStories)
+                    {
+                        var offer = CapitalStories.For(visit.Event.Value).Choices[int.Parse(option.key)];
+                        if (offer.Chance < 100)
+                            RetroCommands.Describe(sign, "失败时一人失去3点生命，至少留1点。");
+                        else if (offer.Reward == CapitalReward.Treat)
+                            RetroCommands.Describe(sign, "免费床位留给伤势最重的队员。");
+                    }
                 }
+                if (run.RetroStories && visit.Event == AdventureEventKind.SpareHands && run.WorkshopPatterns().Any())
+                    choices.Choice("花15金币，复制已有装备", "capital-copy",
+                        () => { copyingPattern = true; RenderChoices(); }, run.Party.Gold >= 15);
+                if (run.RetroStories && visit.Event == AdventureEventKind.SeedArchive)
+                    choices.Choice("花8金币，培养两瓶不同药水", "capital-bottles",
+                        () => Collect("capital-bottles", run.BottlePair), run.Party.Gold >= 8);
                 return;
             }
             switch (visit.Event)
@@ -315,6 +381,14 @@ namespace RaidPartyManager.Presentation
                 case AdventureEventKind.Investor:
                     if (run.InvestmentPaid || !visit.InvestorAvailable)
                         break;
+                    if (run.RetroStories)
+                    {
+                        choices.Choice("投10，两胜后收20或28金币", "event-invest-small",
+                            () => Collect("event-invest-small", () => Invest(10)), run.Party.Gold >= 10);
+                        choices.Choice("花50，立刻拿两件T1装备", "event-invest",
+                            () => Collect("event-invest", () => Invest(50)), run.Party.Gold >= 50);
+                        break;
+                    }
                     if (run.Investment > 0)
                         choices.Note(PaperText($"账本还在。此前已投入 {run.Investment}／50 金币。", 16));
                     var amount = new IntegerField("出资金额") { name = "investment-amount", value = Math.Min(run.Party.Gold, 1) };
@@ -340,7 +414,14 @@ namespace RaidPartyManager.Presentation
                     ShowTidePact();
                     break;
                 case AdventureEventKind.FoundCoins:
-                    AdventureWidgets.Action(choices, "拾起钱袋", "event-collect-coins", () => Collect("event-collect-coins", () => TheatreAudience.ReactIf(run.CollectCoins(), AudienceDecision.Gain, "拾起钱袋")));
+                    AdventureWidgets.Action(choices, run.RetroStories ? "留下钱袋，拿10～20金币" : "拾起钱袋", "event-collect-coins", () => Collect("event-collect-coins", () => TheatreAudience.ReactIf(run.CollectCoins(), AudienceDecision.Gain, "拾起钱袋")));
+                    if (run.RetroStories)
+                        AdventureWidgets.Action(choices, "物归原主，下次胜利拿T2装备", "event-return-purse", () =>
+                        {
+                            if (!run.ReturnPurse()) return;
+                            GameAudio.Play(SoundCue.UiConfirm);
+                            RenderChoices();
+                        });
                     break;
                 case AdventureEventKind.LostTraveler:
                     foreach (var recruit in visit.Recruits)
@@ -360,10 +441,13 @@ namespace RaidPartyManager.Presentation
                     if (visit.Professions.Count == 0) choices.Note(PaperText("这次没有可以邀请的旅人，可以继续赶路。", 15));
                     break;
                 case AdventureEventKind.Forge:
-                    choices.Note(PaperText($"挑两件背包里的旧物  {forge.Count}／2", 17, PaperAccent));
-                    AdventureWidgets.Action(choices, "确认消耗两件装备", "event-forge-confirm",
+                    var preview = run.RetroStories && forge.Count == 2 ? run.PreviewForge(forge[0], forge[1]) : null;
+                    choices.Note(PaperText($"挑两件旧物  {forge.Count}／2", 17, PaperAccent));
+                    var confirm = AdventureWidgets.Action(choices, preview == null ? "确认消耗两件装备" :
+                        "确认锻造 · " + preview.Name, "event-forge-confirm",
                         () => Collect("event-forge-confirm", () =>
                         {
+                            if (forge.Count != 2) return false;
                             if (!run.Forge(forge[0], forge[1]))
                             {
                                 RenderChoices();
@@ -372,14 +456,28 @@ namespace RaidPartyManager.Presentation
                             TheatreAudience.React(AudienceDecision.Trade, "把两件旧装备投进熔炉");
                             GameAudio.Play(SoundCue.ForgeComplete);
                             return true;
-                        }), forge.Count == 2);
+                        }), forge.Count == 2 && (!run.RetroStories || preview != null));
+                    if (preview != null)
+                    {
+                        string materials = string.Join("、", run.ForgeInputs.Where(i => forge.Contains(i.Id)).Select(i => i.Definition.Name));
+                        RetroCommands.Describe(confirm, $"消耗{materials}，获得{preview.Name}。{preview.Description}");
+                    }
                     foreach (var item in run.ForgeInputs)
-                        AdventureWidgets.Item(choices, item.Definition, content, "forge-item-" + item.Id, () =>
+                    {
+                        var button = AdventureWidgets.Item(choices, item.Definition, content, "forge-item-" + item.Id, () =>
                         {
                             if (forge.Contains(item.Id)) forge.Remove(item.Id);
                             else if (forge.Count < 2) forge.Add(item.Id);
                             RenderChoices();
                         }, forge.Contains(item.Id));
+                        if (run.RetroStories)
+                        {
+                            var wearer = run.Party.Members.FirstOrDefault(m => m.EquipmentIds.Contains(item.Id));
+                            string name = (forge.Contains(item.Id) ? "◆ " : "") + item.Definition.Name;
+                            if (wearer != null) name += " · " + wearer.Character.Name;
+                            RetroCommands.Describe(button, item.Definition.Description, caption: name);
+                        }
+                    }
                     break;
                 case AdventureEventKind.LockedChest:
                 {
@@ -408,7 +506,12 @@ namespace RaidPartyManager.Presentation
                         run.Party.CanStartBattle && run.EvolutionCandidates.Count > 0);
                     break;
                 case AdventureEventKind.Ambush:
-                    AdventureWidgets.Action(choices, "迎战伏兵", "event-ambush-battle", StartBattle, run.Party.CanStartBattle);
+                    AdventureWidgets.Action(choices, run.RetroStories ? "灭灯，普通战拿1件" : "迎战伏兵", "event-ambush-battle", StartBattle, run.Party.CanStartBattle);
+                    if (run.RetroStories)
+                        AdventureWidgets.Action(choices, "举灯，精英战奖励2选1", "event-ambush-elite", () =>
+                        {
+                            if (run.StartEventBattle(signalElite: true)) startEncounter();
+                        }, run.Party.CanStartBattle);
                     break;
                 case AdventureEventKind.Alchemist:
                     ShowPotionBottles(visit);

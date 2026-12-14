@@ -214,12 +214,16 @@ namespace RaidPartyManager.Tests
             Assert.That(offers.Take(5).Count(view => OfferTier(shop, view) == 1), Is.EqualTo(2));
             Assert.That(offers.Take(5).Count(view => OfferTier(shop, view) >= 2), Is.EqualTo(3));
             Assert.That(root.Query<Label>().ToList().Any(label => Regex.IsMatch(label.text, @"T[0-3]")), Is.False);
+            // The standalone battle drafts a random squad. A merchant can discount the
+            // whole counter after the 90–120% price roll, rounded up per item.
+            var party = (PartyRun)typeof(DockShop).GetField("party", Private).GetValue(shop);
+            int DisplayPrice(decimal listed) => (int)System.Math.Ceiling(listed * party.ShopPricePercent / 100m);
             foreach (var view in offers)
             {
                 var item = OfferItem(shop, view);
                 int basePrice = AdventureShopOffer.BasePrice(item);
-                Assert.That(Price(view), Is.InRange((int)System.Math.Ceiling(basePrice * 0.9m),
-                    (int)System.Math.Floor(basePrice * 1.2m)));
+                Assert.That(Price(view), Is.InRange(DisplayPrice(System.Math.Ceiling(basePrice * 0.9m)),
+                    DisplayPrice(System.Math.Floor(basePrice * 1.2m))), $"{item.Name} @ {party.ShopPricePercent}%");
             }
             Assert.That(root.Q("shop-item-name"), Is.Null);
             Assert.That(offers.Select(view => OfferItem(shop, view).Id).Distinct().Count(), Is.EqualTo(8));

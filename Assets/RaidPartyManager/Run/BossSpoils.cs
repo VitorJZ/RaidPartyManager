@@ -8,7 +8,7 @@ namespace RaidPartyManager.Run
     public static class BossSpoils
     {
         public static (EquipmentDefinition[] Choices, EquipmentDefinition[] Equipment) Roll(string bossId,
-            IEnumerable<EquipmentDefinition> catalogue, Random random)
+            IEnumerable<EquipmentDefinition> catalogue, Random random, PartyRun retroParty = null)
         {
             var items = catalogue.GroupBy(item => item.Id).Select(group => group.First()).ToArray();
             var choices = items.Where(item => item.BossExclusive && item.RewardBossId == bossId)
@@ -26,11 +26,11 @@ namespace RaidPartyManager.Run
             for (int i = 0; i < count; i++)
             {
                 int roll = random.Next(100);
-                int t0 = hunt ? 20 : 15;
-                int tier = roll < t0 ? 0 : roll < t0 + 30 ? 1 : 2;
+                int t0 = retroParty != null ? hunt ? 22 : 16 : hunt ? 20 : 15;
+                int tier = roll < t0 ? 0 : roll < t0 + (retroParty != null ? 40 : 30) ? 1 : 2;
                 var pool = stock.Where(item => Math.Min(item.Tier, 2) == tier).ToList();
                 if (pool.Count == 0) pool = stock;
-                picked[i] = pool[random.Next(pool.Count)];
+                picked[i] = retroParty == null ? pool[random.Next(pool.Count)] : RetroLoot.Pick(retroParty, pool, random);
                 stock.Remove(picked[i]);
             }
             return (choices, picked);

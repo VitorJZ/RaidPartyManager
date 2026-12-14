@@ -11,7 +11,7 @@ namespace RaidPartyManager.Presentation
     internal sealed class GameAudio : MonoBehaviour
     {
         private enum MusicRegion { Dock, Graveyard, Capital }
-        private enum MusicSetting { Exploration, Battle, Town, Shop, TalentMarket, Camp, Tavern, RecruitmentWheel }
+        private enum MusicSetting { Exploration, Battle, Town, Shop, TalentMarket, Camp, Tavern, RecruitmentWheel, Elite }
 
         private static GameAudio instance;
         private static bool volumePrefsDirty;
@@ -103,6 +103,7 @@ namespace RaidPartyManager.Presentation
             retro = RetroMode.Enabled;
             effects.Stop();
             lastPlayed.Clear();
+            if (!retro && bank == null) bank = Resources.Load<SoundBank>("MistboundSounds");
             SwitchAtmosphere(CurrentTrack());
             if (!retro)
             {
@@ -118,7 +119,9 @@ namespace RaidPartyManager.Presentation
             if (!retro)
                 return battleMusic != null ? battleMusic : sceneMusic != null ? sceneMusic : bank?.Clip(environment);
             if (sceneSetting == null && environment == SoundCue.None && battleMusicOwner == null) return null;
-            var key = (region, bloodMoon, battleMusicOwner != null ? MusicSetting.Battle : sceneSetting,
+            var key = (region, bloodMoon, battleMusicOwner != null
+                           ? battleMusicOwner.EliteScore ? MusicSetting.Elite : MusicSetting.Battle
+                           : sceneSetting,
                        battleMusicOwner != null ? bossTheme : null);
             if (chipScore == null || scoreKey != key)
             {
@@ -166,6 +169,21 @@ namespace RaidPartyManager.Presentation
             instance.battleMusic = boss != null ? boss : LoadRegionalMusic(instance.region, MusicSetting.Battle);
             if (boss != null || instance.retro)
                 instance.SwitchAtmosphere(instance.CurrentTrack());
+        }
+
+        // Follow the displayed hit. The simulator can be many actions ahead.
+        internal static void BattleRefrain(BattlePrototype battle, string action)
+        {
+            if (instance == null || !instance.retro || instance.battleMusicOwner != battle) return;
+            string coda = (instance.bossTheme, action) switch
+            {
+                (BloodMoonHunt.King, "王冠碎裂") => RetroMusic.BrokenCrown,
+                (BloodMoonHunt.Twins, "双生断契") => RetroMusic.SeveredTwins,
+                _ => null
+            };
+            if (coda == null) return;
+            instance.bossTheme = coda;
+            instance.SwitchAtmosphere(instance.CurrentTrack());
         }
 
         internal static void EndBattleMusic(BattlePrototype battle)
@@ -249,7 +267,8 @@ namespace RaidPartyManager.Presentation
                 SwitchAtmosphere(next);
             }
             if (next != null)
-                ambienceFade = Mathf.MoveTowards(ambienceFade, battleMusic != null || (retro && battleMusicOwner != null) ? .34f : .44f, Time.unscaledDeltaTime * .65f);
+                ambienceFade = Mathf.MoveTowards(ambienceFade, battleMusic != null || (retro && battleMusicOwner != null) ? .34f : .44f,
+                    Time.unscaledDeltaTime * (retro && battleMusicOwner != null ? 2.6f : .65f));
             atmosphere.volume = ambienceFade * ambienceGain;
         }
 

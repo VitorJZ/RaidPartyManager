@@ -11,9 +11,11 @@ namespace RaidPartyManager.Presentation
     internal sealed class StarterDraftView : VisualElement
     {
         private const int SelectionLimit = 2;
+        private readonly List<CharacterDefinition> selected = new(SelectionLimit);
+        internal int Order(CharacterDefinition hero) => selected.IndexOf(hero) + 1;
 
         public StarterDraftView(EncounterData content, IReadOnlyList<CharacterDefinition> candidates,
-            Action<IReadOnlyList<CharacterDefinition>> depart)
+            Action<IReadOnlyList<CharacterDefinition>, RetroOpening> depart)
         {
             name = "starter-draft";
             styleSheets.Add(Resources.Load<StyleSheet>("StarterDraft"));
@@ -51,18 +53,34 @@ namespace RaidPartyManager.Presentation
             var cards = PrototypeStyle.Row("starter-candidates");
             cards.style.alignItems = Align.Stretch;
             panel.Add(cards);
-            var selected = new HashSet<CharacterDefinition>();
-            var start = PrototypeStyle.Button(AdventureFlow.ContractsEnabled ? "拟定合约" : "确认并出发", "confirm-starters", () =>
+            bool packing = RetroMode.Enabled && !AdventureFlow.ContractsEnabled;
+            var start = PrototypeStyle.Button(AdventureFlow.ContractsEnabled ? "拟定合约" : packing ? "挑选行装" : "确认并出发", "confirm-starters", () =>
             {
                 if (selected.Count != SelectionLimit) return;
-                var starters = candidates.Where(selected.Contains).ToArray();
-                if (!AdventureFlow.ContractsEnabled) { depart(starters); return; }
+                var starters = RetroMode.Enabled ? selected.ToArray() : candidates.Where(selected.Contains).ToArray();
+                if (packing)
+                {
+                    if (this.Q("opening-kits") != null) return;
+                    var choices = new VisualElement { name = "opening-kits", userData = starters };
+                    foreach (var kit in RetroOpening.Plans(content, starters))
+                    {
+                        var button = PrototypeStyle.Button(kit.Name, "equip-opening-" + choices.childCount,
+                            () => depart(starters, kit));
+                        button.userData = kit;
+                        choices.Add(button);
+                    }
+                    choices.Add(PrototypeStyle.Button("自行配装", "opening-manual", () => depart(starters, null)));
+                    choices.Add(PrototypeStyle.Button("返回选人", "back-to-draft", choices.RemoveFromHierarchy));
+                    Add(choices);
+                    return;
+                }
+                if (!AdventureFlow.ContractsEnabled) { depart(starters, null); return; }
                 VisualElement sheet = null;
                 sheet = ContractPanel.Sheet("起始队员 · 入队合约", out var paper, () => sheet.RemoveFromHierarchy());
                 foreach (var c in starters)
                     paper.Add(ContractPanel.Text(ContractPanel.Summary(c, Run.CrewContract.Offer(c, 1)), 17));
                 paper.Add(ContractPanel.Text($"两份首约的基础薪资共 {starters.Sum(c => Run.CrewContract.Offer(c, 1).BaseTotal)} 金币，由创队经费当场结清。签约后队伍可用资金为 100 金币。", 15));
-                paper.Add(PrototypeStyle.Button("签约并出发", "sign-starters", () => depart(starters), true));
+                paper.Add(PrototypeStyle.Button("签约并出发", "sign-starters", () => depart(starters, null), true));
                 paper.Add(PrototypeStyle.Button("重新选人", "revise-starters", () => sheet.RemoveFromHierarchy()));
                 Add(sheet);
             }, true);

@@ -23,7 +23,8 @@ namespace RaidPartyManager.Tests
             Assert.That(stacks.All(stack => stack.Count() == 4 && encounter.IconFor(stack.Key) != null), Is.True);
             var gourd = stacks.Single(stack => stack.Key == "zuixian-gourd").First();
             Assert.That((gourd.Tier, gourd.Price, gourd.CanDropInBattle), Is.EqualTo((1, 33, true)));
-            Assert.That(stacks.Select(stack => stack.First().Effect).Where(effect => effect != None),
+            Assert.That(stacks.Select(stack => stack.First().Effect).Where(effect => effect != None)
+                .Concat(RetroBalance.Additions.Select(item => item.Effect)),
                 Is.EquivalentTo(Enum.GetValues(typeof(EquipmentEffect)).Cast<EquipmentEffect>().Where(effect => effect is not (None or CoinDevourer or StrangeSeed))));
         }
 

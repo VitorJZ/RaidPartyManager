@@ -507,6 +507,7 @@ namespace RaidPartyManager.Presentation
                 this.Q(CellName(dest.Kind, dest.Index))?.userData is Cell dst && CanDrop(cell, dst);
             if (cell.Definition is { } definition)
             {
+                RetroCommands.InspectItem(view, definition);
                 string detail = string.Join("\n", new[] { definition.Description, wearer.Label }
                     .Where(text => !string.IsNullOrWhiteSpace(text)));
                 string tone = wearer.Label != null ? "#" + ColorUtility.ToHtmlStringRGB(wearer.Color) :

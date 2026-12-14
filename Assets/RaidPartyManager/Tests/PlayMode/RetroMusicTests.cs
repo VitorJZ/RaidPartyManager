@@ -20,7 +20,7 @@ namespace RaidPartyManager.Tests
             var compose = assembly.GetType("RaidPartyManager.Presentation.RetroMusic").GetMethod("Compose", hidden);
             var settings = new[] { "EventSelect", "Town", "Tavern", "DockShop", "TalentMarket", "Camp" }
                 .Select(scene => audio.GetMethod("SettingFor", hidden).Invoke(null, new object[] { scene }).ToString())
-                .Concat(new[] { "Battle", "RecruitmentWheel" }).ToArray();
+                .Concat(new[] { "Battle", "Elite", "RecruitmentWheel" }).ToArray();
             var recorded = Resources.LoadAll<AudioClip>("BossMusic").Select(c => c.name);
             var hunt = Enumerable.Range(1, DockRoute.Stages).Select(BloodMoonHunt.BossAt).Where(id => id != null);
             var openings = new HashSet<int>();
@@ -29,7 +29,9 @@ namespace RaidPartyManager.Tests
             foreach (string region in new[] { "Dock", "Graveyard", "Capital", "BloodMoon" })
                 foreach (string setting in settings)
                     Check(region, setting);
-            foreach (string boss in recorded.Union(hunt))
+            foreach (string boss in recorded.Union(hunt).Union(new[] { "EnemyBlockadeAdmiral", "EnemyDrownedLanternRay",
+                "EnemyNamelessKing", "EnemySepulchralMatron", "EnemyRoyalEngine", "EnemyAstralGovernor",
+                "EnemyCrucibleRegent", BloodMoonHunt.King + "-Coda", BloodMoonHunt.Twins + "-Solo" }))
                 Check("Dock", "Battle", boss);
 
             void Check(string region, string setting, string boss = null)
@@ -45,6 +47,11 @@ namespace RaidPartyManager.Tests
                     foreach (float sample in samples)
                         hash = unchecked(hash * 31 + Mathf.RoundToInt(sample * 32767));
                     Assert.That(openings.Add(hash), Is.True, clip.name);
+                    Assert.That(clip.length, Is.GreaterThan(12), clip.name);
+                    var edge = new float[64];
+                    Assert.That(samples[0], Is.Zero, clip.name);
+                    Assert.That(clip.GetData(edge, clip.samples - edge.Length), Is.True);
+                    Assert.That(edge.All(sample => Mathf.Abs(sample) < .0001f), Is.True, clip.name);
                 }
                 finally { Object.DestroyImmediate(clip); }
             }

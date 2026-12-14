@@ -42,6 +42,17 @@ namespace RaidPartyManager.Battle
             public EquipmentDefinition Definition;
             public int Transfers;
             public bool Disabled;
+            private Dictionary<Unit, int> triggers;
+
+            // A Red Cord can lend a piece to another wearer. Each wearer of each
+            // actual piece gets one proc, even during a volley or a recursive counter.
+            public bool FirstFor(Unit wearer, int round)
+            {
+                triggers ??= new Dictionary<Unit, int>();
+                if (triggers.TryGetValue(wearer, out int previous) && previous == round) return false;
+                triggers[wearer] = round;
+                return true;
+            }
         }
 
         private sealed class Unit
@@ -62,6 +73,7 @@ namespace RaidPartyManager.Battle
             public int BlockedRound;
             public int AttackBlockedRound;
             public int LastAttackRound;
+            public int LastSpecialtyRound = -1;
             public bool CrownTriggered;
             public int ReliquaryWard;
             public int LastSkillRound;
@@ -73,6 +85,8 @@ namespace RaidPartyManager.Battle
             public bool IsHuntClone, RepeatingWolfEye, HuntPhaseAnnounced;
             public bool IsEnemyReinforcement;
             public int HuntTurns;
+            public bool HuntBondBroken, CrownBroken, MustCharge;
+            public bool HasHuntRule => Input.Side == Side.Enemy && Input.Character.EnemyBehavior?.RetroHunt == true;
             public int NextAttackMultiplier;
             public SkillBookDefinition SweepSkill;
             public int StoneGuardCharges;
@@ -116,6 +130,7 @@ namespace RaidPartyManager.Battle
             public bool EnemyTriggered;
 
             public CharacterDefinition TraitSource => CopiedTraitSource ?? Input.Character;
+            public RetroPassive Specialty => TraitSource.Specialty;
             public CharacterTrait Trait => TraitSource.Trait;
             public int PassiveMultiplier => TraitSource.PassiveMultiplier;
             public int TraitPower => TraitSource.TraitPower;
@@ -432,6 +447,18 @@ namespace RaidPartyManager.Battle
 
         private static bool IsRanged(Unit actor) => actor.Input.Character.Reach == AttackReach.Ranged && !UsesShortbow(actor);
 
+        private Unit RangedTarget(Unit actor, IEnumerable<Unit> candidates)
+        {
+            var targets = candidates as Unit[] ?? candidates.ToArray();
+            if (actor.Specialty == RetroPassive.MoonVenom && targets.Length > 1)
+            {
+                // Targetability and forced targeting have already narrowed this list.
+                int poison = targets.Max(u => u.Layers(StatusKind.Poison));
+                if (poison > 0) targets = targets.Where(u => u.Layers(StatusKind.Poison) == poison).ToArray();
+            }
+            return RandomTarget(targets);
+        }
+
         private Unit RandomTarget(IEnumerable<Unit> candidates)
         {
             var targets = candidates as Unit[] ?? candidates.ToArray();
@@ -549,7 +576,7 @@ namespace RaidPartyManager.Battle
             bool randomShot = policy is DefaultBattlePolicy && IsRanged(actor) && choice.Book == null &&
                 choice.Action == actor.Input.Character.BasicAttack && choice.Kind == ActionKind.Attack &&
                 choice.Action.Target == TargetRule.AnyEnemy;
-            var target = randomShot ? RandomTarget(AttackTargets(actor, choice.Action)) : unitsById[choice.Target.Id];
+            var target = randomShot ? RangedTarget(actor, AttackTargets(actor, choice.Action)) : unitsById[choice.Target.Id];
             if (choice.Book != null)
             {
                 CastLearnedSkill(actor, target, choice.Book, decision.Reason, choice.EnergyCost);
@@ -566,7 +593,7 @@ namespace RaidPartyManager.Battle
                         if (i > 0)
                         {
                             var candidates = AttackTargets(actor, choice.Action);
-                            target = randomShot ? RandomTarget(candidates) : candidates.FirstOrDefault();
+                            target = randomShot ? RangedTarget(actor, candidates) : candidates.FirstOrDefault();
                         }
                         if (target == null) return false;
                         Attack(actor, target, choice.Action, randomShot ? DecisionReason.Default : decision.Reason);

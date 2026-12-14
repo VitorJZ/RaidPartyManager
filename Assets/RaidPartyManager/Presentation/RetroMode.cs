@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using RaidPartyManager.Content;
+using RaidPartyManager.Domain;
 using RaidPartyManager.Run;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -6,16 +9,41 @@ using UnityEngine.UIElements;
 
 namespace RaidPartyManager.Presentation
 {
+    internal static class PlayContent
+    {
+        // All four regions, including the title's encounter, carry the same item set.
+        // Retain the definitions only. Loading the whole codex to read a line of
+        // text pulls the other regions' portraits, animations and scenery into RAM.
+        private static readonly Dictionary<string, EquipmentDefinition> reference = new(StringComparer.Ordinal);
+        internal static EquipmentDefinition FindItem(string id) => reference.GetValueOrDefault(id);
+
+        internal static EncounterData ForPlay(this AdventureContentAsset assets) => assets.EncounterAsset.ForPlay();
+        internal static EncounterData ForPlay(this EncounterAsset asset)
+        {
+            var data = asset.ToData(RetroMode.Enabled);
+            reference.Clear();
+            if (data.Retro)
+            {
+                foreach (var item in data.StartingEquipment) reference[item.Id] = item;
+                foreach (var book in data.SkillBooks) reference[book.Id] = book;
+                if (data.VictoryReward is { } loot) reference[loot.Id] = loot;
+            }
+            return data;
+        }
+    }
+
     // Keep the run, simulation and commands alive. Only the indexed framebuffer
     // goes to the display. There is no camera capture or colour grading pass.
     [DefaultExecutionOrder(32000)]
     internal sealed class RetroMode : MonoBehaviour
     {
         private const string Preference = "Art.RetroMode";
-#if RPM_RETRO_ONLY
-        internal static bool Locked => true;
+        // The public game always boots into the console, including old installations
+        // that saved Art.RetroMode=0. Keep the other renderer for editor previews.
+#if UNITY_EDITOR && !RPM_RETRO_ONLY
+        internal static bool Locked { get; private set; } = true;
 #else
-        internal static bool Locked => false;
+        internal static bool Locked => true;
 #endif
         internal static event Action Changed;
         private static RetroMode instance;
@@ -150,6 +178,7 @@ namespace RaidPartyManager.Presentation
 
         private void OnDisable()
         {
+            screen?.CloseHandbook();
             SceneManager.activeSceneChanged -= SceneChanged;
             overlay?.RemoveFromHierarchy();
             RestoreCamera();
