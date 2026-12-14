@@ -27,7 +27,7 @@ namespace RaidPartyManager.Presentation
         }
 
         // The caller first places the rider at her ordinary ground position for this frame.
-        internal static void Place(ref RidingWave wave, MeshRenderer rider, Texture pose, float amount)
+        internal static void Place(ref RidingWave wave, MeshRenderer rider, Texture pose, float amount, Mesh waterQuad = null, Vector4 waterUV = default)
         {
             if (amount <= 0 || pose == null || pose.name != "DeepSeaWhisper-Walk")
             {
@@ -42,7 +42,7 @@ namespace RaidPartyManager.Presentation
                 var sheet = new GameObject("DeepSeaWhisper wave", typeof(MeshFilter), typeof(MeshRenderer));
                 sheet.layer = rider.gameObject.layer;
                 sheet.transform.SetParent(rider.transform, false);
-                sheet.GetComponent<MeshFilter>().sharedMesh = rider.GetComponent<MeshFilter>().sharedMesh;
+                sheet.GetComponent<MeshFilter>().sharedMesh = waterQuad != null ? waterQuad : rider.GetComponent<MeshFilter>().sharedMesh;
                 wave = sheet.AddComponent<RidingWave>();
                 wave.block = new MaterialPropertyBlock();
                 wave.water = sheet.GetComponent<MeshRenderer>();
@@ -63,7 +63,8 @@ namespace RaidPartyManager.Presentation
 
             // The ink occupies 146 of the rider's 176 pixels. The tail rests on the curl
             // at 83% of the water cel's width. Support both centred and foot-pivoted stage meshes.
-            var bounds = rider.localBounds;
+            // The water uses a rectangular UV domain independent of the packed joint atlas.
+            var bounds = waterQuad != null ? waterQuad.bounds : rider.localBounds;
             float lift = (146f / 176) * amount;
             float width = Mathf.Lerp(.85f, 2.55f, amount);
             float height = lift * 1.17f;
@@ -78,9 +79,11 @@ namespace RaidPartyManager.Presentation
             wave.block.SetVector("_RideWavePlacement", new Vector4(1 / width, 1 / height,
                 .83f - .5f / width, (lift - .045f) / height));
             wave.block.SetFloat("_RideFoam", foam);
+            wave.block.SetVector("_RigWaveCel", waterQuad != null ? waterUV : Vector4.zero);
             rider.SetPropertyBlock(wave.block);
             wave.block.SetFloat("_RideFoam", 0);
             wave.block.SetTexture("_MainTex", atlas);
+            if (waterQuad != null) wave.block.SetVector("_MainTex_ST", waterUV);
             wave.block.SetVector("_InkTexelSize", new Vector4(1f / atlas.width, 1f / atlas.height, atlas.width, atlas.height));
             var tint = wave.block.GetColor("_Color");
             tint.a *= foam;

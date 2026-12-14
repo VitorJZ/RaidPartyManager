@@ -19,6 +19,7 @@ namespace RaidPartyManager.Presentation
         private readonly VisualElement view;
         private readonly Label caption;
         private readonly Image carriedItem;
+        private readonly PaintedCue painted;
         private readonly double startedAt;
         private readonly double duration;
         private readonly Color color;
@@ -65,7 +66,11 @@ namespace RaidPartyManager.Presentation
             view = new VisualElement { name = phase + "effect", pickingMode = PickingMode.Ignore };
             view.AddToClassList(phase + cue);
             PrototypeStyle.Fill(view);
-            if (drawParticles) view.generateVisualContent += Paint;
+            if (drawParticles)
+            {
+                painted = PaintedCue.Create(view, convertsHealingToDamage ? BattleVisualCue.RoundEndPoison : cue);
+                if (painted == null) view.generateVisualContent += Paint;
+            }
 
             caption = PrototypeStyle.Text(Caption(entry, absorbed), 13, color);
             caption.name = phase + "effect-label";
@@ -87,7 +92,8 @@ namespace RaidPartyManager.Presentation
                 carriedItem = new Image { image = transferIcon, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
                 carriedItem.style.position = Position.Absolute;
                 carriedItem.style.width = carriedItem.style.height = 30;
-                view.Insert(0, carriedItem);
+                // Keep the transferred item readable above the painted trail.
+                view.Insert(painted == null ? 0 : 1, carriedItem);
             }
         }
 
@@ -142,6 +148,8 @@ namespace RaidPartyManager.Presentation
                 carriedItem.style.opacity = opacity;
             }
 
+            painted?.Place(carriedItem != null ? itemPosition : target,
+                carriedItem != null ? 54f : radius * 2.12f, progress);
             view.MarkDirtyRepaint();
         }
 

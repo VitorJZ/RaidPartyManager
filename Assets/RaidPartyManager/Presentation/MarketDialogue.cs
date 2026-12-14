@@ -10,7 +10,7 @@ namespace RaidPartyManager.Presentation
     {
         private readonly AdventureRun run;
         private readonly Action changed, close;
-        private readonly Image portrait;
+        private readonly SceneImage portrait;
         private readonly Texture2D atlas;
         private readonly Label line, account;
         private readonly ScrollView choices;
@@ -24,7 +24,7 @@ namespace RaidPartyManager.Presentation
             PrototypeStyle.Fill(this);
             styleSheets.Add(Resources.Load<StyleSheet>("MarketDialogue"));
             atlas = Resources.Load<Texture2D>("StoryEvents/Cast/BrokerPortraits");
-            portrait = new Image { name = "broker-portrait", image = atlas, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+            portrait = new SceneImage(SceneRole.Counter) { name = "broker-portrait", image = atlas, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
             Add(portrait);
             portrait.schedule.Execute(Pose).Every(40);
             var options = new VisualElement { name = "broker-options" };
@@ -53,7 +53,7 @@ namespace RaidPartyManager.Presentation
         {
             int mood = Mathf.Clamp(run.Current.BrokerRefusals, 0, 3);
             int frame = AnimationCels.Loop(Time.unscaledTimeAsDouble, 1.2);
-            portrait.sourceRect = AnimationCels.RectFor(atlas, mood * AnimationCels.Count + frame, 8, 8);
+            portrait.SetCel(atlas, mood * AnimationCels.Count + frame, 8, 8);
         }
 
         private void Speak(string words)

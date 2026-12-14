@@ -299,6 +299,9 @@ namespace RaidPartyManager.Tests
             Assert.That(stage.Find("Upstage").position.z, Is.GreaterThan(stage.Find("Left wing").position.z));
             var block = new MaterialPropertyBlock();
             var worldPoses = new HashSet<(Texture, Vector4)>();
+            var meshFrames = new Dictionary<Mesh, Vector3[]>();
+            var currentVertices = new List<Vector3>();
+            bool changedMesh = false;
             var renderers = new List<MeshRenderer>();
             bool sawGraveyardAction = false;
             var displayedFrames = new HashSet<string>();
@@ -313,6 +316,25 @@ namespace RaidPartyManager.Tests
                         continue;
                     body.GetPropertyBlock(block);
                     var atlas = block.GetTexture("_MainTex");
+                    var mesh = body.GetComponent<MeshFilter>().sharedMesh;
+                    if (mesh != null && sheets.Any(id =>
+                        mesh.name == "Rig2D " + id || mesh.name == "Rig2D Enemy" + id))
+                    {
+                        Assert.That(atlas, Is.Not.Null, "The posed mesh needs its painted atlas.");
+                        Assert.That(mesh.vertexCount, Is.GreaterThan(4));
+                        if (!meshFrames.TryGetValue(mesh, out var before)) meshFrames.Add(mesh, mesh.vertices);
+                        else if (!changedMesh)
+                        {
+                            mesh.GetVertices(currentVertices);
+                            Assert.That(currentVertices.Count, Is.EqualTo(before.Length));
+                            for (int i = 0; i < before.Length; i++)
+                                if ((before[i] - currentVertices[i]).sqrMagnitude > .000001f)
+                                {
+                                    changedMesh = true;
+                                    break;
+                                }
+                        }
+                    }
                     if (atlas != null && sheets.Any(prefix => atlas.name.StartsWith(prefix)) &&
                         (atlas.name.EndsWith("-Attack") || atlas.name.EndsWith("-Special")))
                         worldPoses.Add((atlas, block.GetVector("_MainTex_ST")));
@@ -331,7 +353,10 @@ namespace RaidPartyManager.Tests
                 yield return null;
             }
             Assert.That(sawGraveyardAction, Is.True, "An actual authored attack or special atlas must reach the action layer.");
-            Assert.That(worldPoses.Count, Is.GreaterThan(1), "The camera must receive different printed attack frames.");
+            if (meshFrames.Count > 0)
+                Assert.That(changedMesh, Is.True, "The camera must receive distinct poses on the same character mesh.");
+            else
+                Assert.That(worldPoses.Count, Is.GreaterThan(1), "The camera must receive different printed attack frames.");
             Assert.That(displayedFrames.Count, Is.GreaterThan(1), "Playback must advance beyond a single pose frame.");
             Assert.That(root.Q("commentator-bubble"), Is.Not.Null);
         }

@@ -25,6 +25,7 @@ namespace RaidPartyManager.Presentation
         private readonly Transform[] tabletop = new Transform[StockCapacity];
         private readonly Transform[] priceFaces = new Transform[StockCapacity];
         private readonly MeshFilter merchantFilter;
+        private readonly ScenePuppet merchantPuppet;
         private readonly Mesh merchantRestMesh, merchantWalkMesh;
         private float merchantX = EquipmentDesk, deskX = EquipmentDesk, counterX = EquipmentDesk, stridePhase;
         private bool merchantWalking;
@@ -108,6 +109,7 @@ namespace RaidPartyManager.Presentation
                 merchantWalkMesh = BattleStage.MakeSheet(14, 18);
                 Dressing.Cast[merchant] = new DockSet.Player(true);
                 SetMerchant(Expression.Idle, 0, 0);
+                merchantPuppet = ScenePuppet.Bind(merchant, SceneRole.Town, shop: true);
             }
             if (venue == StageVenue.Outdoors)
                 BuildCounter(0, 3.42f);
@@ -253,6 +255,8 @@ namespace RaidPartyManager.Presentation
             merchant.transform.position = new Vector3(merchantX, y, -1.65f);
             merchant.transform.localRotation = Quaternion.Euler(0, 0, moving ? -Mathf.Sign(deskX - merchantX) * (running ? 8f : 4f)
                 : idle ? 0 : Mathf.Sin(time * (expression == Expression.Laugh ? 18 : 4)) * (expression == Expression.Laugh ? 3 : .9f));
+            // A pointer event can render the counter before LateUpdate.
+            merchantPuppet?.Sample(Time.unscaledTimeAsDouble);
         }
 
 

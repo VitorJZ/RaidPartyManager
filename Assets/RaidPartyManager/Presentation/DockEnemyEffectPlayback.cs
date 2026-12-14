@@ -15,6 +15,7 @@ namespace RaidPartyManager.Presentation
         private static readonly Color Smoke = new Color32(99, 119, 135, 255);
         private readonly BattleVisualCue cue;
         private readonly VisualElement canvas;
+        private readonly PaintedCue painted;
         private readonly double startsAt;
         private readonly double endsAt;
         private Vector2 source;
@@ -45,6 +46,7 @@ namespace RaidPartyManager.Presentation
             canvas = new VisualElement { name = "dock-enemy-effect", pickingMode = PickingMode.Ignore };
             canvas.AddToClassList("dock-fx-" + cue);
             PrototypeStyle.Fill(canvas);
+            painted = PaintedCue.Create(canvas, cue);
             canvas.generateVisualContent += Paint;
         }
 
@@ -67,6 +69,14 @@ namespace RaidPartyManager.Presentation
             glow = Mathf.Clamp01(phase * 9f) * (1f - Mathf.SmoothStep(0.30f, 1f, phase));
             if (canvas.parent != layer)
                 layer.Add(canvas);
+            var center = cue switch
+            {
+                BattleVisualCue.AdmiralWhistle or BattleVisualCue.DockWarCry => source,
+                BattleVisualCue.ScavengerSteal => Vector2.Lerp(target, source, phase) +
+                    Vector2.up * Mathf.Sin(phase * Mathf.PI) * size,
+                _ => target
+            };
+            painted?.Place(center, size * (cue == BattleVisualCue.ScavengerSteal ? .75f : 2.08f), phase);
             canvas.MarkDirtyRepaint();
         }
 
@@ -78,6 +88,23 @@ namespace RaidPartyManager.Presentation
             var pen = context.painter2D;
             pen.lineCap = LineCap.Round;
             pen.lineJoin = LineJoin.Round;
+            // Keep geometry that connects targets or signals the area of a volley.
+            // The authored cels handle the local flourish; vectors remain a fallback.
+            if (painted != null)
+            {
+                switch (cue)
+                {
+                    case BattleVisualCue.AnchorExpose: Tether(pen, Rust, 9); break;
+                    case BattleVisualCue.AnglerCurse: Tether(pen, Lure, 5); break;
+                    case BattleVisualCue.WardenBrace: Tether(pen, Gold, 12); break;
+                    case BattleVisualCue.RayTail: Tether(pen, Ice, 12); break;
+                    case BattleVisualCue.AdmiralWarning: Aim(pen); break;
+                    case BattleVisualCue.AdmiralBroadside: Broadside(pen); break;
+                    case BattleVisualCue.RayMist: Frost(pen, false); break;
+                    case BattleVisualCue.RaySurge: Frost(pen, true); break;
+                }
+                return;
+            }
             switch (cue)
             {
                 case BattleVisualCue.AnchorWard:

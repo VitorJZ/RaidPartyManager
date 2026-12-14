@@ -15,6 +15,7 @@ namespace RaidPartyManager.Presentation
             internal string Id;
             internal MeshRenderer Figure;
             internal RidingWave Wave;
+            internal SceneTravel Travel;
             internal Texture2D Walk, Reclining;
             internal Vector3 Start;
             internal float Elapsed, Approach;
@@ -79,7 +80,8 @@ namespace RaidPartyManager.Presentation
                 float approach = Mathf.Max(.56f, Vector3.Distance(start, BedCentres[i]) / 3.8f);
                 patients[i] = new Patient { Id = id, Figure = figure, Walk = walk, Reclining = reclining,
                     Start = start, Approach = approach, Elapsed = walkIn ? 0 : approach + SettleTime, PlayBedCue = walkIn,
-                    Breathing = restAtlas != null };
+                    Breathing = restAtlas != null,
+                    Travel = walkIn ? SceneTravel.For(figure, member.Character.Id) : null };
             }
             ShowEventCompany(run, content);
             AnimatePatients();
@@ -108,11 +110,15 @@ namespace RaidPartyManager.Presentation
                 {
                     float t = Mathf.SmoothStep(0,1,p.Elapsed / p.Approach);
                     p.Figure.transform.localPosition = Vector3.Lerp(p.Start,bedside,t);
-                    SetFrame(p.Figure,p.Walk,AnimationCels.Count,AnimationCels.Loop(p.Elapsed,.54));
-                    RidingWave.Place(ref p.Wave, p.Figure, p.Walk, RidingWave.Envelope(p.Elapsed / p.Approach));
+                    int frame = AnimationCels.Loop(p.Elapsed,.54);
+                    bool rigged = p.Travel != null && p.Travel.Paint(p.Elapsed, true);
+                    if (!rigged) SetFrame(p.Figure,p.Walk,AnimationCels.Count,frame);
+                    RidingWave.Place(ref p.Wave, p.Figure, p.Walk, RidingWave.Envelope(p.Elapsed / p.Approach),
+                        rigged ? p.Travel.Card : null, AnimationCels.UV(frame));
                     continue;
                 }
                 RidingWave.Hide(p.Wave);
+                p.Travel?.Finish();
                 if (p.Reclining == null)
                 {
                     p.Figure.transform.localPosition = bedside;
@@ -134,6 +140,7 @@ namespace RaidPartyManager.Presentation
                 p.Figure.transform.localScale = new Vector3(width,height,1);
                 SetFrame(p.Figure,p.Reclining,p.Breathing ? AnimationCels.Count : 1,0);
                 p.InBed = settle >= 1;
+                if (p.InBed) ScenePuppet.Bind(p.Figure, SceneRole.Patient);
             }
         }
     }

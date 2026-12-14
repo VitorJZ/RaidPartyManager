@@ -38,6 +38,7 @@ namespace RaidPartyManager.Presentation
             internal float StartedAt;
             internal Vector3 StartingPosition, PlacardFoot;
             internal DockSet.Player Player;
+            internal SceneTravel Travel;
             internal int WalkCel = -1;
         }
 
@@ -66,6 +67,7 @@ namespace RaidPartyManager.Presentation
             FloorProp("Contract board", art.contractBoard, 3.75f, -.9f, 1.9f, 7);
             var idle = Resources.Load<Texture2D>("StoryEvents/Cast/BrokerIdle");
             broker = Flat("Market storyteller", BrokerFoot + Vector3.up * 1.05f, 1.68f, 2.10f, idle);
+            ScenePuppet.Bind(broker, SceneRole.Town);
             brokerShadow = Shadow(BrokerFoot, .88f, .40f);
             trainerSheet = Resources.Load<Texture2D>("SuperTraining/Apparatus");
             trainer = Flat("终极训练装置", TrainerFoot + Vector3.up * .60f, 1.20f, 1.20f, trainerSheet, Surface.PaperProp);
@@ -92,9 +94,10 @@ namespace RaidPartyManager.Presentation
                 var actor = Flat("Market performer " + i, foot + Vector3.up * lift, width, height, texture);
                 actors[i] = actor;
                 animated[i] = front != null;
+                if (front != null) ScenePuppet.Bind(actor, SceneRole.Recruit);
                 float walkHeight = StandingHeight / pose.sideSpan;
                 Dressing.Cast[actor] = new DockSet.Player(i >= candidates.Count / 2, content.BattleWalkFor(c.Id), content.BattleSpriteFor(c.Id),
-                    walkHeight: walkHeight, walkLift: walkHeight * (.5f - pose.sideInset) - lift);
+                    walkHeight: walkHeight, walkLift: walkHeight * (.5f - pose.sideInset) - lift, stageModel: c.Id);
                 strides[i] = EntranceWalkPose.MotionFor(c.Profession).Stride;
                 shadows[i] = Shadow(foot, .8f, .36f);
                 var stand = foot + new Vector3(0, placardHeight * .5f, -.28f);
@@ -139,7 +142,8 @@ namespace RaidPartyManager.Presentation
             var placard = placards[index].bounds;
             departures[index] = new Departure {
                 StartedAt = time, StartingPosition = actor.transform.position,
-                PlacardFoot = placard.center - Vector3.up * placard.extents.y, Player = Dressing.Cast[actor]
+                PlacardFoot = placard.center - Vector3.up * placard.extents.y, Player = Dressing.Cast[actor],
+                Travel = SceneTravel.For(actor, Dressing.Cast[actor].StageModel)
             };
             Dressing.Cast.Remove(actor);
         }
@@ -157,7 +161,12 @@ namespace RaidPartyManager.Presentation
             var actor = actors[index];
             bool synthesized = departure.Player.Walk == null;
             var walk = departure.Player.Walk ?? departure.Player.Idle;
-            if (walk != null)
+            if (departure.Travel != null && departure.Travel.Paint(walking, true, reverse: true))
+            {
+                float height = departure.Player.WalkHeight;
+                actor.transform.localScale = new Vector3(height, height, 1);
+            }
+            else if (walk != null)
             {
                 int cel = AnimationCels.Loop(walking, 6f / 13f);
                 if (cel != departure.WalkCel)

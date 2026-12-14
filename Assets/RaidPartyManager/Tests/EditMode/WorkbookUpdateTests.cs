@@ -62,12 +62,57 @@ namespace RaidPartyManager.Tests
             foreach (var sheet in effects)
             {
                 Assert.That(sheet, Is.Not.Null);
-                Assert.That(sheet.height, Is.EqualTo(96).Or.EqualTo(128), "Both the original and repainted battle effects use square cels.");
-                Assert.That(sheet.width, Is.EqualTo((sheet.name.EndsWith("-8f") ? 8 : 16) * sheet.height));
+                // Blood Moon skill files retain their legacy paths and GUIDs.
+                // Skill playback reads the actual aspect ratio, not the filename.
+                Assert.That(sheet.height, Is.EqualTo(256), sheet.name);
+                Assert.That(sheet.width, Is.EqualTo(16 * sheet.height), sheet.name);
                 var importer = (TextureImporter)AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(sheet));
                 Assert.That(importer.DoesSourceTextureHaveAlpha(), Is.True);
                 Assert.That(importer.mipmapEnabled, Is.False);
+                Assert.That(importer.filterMode, Is.EqualTo(UnityEngine.FilterMode.Bilinear));
             }
+        }
+
+        [Test]
+        public void FlightAndImpactArtResolveIndependentlyForAllRegions()
+        {
+            var checkedIds = new HashSet<string>();
+            foreach (string region in new[] { "Roadside", "WhisperingGraveyard", "ClockworkCapital", "BloodMoon" })
+            {
+                var encounter = AssetDatabase.LoadAssetAtPath<EncounterAsset>(
+                    $"Assets/RaidPartyManager/PrototypeData/{region}Encounter.asset").ToData();
+                foreach (var unit in encounter.CharacterCatalog.Where(c => c.RosterNumber > 0).Concat(encounter.EnemyRoster))
+                {
+                    if (!checkedIds.Add(unit.Id)) continue;
+                    var impact = CheckCels("AttackEffects/" + unit.Id, 4, 128);
+                    if (unit.Reach != AttackReach.Ranged || encounter.AuthoredProjectileFor(unit.Id) != null) continue;
+                    var flight = CheckCels("FlightEffects/" + unit.Id, 3, 192);
+                    Assert.That(flight, Is.Not.SameAs(impact), unit.Name);
+                }
+            }
+            Assert.That(checkedIds, Does.Contain("StarMage"));
+        }
+
+        [Test]
+        public void PaintedCuesAndReactionsHaveTransparentFourByFourSheets()
+        {
+            foreach (BattleVisualCue cue in System.Enum.GetValues(typeof(BattleVisualCue)))
+                if (cue is >= BattleVisualCue.DockWarCry and <= BattleVisualCue.RoundStartBonus)
+                    CheckCels("CombatCues/" + cue, 4, 160);
+            foreach (string name in new[] { "heal", "drain", "cleanse", "shield", "physical", "magic" })
+                CheckCels("ReactionEffects/" + name, 4, 192);
+        }
+
+        private static UnityEngine.Texture2D CheckCels(string key, int grid, int cell)
+        {
+            var image = UnityEngine.Resources.Load<UnityEngine.Texture2D>(key);
+            Assert.That(image, Is.Not.Null, key);
+            Assert.That((image.width, image.height), Is.EqualTo((grid * cell, grid * cell)), key);
+            var importer = (TextureImporter)AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(image));
+            Assert.That(importer.DoesSourceTextureHaveAlpha(), Is.True, key);
+            Assert.That(importer.mipmapEnabled, Is.False, key);
+            Assert.That(importer.filterMode, Is.EqualTo(UnityEngine.FilterMode.Bilinear), key);
+            return image;
         }
 
         [TestCase(0, PlayerTrait.None, 2)]
