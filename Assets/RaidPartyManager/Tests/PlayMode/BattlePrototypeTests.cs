@@ -1771,7 +1771,7 @@ namespace RaidPartyManager.Tests
             Down(guard);
             double start = Now(), real = Time.unscaledTimeAsDouble;
             yield return new WaitForSecondsRealtime(.36f);
-            Assert.That((Now() - start) / (Time.unscaledTimeAsDouble - real), Is.EqualTo(2).Within(.05));
+            Assert.That((Now() - start) / (Time.unscaledTimeAsDouble - real), Is.EqualTo(3).Within(.05));
             Assert.That(root.Q("formation-drag-preview"), Is.Null);
             Up(party, root.Q("party-position-4").worldBound.center);
             Press(root, "open-settings");
@@ -1783,7 +1783,7 @@ namespace RaidPartyManager.Tests
             Press(root, "battle-speed");
             start = Now(); real = Time.unscaledTimeAsDouble;
             yield return new WaitForSecondsRealtime(.15f);
-            Assert.That((Now() - start) / (Time.unscaledTimeAsDouble - real), Is.EqualTo(1).Within(.05));
+            Assert.That((Now() - start) / (Time.unscaledTimeAsDouble - real), Is.EqualTo(1.5).Within(.05));
             Press(root, "battle-speed");
             yield return ResolveBattle(root);
             Assert.That(root.Q("battle-speed"), Is.Null);
@@ -1796,7 +1796,7 @@ namespace RaidPartyManager.Tests
             Assert.That(root.Q<Button>("battle-speed").text, Is.EqualTo("倍速 2×"));
             start = Now(); real = Time.unscaledTimeAsDouble;
             yield return new WaitForSecondsRealtime(.15f);
-            Assert.That((Now() - start) / (Time.unscaledTimeAsDouble - real), Is.EqualTo(2).Within(.05));
+            Assert.That((Now() - start) / (Time.unscaledTimeAsDouble - real), Is.EqualTo(3).Within(.05));
             Press(root, "battle-speed");
             yield return SceneManager.LoadSceneAsync("BattlePrototype");
             yield return null;
@@ -2602,6 +2602,52 @@ namespace RaidPartyManager.Tests
         }
 
         [UnityTest]
+        public IEnumerator MeleeUsesDistanceForBothLegsAndOneContinuousStrike()
+        {
+            yield return SceneManager.LoadSceneAsync("BattlePrototype");
+            yield return null;
+            var scene = Object.FindAnyObjectByType<BattlePrototype>();
+            var root = scene.GetComponent<UIDocument>().rootVisualElement;
+            Press(root, "start");
+            yield return WaitForRound(root, 1);
+            var begin = typeof(BattlePrototype).GetMethod("BeginAction", PrivateInstance);
+            var playback = typeof(BattlePrototype).GetProperty("DisplayAction", PrivateInstance);
+            const BindingFlags all = BindingFlags.Public | PrivateInstance;
+            (double travel, double windup, double pose) Measure(string target, int distance)
+            {
+                var attack = new BattleEvent(0, BattleEventKind.Action, "guard", target, attackReach: AttackReach.Melee);
+                Assert.IsTrue((bool)begin.Invoke(scene, new object[] { attack, 0d }));
+                var move = playback.GetValue(scene);
+                var type = move.GetType();
+                double At(string name) => (double)type.GetProperty(name, all).GetValue(move);
+                double pose = At("PoseAt"), hit = At("ReleaseAt"), back = At("ReturnAt");
+                double travel = pose - At("StartedAt");
+                Assert.AreEqual(distance, type.GetProperty("RunOffset", all).GetValue(move));
+                Assert.That(At("FinishAt") - back, Is.EqualTo(travel).Within(.0001));
+                var thrust = type.GetMethod("MeleeThrust", all);
+                float Reach(double at) => (float)thrust.Invoke(move, new object[] { at });
+                Assert.AreEqual(0, Reach(pose));
+                Assert.AreEqual(1, Reach(hit));
+                Assert.AreEqual(0, Reach(back));
+                for (int i = 0; i < 16; ++i)
+                {
+                    double Windup(int frame) => pose + (hit - pose) * frame / 16;
+                    double Recovery(int frame) => hit + (back - hit) * frame / 16;
+                    Assert.LessOrEqual(Reach(Windup(i)), Reach(Windup(i + 1)));
+                    Assert.GreaterOrEqual(Reach(Recovery(i)), Reach(Recovery(i + 1)));
+                }
+                type.GetMethod("Clear").Invoke(move, null);
+                return (travel, hit - pose, back - pose);
+            }
+            var near = Measure("brute", 21);
+            var far = Measure("flanker", 79);
+            Assert.Greater(near.travel, 0);
+            Assert.That(far.travel / near.travel, Is.EqualTo(79d / 21d).Within(.001));
+            Assert.That(far.windup, Is.EqualTo(near.windup).Within(.0001));
+            Assert.That(far.pose, Is.EqualTo(near.pose).Within(.0001));
+        }
+
+        [UnityTest]
         public IEnumerator WeaponAttacksTravelToTheirTargetBeforeDamageAndMeleeReturns()
         {
             yield return SceneManager.LoadSceneAsync("BattlePrototype");
@@ -2623,6 +2669,8 @@ namespace RaidPartyManager.Tests
             var brute = Object.Instantiate((ScriptableObject)characterField.GetValue(enemies[0]));
             brute.GetType().GetField("health", fields).SetValue(brute, 120);
             characterField.SetValue(enemies[0], brute);
+            // Leave enough runway to observe the full walk sheet in both directions.
+            enemies[0].GetType().GetField("position", fields).SetValue(enemies[0], 4);
             var singleEnemy = System.Array.CreateInstance(enemies.GetType().GetElementType(), 1);
             singleEnemy.SetValue(enemies[0], 0);
             enemiesField.SetValue(encounter, singleEnemy);
@@ -2644,6 +2692,8 @@ namespace RaidPartyManager.Tests
             int healthBeforeFlight = 0;
             float flightStart = 0;
             float flightEnd = 0;
+            var playbackClock = typeof(BattlePrototype).GetProperty("PlaybackNow", PrivateInstance);
+            double PlaybackTime() => (double)playbackClock.GetValue(scene);
             double flightStartedAt = 0;
             int? healthBeforeMelee = null;
             float attackPosition = 0;
@@ -2652,7 +2702,7 @@ namespace RaidPartyManager.Tests
             float deadline = Time.realtimeSinceStartup + 9f;
             while ((seenProjectiles.Count < 2 || seenImpacts.Count < 3 || !returned) && Time.realtimeSinceStartup < deadline)
             {
-                string healthText = root.Q("enemy-position-1").Q<Label>("health-value").text;
+                string healthText = root.Q("enemy-position-4").Q<Label>("health-value").text;
                 int enemyHealth = int.Parse(healthText.Split('/')[0].Trim());
                 var projectile = root.Q<Image>("battle-projectile");
                 var pose = root.Q<Image>("battle-attack-pose");
@@ -2674,7 +2724,7 @@ namespace RaidPartyManager.Tests
                         Assert.That(projectile.sourceRect.size, Is.EqualTo(new Vector2(128, 128)));
                         healthBeforeFlight = enemyHealth;
                         flightStart = flightEnd;
-                        flightStartedAt = Time.unscaledTimeAsDouble;
+                        flightStartedAt = PlaybackTime();
                     }
                     Assert.That(enemyHealth, Is.EqualTo(healthBeforeFlight), "Damage must wait for contact.");
                 }
@@ -2683,7 +2733,7 @@ namespace RaidPartyManager.Tests
                     Assert.That(flightEnd, Is.GreaterThan(flightStart + 30f));
                     Assert.That(enemyHealth, Is.LessThan(healthBeforeFlight));
                     double minimumFlight = flying == "SilverArcher" ? 0.36d : 0.46d;
-                    Assert.That(Time.unscaledTimeAsDouble - flightStartedAt, Is.GreaterThan(minimumFlight));
+                    Assert.That(PlaybackTime() - flightStartedAt, Is.GreaterThan(minimumFlight));
                     seenProjectiles.Add(flying);
                     flying = null;
                 }

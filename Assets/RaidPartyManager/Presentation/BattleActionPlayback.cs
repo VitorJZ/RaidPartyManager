@@ -9,7 +9,8 @@ namespace RaidPartyManager.Presentation
 {
     internal sealed class BattleActionPlayback
     {
-        private const float WalkTime = 0.78f;
+        private const float RunPixelsPerSecond = 128f;
+        private const float PixelsPerStride = 64f;
         private const float PosePace = 1.65f;
         private const float ArrowFlightTime = 0.65f;
         private const float OrbFlightTime = 0.80f;
@@ -44,6 +45,16 @@ namespace RaidPartyManager.Presentation
         public double ImpactAt { get; }
         public double FinishAt { get; }
         public bool IsPiercing => piercingArrow != null;
+        internal int RunOffset { get; }
+        // The feet reach the contact point first. Keep the whole strike in front of it
+        // and settle at that same point before the return starts.
+        internal float MeleeThrust(double now)
+        {
+            float t = now < releaseAt ? Fraction(now, poseStart, releaseAt)
+                : 1f - Fraction(now, releaseAt, returnAt);
+            return Mathf.SmoothStep(0f, 1f, t);
+        }
+
         internal double StartedAt => startedAt;
         internal double PoseAt => poseStart;
         internal double ReleaseAt => releaseAt;
@@ -57,7 +68,7 @@ namespace RaidPartyManager.Presentation
         public double NextPiercingImpactAt => piercingArrow.NextImpactAt;
         public bool AdvancePiercingHit() => piercingArrow.AdvanceHit();
 
-        public BattleActionPlayback(BattleSpriteView sprite, ActionKind kind, Texture2D walkSheet,
+        public BattleActionPlayback(BattleSpriteView sprite, ActionKind kind, Texture2D walkSheet, int runOffset,
             Texture2D projectile, Texture2D fragments, bool isArrow, BattleEvent action, IReadOnlyList<BattleEvent> projectileHits,
             double now, float scale, Texture2D special, bool hasImpactEffect, bool critical, bool cannon = false,
             Texture2D piercingParticle = null, SoundCue releaseSound = SoundCue.None, Texture2D signatureProjectile = null)
@@ -72,7 +83,8 @@ namespace RaidPartyManager.Presentation
             broadside = action.VisualCue == BattleVisualCue.AdmiralBroadside;
             this.cannon = cannon;
             startedAt = now;
-            float travel = walkSheet != null ? WalkTime * scale : 0f;
+            RunOffset = walkSheet != null ? runOffset : 0;
+            float travel = Math.Abs(RunOffset) / RunPixelsPerSecond * scale;
             float poseScale = scale * PosePace;
             poseStart = now + travel;
             bool hasProjectile = projectile != null || signatureProjectile != null;
@@ -140,7 +152,7 @@ namespace RaidPartyManager.Presentation
                 meteor.Draw(now, meteorLayer, landingTarget.BodyBounds);
             if (actor == null)
                 return;
-            var source = layer.WorldToLocal(actor.BodyBounds);
+            var source = layer.WorldToLocal(movingImage == null ? actor.BodyBounds : actor.RestingBodyBounds);
             if (!(source.width > 0 && source.height > 0))
             {
                 if (movingImage != null || standingPose != null) sprite.SetBodyVisible(true);
@@ -175,7 +187,7 @@ namespace RaidPartyManager.Presentation
                 Clear();
                 return;
             }
-            var meleeTarget = layer.WorldToLocal(defender.BodyBounds);
+            var meleeTarget = layer.WorldToLocal(defender.RestingBodyBounds);
             if (!(meleeTarget.width > 0 && meleeTarget.height > 0))
             {
                 sprite.SetBodyVisible(true);
@@ -236,22 +248,20 @@ namespace RaidPartyManager.Presentation
             float destinationX = destination.center.x - direction * stoppingDistance;
             float approaching = Fraction(now, startedAt, poseStart);
             float retreating = Fraction(now, returnAt, FinishAt);
-            float advance = Mathf.SmoothStep(0f, 1f, approaching);
-            float withdraw = Mathf.SmoothStep(0f, 1f, retreating);
-            float x = Mathf.Lerp(source.center.x, destinationX, advance);
-            x = Mathf.Lerp(x, source.center.x, withdraw);
+            float x = Mathf.Lerp(source.center.x, destinationX, approaching);
+            x = Mathf.Lerp(x, source.center.x, retreating);
             var size = source.size;
             float lift = 0;
             var scale = Vector2.one;
             if (now < poseStart || now >= returnAt)
             {
-                // Step through the cycle by distance covered, so the feet slow down with the body.
-                float stride = now < poseStart ? advance : withdraw;
+                float progress = now < poseStart ? approaching : retreating;
+                float stride = Mathf.Repeat(progress * Math.Abs(RunOffset) / PixelsPerStride, 1f);
                 int index = AnimationCels.At(stride);
                 if (sprite.UsesPortrait && walkSheet == sprite.Sheet)
                 {
                     SetImage(movingImage, walkSheet, new Rect(0, 0, walkSheet.width, walkSheet.height));
-                    lift = Mathf.Abs(Mathf.Sin((now < poseStart ? approaching : retreating) * 3f * Mathf.PI)) * 5f;
+                    lift = Mathf.Abs(Mathf.Sin(stride * 2f * Mathf.PI)) * 5f;
                     movingImage.style.rotate = new Rotate(new Angle(direction * (now < poseStart ? 5f : -5f)));
                     movingImage.style.translate = new Translate(0, 0);
                 }
@@ -270,7 +280,7 @@ namespace RaidPartyManager.Presentation
                 movingImage.SetInk(sprite.Figure.Ink);
                 size = sprite.PoseSize(source.size);
                 scale = sprite.PoseScale;
-                movingImage.style.translate = sprite.PoseTranslate;
+                movingImage.style.translate = new Translate(direction * 7f * MeleeThrust(now), sprite.PoseTranslate.y);
                 if (sprite.UsesPortrait)
                     movingImage.style.rotate = sprite.Figure.style.rotate;
             }

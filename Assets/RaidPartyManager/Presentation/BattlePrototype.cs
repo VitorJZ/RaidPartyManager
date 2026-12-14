@@ -32,6 +32,8 @@ namespace RaidPartyManager.Presentation
         private readonly HashSet<string> thunderReleased = new();
         private static bool partyEdited;
         private static int playbackSpeed = 1;
+        // The button stores the selected gear (1× / 2×). Only the presentation clock gets the base boost.
+        private static float PlaybackRate => 1.5f * playbackSpeed;
         private readonly System.Random draftRandom = new System.Random();
         private bool initialized;
 
@@ -94,7 +96,7 @@ namespace RaidPartyManager.Presentation
         internal int? DeskHealth(string id) => phase != Phase.Preparation && health.TryGetValue(id, out var h) ? h : null;
         // Read the presentation clock and already-revealed events only. AdvanceRound has
         // resolved the entire round and is deliberately ahead of what players can see.
-        internal double DisplayTime => playbackAtOrigin + ((codexOpenedAt ?? Time.unscaledTimeAsDouble) - clockOrigin) * playbackSpeed;
+        internal double DisplayTime => playbackAtOrigin + ((codexOpenedAt ?? Time.unscaledTimeAsDouble) - clockOrigin) * PlaybackRate;
         internal int DisplayRound => battle?.Round ?? 0;
         internal int DisplayTickLimit => content?.TickLimit ?? 0;
         internal string DisplayNameOf(string id) =>
@@ -142,7 +144,7 @@ namespace RaidPartyManager.Presentation
         private VisualElement document;
 
         private double clockOrigin, playbackAtOrigin;
-        private double PlaybackNow => playbackAtOrigin + (Time.unscaledTimeAsDouble - clockOrigin) * playbackSpeed;
+        private double PlaybackNow => playbackAtOrigin + (Time.unscaledTimeAsDouble - clockOrigin) * PlaybackRate;
         private BattleCharacterDetails characterDetails;
         private BattleStatusTooltip statusTooltip;
         private EquipmentTooltip equipmentTooltip;
@@ -479,7 +481,7 @@ namespace RaidPartyManager.Presentation
                 Render();
             }
             if (entrance.Active)
-                entrance.Show(now, entranceLayer, unitCards, playbackSpeed);
+                entrance.Show(now, entranceLayer, unitCards, PlaybackRate);
             if (battleFooter != null && !Mathf.Approximately(battleFooter.style.opacity.value, entrance.HudOpacity))
             {
                 battleFooter.style.opacity = entrance.HudOpacity;
@@ -565,7 +567,7 @@ namespace RaidPartyManager.Presentation
                 totalHeight += h;
                 count++;
             }
-            stage?.Update(PlaybackNow, baseline, focus, Time.unscaledDeltaTime * playbackSpeed);
+            stage?.Update(PlaybackNow, baseline, focus, Time.unscaledDeltaTime * PlaybackRate);
             DrawStageApron();
             if (tellerView?.panel == null || DockPlayhouse.Moving) return;
             double now = Time.unscaledTimeAsDouble;
@@ -1125,7 +1127,11 @@ namespace RaidPartyManager.Presentation
                 not null => ActionKind.Heal,
                 _ => entry.ActionKind
             };
-            actionPlayback = new BattleActionPlayback(sprite, pose, walking, projectile, fragments, isArrow, entry, projectileHits,
+            int runOffset = 0;
+            if (walking != null && unitCards.TryGetValue(entry.ActorId, out var attacker) &&
+                unitCards.TryGetValue(entry.TargetId, out var defender))
+                runOffset = RetroBattle.MeleeOffset(attacker, defender);
+            actionPlayback = new BattleActionPlayback(sprite, pose, walking, runOffset, projectile, fragments, isArrow, entry, projectileHits,
                 now, AnimationScale, AttackPose(character, entry),
                 DockEnemyEffectPlayback.Supports(entry.VisualCue) || EffectArt(entry) != null ||
                 entry.SkillBookId != null && book?.SkillEffect != SkillEffect.SweepNextAttack,
@@ -1268,7 +1274,7 @@ namespace RaidPartyManager.Presentation
             arena.Add(entranceLayer);
             page.Add(arena);
             if (entrance.Active)
-                entrance.Show(PlaybackNow, entranceLayer, unitCards, playbackSpeed);
+                entrance.Show(PlaybackNow, entranceLayer, unitCards, PlaybackRate);
 
             // A falling meteor can extend above the arena without changing the scrollable area.
             meteorLayer = new VisualElement { name = "battle-meteor-layer", pickingMode = PickingMode.Ignore };
@@ -1522,7 +1528,7 @@ namespace RaidPartyManager.Presentation
                 sprite.style.top = 5 + portraitHeight - PortraitHeight(character.PositionSlots);
                 sprite.RemoveFromHierarchy();
             }
-            var card = new BattleUnitCard(side, id, character, content.PortraitFor(character?.Id),
+            var card = new BattleUnitCard(side, position, id, character, content.PortraitFor(character?.Id),
                 maximumHealth, currentHealth, shield, PlaybackNow, portraitHeight,
                 statusIcon: content.StatusIcon, battleSprite: sprite, statusTooltip: statusTooltip,
                 badgesAboveName: stage != null && side == Side.Party);

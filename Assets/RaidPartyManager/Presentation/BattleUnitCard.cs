@@ -26,13 +26,15 @@ namespace RaidPartyManager.Presentation
         public float PartyBodyHeight => (battleSprite?.Figure.layout.height ?? portrait.layout.height) * partyInkSpan;
         private const float BadgeSize = 27, BadgeRow = 30;
         public int PositionSlots { get; }
+        internal bool IsEnemy { get; }
+        internal int LineIndex { get; }
         internal string UnitId { get; }
         internal CharacterDefinition Character { get; }
         internal int InitialHealth { get; }
         internal int MaximumHealth => maximumHealth;
         internal BattleSpriteView Sprite => battleSprite;
 
-        public BattleUnitCard(Side side, string unitId, CharacterDefinition character,
+        public BattleUnitCard(Side side, int position, string unitId, CharacterDefinition character,
             Texture2D art, int maximumHealth, int health, int shield, double now, float portraitHeight,
             Func<StatusKind, Texture2D> statusIcon = null, BattleSpriteView battleSprite = null,
             BattleStatusTooltip statusTooltip = null, bool badgesAboveName = false)
@@ -41,6 +43,8 @@ namespace RaidPartyManager.Presentation
             Character = character;
             InitialHealth = health;
             PositionSlots = character.PositionSlots;
+            IsEnemy = side == Side.Enemy;
+            LineIndex = IsEnemy ? position - 1 : Rules.Positions - position;
             this.maximumHealth = maximumHealth;
             this.statusIcon = statusIcon;
             this.statusTooltip = statusTooltip;

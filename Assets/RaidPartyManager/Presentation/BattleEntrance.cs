@@ -105,7 +105,7 @@ namespace RaidPartyManager.Presentation
                 arrivals.Add(new Arrival(lineup[i], content, clock + i * Stagger, stage));
         }
 
-        public void Show(double now, VisualElement layer, IReadOnlyDictionary<string, BattleUnitCard> cards, int playbackSpeed)
+        public void Show(double now, VisualElement layer, IReadOnlyDictionary<string, BattleUnitCard> cards, float playbackRate)
         {
             if (layer == null)
                 return;
@@ -113,7 +113,7 @@ namespace RaidPartyManager.Presentation
             // Wait for layout and let the first loaded frame present a real entrance pose.
             bool ready = layer.layout.width > 0;
             if (ready && previousFrame.HasValue)
-                clock += Math.Min(0.08 * playbackSpeed, now - previousFrame.Value);
+                clock += Math.Min(0.08 * playbackRate, now - previousFrame.Value);
             previousFrame = ready ? now : null;
 
             float focus = 0;

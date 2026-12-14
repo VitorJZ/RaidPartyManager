@@ -256,7 +256,7 @@ namespace RaidPartyManager.Presentation
             => DrawTo(c, id, name, x, feet, height, enemy, time, attack, hit, walking, super, NesCanvas.H);
 
         internal static void DrawTo(NesCanvas c, string id, string name, int x, int feet, int height,
-            bool enemy, float time, bool attack, bool hit, bool walking, bool super, int bottom)
+            bool enemy, float time, bool attack, bool hit, bool walking, bool super, int bottom, int? meleePush = null)
         {
             if (height < 1) return;
             var look = Design(id);
@@ -268,7 +268,7 @@ namespace RaidPartyManager.Presentation
             if (look.Colors == 0)
                 look = enemy ? new Look(0x051630, Body.Skeleton, Hat.Skull, Prop.Blade)
                     : new Look(0x112737, Body.Guard, Hat.Helm, Prop.Blade);
-            var sprite = new Doll(stackalloc byte[Doll.Stride * 24], look, time, walking, attack, hit);
+            var sprite = new Doll(stackalloc byte[Doll.Stride * 24], look, time, walking, attack, hit, meleePush);
             super = (super || name?.StartsWith("超级", StringComparison.Ordinal) == true) && height >= 15;
             sprite.Compose();
             if (super) sprite.Radiance(c, x, feet, height);
@@ -284,7 +284,7 @@ namespace RaidPartyManager.Presentation
             private readonly int tick, step, sway, bob, push;
             private readonly bool walking, attacking, hurt, blink;
 
-            public Doll(Span<byte> buffer, Look design, float time, bool walking, bool attack, bool hit)
+            public Doll(Span<byte> buffer, Look design, float time, bool walking, bool attack, bool hit, int? meleePush)
             {
                 cells = buffer;
                 cells.Clear();
@@ -295,8 +295,8 @@ namespace RaidPartyManager.Presentation
                 this.walking = walking && !attack && !hit;
                 step = ((int)(time * 8f)) & 3;
                 sway = (tick / 3 & 1);
-                bob = hit ? 1 : this.walking ? -(step & 1) : -(tick / 7 & 1);
-                push = hit ? -1 : !attack ? 0 : (tick & 3) == 0 ? 1 : 2;
+                bob = hit ? 1 : meleePush.HasValue ? 0 : this.walking ? -(step & 1) : -(tick / 7 & 1);
+                push = hit ? -1 : !attack ? 0 : meleePush ?? ((tick & 3) == 0 ? 1 : 2);
                 blink = hit || (!attack && tick % 41 == 36);
             }
 

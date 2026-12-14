@@ -17,6 +17,7 @@ namespace RaidPartyManager.Presentation
             public BossEntranceCue Cue;
             public bool Enemy, Walking, Attack, Hit, Gone, Rebirth;
             public int Home, X, Feet, Height, Hp, NextNumber;
+            public int? MeleePush;
             public float Entrance;
             public int Direction => Enemy ? -1 : 1;
             public int Middle => Feet - Height / 2;
@@ -32,8 +33,8 @@ namespace RaidPartyManager.Presentation
             if (battle == null || root == null) return;
             var field = root.Q("battlefield") ?? root;
             var now = battle.DisplayTime;
-            Read(field.Q("party-positions"), false, battle, now);
-            Read(field.Q("enemy-positions"), true, battle, now);
+            Read(field.Q("party-positions"), battle, now);
+            Read(field.Q("enemy-positions"), battle, now);
             var playback = battle.DisplayAction;
             var action = battle.DisplayEvent;
             int source = Find(action.ActorId), target = Find(action.TargetId);
@@ -61,26 +62,38 @@ namespace RaidPartyManager.Presentation
             Array.Clear(Cast, 0, Cast.Length);
         }
 
-        private static void Read(VisualElement line, bool enemy, BattlePrototype battle, double now)
+        private static int Home(BattleUnitCard card) => (card.IsEnemy ? 134 : 6) +
+            Slot * (2 * card.LineIndex + (card.IsEnemy ? card.PositionSlots : 1)) / 2;
+
+        private static int BodyHeight(BattleUnitCard card) =>
+            (card.IsEnemy ? card.PositionSlots : 1) switch { 2 => 36, 3 => 50, 4 => 62, _ => 26 };
+
+        // Measure once at takeoff. A collapsing target must not move the point of contact.
+        internal static int MeleeOffset(BattleUnitCard attacker, BattleUnitCard defender)
+        {
+            int gap = Home(defender) - Home(attacker);
+            int reach = (BodyHeight(attacker) + BodyHeight(defender)) * 2 / 5;
+            return Math.Sign(gap) * Math.Max(0, Math.Abs(gap) - reach);
+        }
+
+        private static void Read(VisualElement line, BattlePrototype battle, double now)
         {
             if (line == null) return;
-            int position = 0;
-            for (int i = 0; i < line.childCount && position < Rules.Positions; i++)
+            for (int i = 0; i < line.childCount; i++)
             {
-                if (line[i] is not BattleUnitCard card) { position++; continue; }
-                int span = enemy ? card.PositionSlots : 1;
-                int home = (enemy ? 134 : 6) + Slot * (2 * position + span) / 2;
-                ref var a = ref Cast[position + (enemy ? Rules.Positions : 0)];
+                if (line[i] is not BattleUnitCard card) continue;
+                bool enemy = card.IsEnemy;
+                int home = Home(card);
+                ref var a = ref Cast[card.LineIndex + (enemy ? Rules.Positions : 0)];
                 a = new Actor
                 {
                     Card = card, Enemy = enemy, X = home, Home = home, Feet = Ground,
-                    Height = span switch { 2 => 36, 3 => 50, 4 => 62, _ => 26 },
+                    Height = BodyHeight(card),
                     Hp = battle.DeskHealth(card.UnitId) ?? card.InitialHealth,
                     Hit = card.Sprite?.IsHit == true,
                     Rebirth = card.Sprite?.IsRebirthingAt(now) == true,
                     Entrance = Mathf.Min(battle.ArrivalOf(card.UnitId), card.Sprite?.ArrivalAt(now) ?? 1)
                 };
-                position += span;
                 if (a.Boss && a.Entrance < 1)
                     a.Cue = battle.ArrivalCueOf(card.UnitId);
                 if (a.Entrance < 1 && a.Cue == null)
@@ -127,17 +140,21 @@ namespace RaidPartyManager.Presentation
             if (actor.Hp <= 0) return;
             actor.Attack = now >= move.PoseAt && now < move.ReturnAt;
             if (target < 0 || actor.Card == Cast[target].Card) return;
-            var defender = Cast[target];
-            if (move.PoseAt > move.StartedAt)
+            if (move.RunOffset != 0)
             {
                 float t = now < move.ReturnAt ? Progress(now, move.StartedAt, move.PoseAt) :
                     1 - Progress(now, move.ReturnAt, move.FinishAt);
                 actor.Walking = !actor.Attack;
-                int stop = defender.Home - actor.Direction * ((actor.Height + defender.Height) * 2 / 5);
-                actor.X = Blend(actor.Home, stop, t);
+                actor.X = Blend(actor.Home, actor.Home + move.RunOffset, t);
                 actor.Feet += (int)(Mathf.Sin(t * Mathf.PI) * 3);
+                if (actor.Attack)
+                {
+                    float thrust = move.MeleeThrust(now);
+                    actor.X += Math.Sign(move.RunOffset) * Mathf.RoundToInt(4 * thrust);
+                    actor.MeleePush = Mathf.RoundToInt(2 * thrust);
+                }
             }
-            if (actor.Attack && action.ActionKind == ActionKind.Attack)
+            else if (actor.Attack && action.ActionKind == ActionKind.Attack)
                 actor.X += actor.Direction * Blend(-2, 4, Progress(now, move.PoseAt, move.ReleaseAt));
         }
 
@@ -162,7 +179,8 @@ namespace RaidPartyManager.Presentation
                 }
             }
             var person = a.Card.Character;
-            RetroCast.Draw(c, person.Id, person.Name, x, feet, a.Height, a.Enemy, time, a.Attack, a.Hit, a.Walking, person.IsSuper);
+            RetroCast.DrawTo(c, person.Id, person.Name, x, feet, a.Height, a.Enemy, time,
+                a.Attack, a.Hit, a.Walking, person.IsSuper, NesCanvas.H, a.MeleePush);
             if (a.Rebirth) Sparkles(c, x, a.Middle, tick, Red);
             if (a.Walking && (a.Boss ? a.Entrance > .77f : true))
                 for (int i = 0; i < 3; i++)
