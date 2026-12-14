@@ -38,11 +38,12 @@ namespace RaidPartyManager.Presentation
     internal sealed class RetroMode : MonoBehaviour
     {
         private const string Preference = "Art.RetroMode";
-        // Only the dedicated lightweight export omits the normal renderer's assets.
-#if RPM_RETRO_ONLY
-        internal static bool Locked => true;
+        // Retro is the only public mode, including installations with a saved
+        // normal-mode preference. The editor's dual-renderer tests can opt out.
+#if UNITY_EDITOR && !RPM_RETRO_ONLY
+        internal static bool Locked { get; private set; } = true;
 #else
-        internal static bool Locked => false;
+        internal static bool Locked => true;
 #endif
         internal static event Action Changed;
         private static RetroMode instance;

@@ -304,10 +304,10 @@ namespace RaidPartyManager.Presentation
         internal static AudioClip Compose(string region, string setting, string bossId)
         {
             bool boss = !string.IsNullOrEmpty(bossId);
-            var score = boss ? Boss(bossId) : Bridge(Scene(region, setting), setting);
-            var samples = Render(score, region, setting, bossId);
-            var clip = AudioClip.Create("FC-" + (boss ? bossId : region + "-" + setting),
-                samples.Length, 1, Rate, false);
+            string cue = boss ? bossId : region + "-" + setting;
+            var samples = RenderExpedition(cue) ??
+                Render(boss ? Boss(bossId) : Bridge(Scene(region, setting), setting), region, setting, bossId);
+            var clip = AudioClip.Create("FC-" + cue, samples.Length, 1, Rate, false);
             clip.SetData(samples, 0);
             return clip;
         }
@@ -423,7 +423,7 @@ namespace RaidPartyManager.Presentation
         // Each note starts and ends at zero with a short ramp. All gates close
         // inside the final cell, so sample zero follows the tail without a click.
         private static void Tone(float[] pcm, int start, int length, int pitch, float[] wave,
-            float gain, float sustain, bool kick = false, bool slide = false)
+            float gain, float sustain, bool kick = false, bool slide = false, bool vibrato = false)
         {
             uint step = (uint)(4294967296.0 * 440 / Rate * Math.Pow(2, (pitch - 69) / 12.0));
             uint phase = 0;
@@ -435,13 +435,17 @@ namespace RaidPartyManager.Presentation
             uint drop = kick ? step / 110 : 0;
             // Slide a held note up a semitone, like an arpeggiator pitch command.
             uint bend = slide ? step / 18 : 0;
+            uint increment = step;
             for (int i = 0; i < length; i++)
             {
                 float level = i < attack ? i * rise :
                     i < attack + decay ? gain - (i - attack) * fall :
                     i >= length - release ? (length - i - 1) * tail : faded;
                 pcm[start + i] += wave[phase >> 23] * level;
-                phase = unchecked(phase + step);
+                // Let the pitch settle first. Update the 5 Hz detune at control rate.
+                if (vibrato && i >= 4096 && (i & 63) == 0)
+                    increment = (uint)(step * (1 + .004 * Math.Sin((i - 4096) * (10 * Math.PI / Rate))));
+                phase = unchecked(phase + increment);
                 if (kick && i < 330) phase = unchecked(phase + drop * (uint)(330 - i));
                 if (slide && i < 1800) phase = unchecked(phase - bend / 1800 * (uint)(1800 - i));
             }

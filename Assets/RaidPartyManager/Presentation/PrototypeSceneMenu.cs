@@ -112,7 +112,10 @@ namespace RaidPartyManager.Presentation
             string RouteCaption() => !resuming ? "开始讨伐"
                 : !savedRetro.HasValue || savedRetro == RetroMode.Enabled ? "继续讨伐"
                 : savedRetro.Value ? "继续复古讨伐" : "继续正常讨伐";
-            var routeButton = panel.AddOption(RouteCaption(), "open-route", "Ship", () =>
+            // Never resume a normal campaign with the retro item and event tables.
+            // Keep the existing replace-save confirmation available in that case.
+            var routeButton = RetroMode.Locked && savedRetro == false ? null :
+                panel.AddOption(RouteCaption(), "open-route", "Ship", () =>
             {
                 if (savedRetro.HasValue) RetroMode.ChooseFromMenu(savedRetro.Value);
                 AdventureFlow.OpenRoute();
