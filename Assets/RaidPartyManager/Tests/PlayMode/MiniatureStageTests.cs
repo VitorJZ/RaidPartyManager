@@ -37,18 +37,15 @@ namespace RaidPartyManager.Tests
             PlayerPrefs.Save();
         }
 
-        private static Toggle OpenSettings(Component owner)
+        private static void Press(Component owner, string id)
         {
             var root = owner.GetComponent<UIDocument>().rootVisualElement;
-            var button = root.Q<Button>("open-settings");
+            var button = root.Q<Button>(id);
             using var submit = NavigationSubmitEvent.GetPooled();
             submit.target = button;
             button.SendEvent(submit);
             Assert.That(root.Q("settings-children-mode"), Is.Null);
-            var toggle = root.Q<Toggle>("settings-retro-mode");
-            Assert.That(toggle, Is.Not.Null);
-            Assert.That(toggle.text, Is.EqualTo("复古模式"));
-            return toggle;
+            Assert.That(root.Q("settings-retro-mode"), Is.Null);
         }
 
         [UnityTest]
@@ -69,12 +66,10 @@ namespace RaidPartyManager.Tests
             var sky = strip.parent.Q("menu-miniature-sky");
             Assert.That(sky.Q<Image>("menu-balloon-basket").image, Is.Not.Null);
 
-            var toggle = OpenSettings(menu);
-            Assert.That(toggle.value, Is.False);
-            toggle.value = true;
+            Press(menu, "menu-switch-mode");
             yield return null;
             Assert.That(root.panel.visualTree.Q("retro-screen"), Is.Not.Null);
-            toggle.value = false;
+            Press(menu, "menu-switch-mode");
             yield return null;
             Assert.That(root.panel.visualTree.Q("retro-screen"), Is.Null);
             Assert.That(tile.image, Is.SameAs(painting));
@@ -103,7 +98,8 @@ namespace RaidPartyManager.Tests
             var actor = stage.Find("Resident 0").GetComponent<MeshRenderer>();
             var original = Artwork(facility);
             var cast = Artwork(actor);
-            Assert.That(OpenSettings(town).value, Is.False);
+            Press(town, "open-settings");
+            Assert.That(Retro.GetValue(null), Is.False);
             Assert.That(Artwork(sky), Is.Not.Null.And.SameAs(Resources.Load<Texture2D>("Miniatures/Sky/Town")));
             Assert.That(Artwork(facility), Is.Not.Null.And.SameAs(Resources.Load<Texture2D>("Miniatures/Set/Recruit-Flat")));
             Assert.That(Artwork(actor), Is.Not.Null.And.SameAs(cast));
@@ -139,11 +135,10 @@ namespace RaidPartyManager.Tests
                 .Where(r => r.name is "Stock artwork" or "Scroll emblem").ToArray();
             Assert.That(stock, Is.Not.Empty);
             var textures = stock.Select(Artwork).ToArray();
-            var shopToggle = OpenSettings(shop);
-            Assert.That(shopToggle.value, Is.False);
-            shopToggle.value = true;
-            yield return null;
-            shopToggle.value = false;
+            Press(shop, "open-settings");
+            Retro.DeclaringType.GetMethod("ChooseFromMenu", PrivateStatic).Invoke(null, new object[] { true });
+            Assert.That(Retro.GetValue(null), Is.False);
+            Press(shop, "close-settings");
             yield return null;
             Assert.That(stock.Select(Artwork), Is.EqualTo(textures));
         }

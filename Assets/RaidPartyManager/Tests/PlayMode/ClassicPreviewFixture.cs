@@ -6,34 +6,28 @@ using UnityEngine;
 
 namespace RaidPartyManager.Tests
 {
-    // These legacy integration tests intentionally exercise both renderers in the
-    // editor. The shipping-mode tests live outside this namespace and use the lock.
+    // Start the scene fixtures in normal mode regardless of the editor user's last menu choice.
     [SetUpFixture]
     public sealed class ClassicPreviewFixture
     {
         private const string Pref = "Art.RetroMode";
         private const BindingFlags Hidden = BindingFlags.Static | BindingFlags.NonPublic;
         private static readonly System.Type Mode = typeof(BattlePrototype).Assembly.GetType("RaidPartyManager.Presentation.RetroMode");
-        private static readonly PropertyInfo Locked = Mode.GetProperty("Locked", Hidden);
         private static readonly PropertyInfo Enabled = Mode.GetProperty("Enabled", Hidden);
         private int? previous;
 
         [OneTimeSetUp]
-        public void AllowEditorPreviews()
+        public void StartInNormalMode()
         {
             previous = PlayerPrefs.HasKey(Pref) ? PlayerPrefs.GetInt(Pref) : null;
-            Locked.SetValue(null, false);
-            Enabled.SetValue(null, true);
             Enabled.SetValue(null, false);
         }
 
         [OneTimeTearDown]
-        public void RestoreLock()
+        public void RestoreMenuChoice()
         {
-            Enabled.SetValue(null, true);
-            Locked.SetValue(null, true);
-            if (previous.HasValue) PlayerPrefs.SetInt(Pref, previous.Value);
-            else PlayerPrefs.DeleteKey(Pref);
+            Enabled.SetValue(null, previous == 1);
+            if (!previous.HasValue) PlayerPrefs.DeleteKey(Pref);
             PlayerPrefs.Save();
         }
     }

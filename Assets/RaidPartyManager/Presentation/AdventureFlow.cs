@@ -138,15 +138,24 @@ namespace RaidPartyManager.Presentation
             return run;
         }
 
-        private static AdventureCheckpoint ReadCheckpoint() =>
-            JsonUtility.FromJson<AdventureCheckpoint>(File.ReadAllText(CheckpointPath));
+        private static AdventureCheckpoint ReadCheckpoint()
+        {
+            var saved = JsonUtility.FromJson<AdventureCheckpoint>(File.ReadAllText(CheckpointPath));
+            // Earlier retro saves can be identified by their named event branches and courier promises.
+            if (saved is { Mode: CampaignMode.Unspecified } &&
+                (saved.Nodes?.Any(n => n.AdvertisedStoryPlusOne > 0) == true ||
+                 saved.ReturnedPurse || !string.IsNullOrEmpty(saved.GullParcel) || saved.CargoWins > 0))
+                saved.Mode = CampaignMode.Retro;
+            return saved;
+        }
 
-        internal static (string[] Members, int Day, int Floor, bool[] Super) MenuCompany()
+        internal static (string[] Members, int Day, int Floor, bool[] Super, CampaignMode Mode) MenuCompany()
         {
             if (!HasSave)
                 return route == null ? default : (
                     route.Party.Members.OrderBy(member => member.Position ?? int.MaxValue).Select(member => member.Character.Id).ToArray(),
-                    route.Party.Day, route.Floor, route.Party.Members.OrderBy(member => member.Position ?? int.MaxValue).Select(member => member.Character.IsSuper).ToArray());
+                    route.Party.Day, route.Floor, route.Party.Members.OrderBy(member => member.Position ?? int.MaxValue).Select(member => member.Character.IsSuper).ToArray(),
+                    route.RetroStories ? CampaignMode.Retro : CampaignMode.Normal);
             try
             {
                 var saved = ReadCheckpoint();
@@ -154,7 +163,7 @@ namespace RaidPartyManager.Presentation
                     return (members.Where(member => member != null && !string.IsNullOrEmpty(member.Character))
                         .OrderBy(member => member.Position == 0 ? int.MaxValue : member.Position)
                         .Select(member => member.Character).ToArray(), saved.Party.Day, saved.Floor, members.Where(member => member != null && !string.IsNullOrEmpty(member.Character))
-                            .OrderBy(member => member.Position == 0 ? int.MaxValue : member.Position).Select(member => member.Super).ToArray());
+                            .OrderBy(member => member.Position == 0 ? int.MaxValue : member.Position).Select(member => member.Super).ToArray(), saved.Mode);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
             {

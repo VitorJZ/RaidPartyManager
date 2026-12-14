@@ -500,6 +500,7 @@ namespace RaidPartyManager.Run
         private AdventureCheckpoint CaptureCheckpoint(int seed, int choice, bool finishVisit = false) =>
             new AdventureCheckpoint
             {
+                Mode = retro ? CampaignMode.Retro : CampaignMode.Normal,
                 AudienceSeats = AudienceSeats?.ToArray(), Party = Party.CaptureCheckpoint(), Seed = seed, Floor = Floor, Stage = Stage, CompletedNodes = CompletedNodes,
                 FirstRatedStage = FirstRatedStage, FloorBattles = floorBattles.ToArray(),
                 EventsTaken = eventsTaken, GraveSeedStage = graveSeedStage, ElitesTaken = elitesTaken, Investment = Investment, InvestmentPaid = InvestmentPaid,

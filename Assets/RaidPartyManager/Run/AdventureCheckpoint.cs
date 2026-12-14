@@ -3,12 +3,16 @@ using RaidPartyManager.Domain;
 
 namespace RaidPartyManager.Run
 {
+    // Checkpoints written before the two rule sets were separated have no mode field.
+    public enum CampaignMode { Unspecified, Normal, Retro }
+
     [Serializable]
     public sealed class AdventureCheckpoint
     {
         public const int CurrentVersion = 1;
 
         public int Version = CurrentVersion;
+        public CampaignMode Mode;
         public PartyCheckpoint Party;
         public string[] AudienceSeats;
         public int Seed;

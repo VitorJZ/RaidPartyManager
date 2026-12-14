@@ -38,12 +38,11 @@ namespace RaidPartyManager.Presentation
     internal sealed class RetroMode : MonoBehaviour
     {
         private const string Preference = "Art.RetroMode";
-        // The public game always boots into the console, including old installations
-        // that saved Art.RetroMode=0. Keep the other renderer for editor previews.
-#if UNITY_EDITOR && !RPM_RETRO_ONLY
-        internal static bool Locked { get; private set; } = true;
-#else
+        // Only the dedicated lightweight export omits the normal renderer's assets.
+#if RPM_RETRO_ONLY
         internal static bool Locked => true;
+#else
+        internal static bool Locked => false;
 #endif
         internal static event Action Changed;
         private static RetroMode instance;
@@ -74,10 +73,16 @@ namespace RaidPartyManager.Presentation
             if (instance != null) instance.nextTurn = turn;
         }
 
+        internal static void ChooseFromMenu(bool retro)
+        {
+            if (PrototypeSceneMenu.Loading || SceneManager.GetActiveScene().name != "MainMenu") return;
+            Enabled = retro;
+        }
+
         internal static bool Enabled
         {
             get => Locked || PlayerPrefs.GetInt(Preference, 0) == 1;
-            set
+            private set
             {
                 if (Locked || Enabled == value) return;
                 PlayerPrefs.SetInt(Preference, value ? 1 : 0);
@@ -141,8 +146,7 @@ namespace RaidPartyManager.Presentation
             overlay.RegisterCallback<WheelEvent>(e => { Key(e.delta.y < 0 ? KeyCode.W : KeyCode.S); e.StopPropagation(); });
             overlay.RegisterCallback<KeyDownEvent>(e =>
             {
-                if (e.keyCode == KeyCode.F8) Enabled = false;
-                else if (e.keyCode != KeyCode.None || e.character != 0) Key(e.keyCode, e.character);
+                if (e.keyCode != KeyCode.None || e.character != 0) Key(e.keyCode, e.character);
                 e.StopImmediatePropagation();
             });
             overlay.RegisterCallback<NavigationMoveEvent>(e =>

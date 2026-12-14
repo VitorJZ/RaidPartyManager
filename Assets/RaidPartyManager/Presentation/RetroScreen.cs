@@ -34,11 +34,11 @@ namespace RaidPartyManager.Presentation
         private bool Combat => Field && battle != null && state.battleStatus && rows.Count <= 3;
         private bool Settings => page == "run-settings";
         private bool CampEvolution => page == "camp-choice" && rows.Count > 0 && rows[0].preview;
-        private int Count => Field || reading ? 4 : Title ? 5 : Settings ? 9 : 7;
+        private int Count => Field || reading ? 4 : Title ? 6 : Settings ? 9 : 7;
         private int First => index / Count * Count;
         private int RowY => reading ? 150 : Field ? 164 : Title ? 151 : Settings ? 24 : 28;
         private int RowH => Settings ? Mathf.Clamp(156 / Math.Max(1, rows.Count - 1), 12, 16) :
-            Field || CampEvolution ? 14 : Title ? (rows.Count > 4 ? 13 : 15) : 16;
+            Field || CampEvolution ? 14 : Title ? (rows.Count >= 6 ? 12 : rows.Count > 4 ? 13 : 15) : 16;
         // Give item descriptions up to three unused command rows.
         private int SpareRows => page is "victory-rewards" or "defeat-ratings" or "shop-fusion-panel"
             ? Mathf.Clamp(Count - rows.Count, 0, 3) : 0;
@@ -530,7 +530,7 @@ namespace RaidPartyManager.Presentation
             }
             if (grid.Count > 0) DrawGrid(c, time);
             else if (reading) DrawBook(c, time);
-            else if (Title) c.Window(58, 146, 140, 74);
+            else if (Title) c.Window(58, 146, 140, rows.Count >= 6 ? 81 : 74);
             else if (Field)
             {
                 c.Window(0, 159, Combat ? 90 : 256, 64);

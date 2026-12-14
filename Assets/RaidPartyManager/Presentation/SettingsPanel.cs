@@ -17,7 +17,6 @@ namespace RaidPartyManager.Presentation
         private readonly VisualElement scroll, sheet, content;
         private readonly ScrollView options;
         private readonly Button close;
-        private readonly Toggle retro;
         private readonly Action dismissed;
         private bool closing;
 
@@ -84,12 +83,6 @@ namespace RaidPartyManager.Presentation
             AddVolume("主音量", "master-volume", VolumeChannel.Master);
             AddVolume("背景声", "ambience-volume", VolumeChannel.Ambience);
             AddVolume("音效", "effects-volume", VolumeChannel.Effects);
-            if (!RetroMode.Locked)
-            {
-                retro = AddMode("复古模式", "settings-retro-mode", "16:9 像素画面 · W/S 选择，左右翻页，数字键快选",
-                    RetroMode.Enabled, on => RetroMode.Enabled = on);
-                options.Add(retro);
-            }
             var codex = AddOption("图鉴", "settings-open-codex", null);
             codex.clicked += () =>
             {
@@ -119,12 +112,6 @@ namespace RaidPartyManager.Presentation
             content.Add(footer);
 
             schedule.Execute(Roll).Every(16);
-            RegisterCallback<AttachToPanelEvent>(evt =>
-            {
-                if (evt.target != this) return;
-                RetroMode.Changed += RefreshStyle;
-                RefreshStyle();
-            });
             scroll.RegisterCallback<GeometryChangedEvent>(_ => FitMounting());
             RegisterCallback<GeometryChangedEvent>(_ => FitToScreen());
             RegisterCallback<KeyDownEvent>(evt =>
@@ -136,34 +123,9 @@ namespace RaidPartyManager.Presentation
             RegisterCallback<DetachFromPanelEvent>(evt =>
             {
                 if (evt.target != this) return;
-                RetroMode.Changed -= RefreshStyle;
                 GameAudio.SaveVolumes();
             });
         }
-
-        private Toggle AddMode(string label, string id, string hint, bool current, Action<bool> change)
-        {
-            var toggle = new Toggle
-            {
-                name = id, text = label, tooltip = hint, value = current
-            };
-            toggle.style.alignSelf = Align.Center;
-            toggle.style.minHeight = 35;
-            toggle.AddToClassList("settings-art-mode");
-            toggle.AddToClassList("toy-gold");
-            var caption = toggle.Q<Label>();
-            caption.style.color = Ink;
-            caption.style.fontSize = 17;
-            caption.style.unityFontStyleAndWeight = FontStyle.Bold;
-            var check = toggle.Q(className: Toggle.checkmarkUssClassName);
-            check.style.width = check.style.height = 20;
-            check.style.marginRight = 6;
-            check.AddToClassList("settings-mode-check");
-            toggle.RegisterValueChangedCallback(evt => change(evt.newValue));
-            return toggle;
-        }
-
-        private void RefreshStyle() => retro?.SetValueWithoutNotify(RetroMode.Enabled);
 
         private void AddVolume(string label, string id, VolumeChannel channel)
         {

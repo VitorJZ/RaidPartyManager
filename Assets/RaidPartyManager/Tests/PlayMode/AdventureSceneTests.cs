@@ -2522,6 +2522,43 @@ namespace RaidPartyManager.Tests
         [UnityTest]
         public IEnumerator MainMenuOffersContinueAndNewForAnActiveExpedition() => ContinueOrStartNew(saveToDisk: false);
 
+        [UnityTest]
+        public IEnumerator RetroSaveRestoresItsRulesBeforeEnteringAndCannotSwitchOnTheRoad()
+        {
+            var mode = Flow.Assembly.GetType("RaidPartyManager.Presentation.RetroMode");
+            var enabled = mode.GetProperty("Enabled", PrivateStatic);
+            try
+            {
+                yield return SceneManager.LoadSceneAsync("MainMenu");
+                yield return null;
+                var menu = Root<PrototypeSceneMenu>();
+                Press(menu, "menu-switch-mode");
+                Press(menu, "open-route");
+                yield return WaitScene("EventSelect");
+                var hub = Object.FindAnyObjectByType<AdventureEventHub>();
+                var data = ((AdventureContentAsset)typeof(AdventureEventHub).GetField("assets", Private)
+                    .GetValue(hub)).EncounterAsset.ToData(retro: true);
+                var starters = data.CharacterCatalog.Where(c => c.RosterNumber > 0 && c.Stage == 1).Take(2).ToArray();
+                var route = (AdventureRun)Flow.GetMethod("StartRoute", PrivateStatic)
+                    .Invoke(null, new object[] { data, starters, null });
+                Assert.IsNull(Flow.GetMethod("SaveAndExit", PrivateStatic).Invoke(null, new object[] { route.Party }));
+                yield return WaitScene("MainMenu");
+                Assert.AreEqual(CampaignMode.Retro, JsonUtility.FromJson<AdventureCheckpoint>(File.ReadAllText(savePath)).Mode);
+                ResetAdventureFlow();
+                menu = Root<PrototypeSceneMenu>();
+                Press(menu, "menu-switch-mode");
+                Assert.That(enabled.GetValue(null), Is.False);
+                Assert.AreEqual("继续复古讨伐", menu.Q<Button>("open-route").text);
+                Press(menu, "open-route");
+                yield return WaitScene("EventSelect");
+                Assert.IsTrue(CurrentRoute().RetroStories);
+                Assert.IsNull(Root<AdventureEventHub>().Q("menu-switch-mode"));
+                mode.GetMethod("ChooseFromMenu", PrivateStatic).Invoke(null, new object[] { false });
+                Assert.That(enabled.GetValue(null), Is.True);
+            }
+            finally { enabled.SetValue(null, false); }
+        }
+
         private IEnumerator ContinueOrStartNew(bool saveToDisk)
         {
             yield return SceneManager.LoadSceneAsync("MainMenu");
@@ -2569,10 +2606,15 @@ namespace RaidPartyManager.Tests
             Assert.That(menu.Q("new-route-confirmation"), Is.Null);
             Assert.That(menu.Q("main-menu").enabledInHierarchy, Is.True);
             if (saveToDisk) Assert.That(File.ReadAllText(savePath), Is.EqualTo(saved));
+            // Changing the next run's mode must never reinterpret a live or saved expedition.
+            Press(menu, "menu-switch-mode");
+            Assert.That(menu.Q<Button>("open-route").text, Is.EqualTo("继续正常讨伐"));
             Press(menu, "open-route");
             yield return WaitScene("EventSelect");
             Assert.That(Root<AdventureEventHub>().Q("starter-draft"), Is.Null);
             Assert.That(CurrentRoute().Party.Gold, Is.EqualTo(147));
+            Assert.That(CurrentRoute().RetroStories, Is.False);
+            Assert.That(Root<AdventureEventHub>().panel.visualTree.Q("retro-screen"), Is.Null);
             Assert.That(CurrentRoute().Party.Members.Select(member => member.Character.Id), Is.EqualTo(members));
 
             SaveAndExit(Root<AdventureEventHub>());

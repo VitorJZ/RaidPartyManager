@@ -126,7 +126,7 @@ namespace RaidPartyManager.Tests
         }
 
         [UnityTest]
-        public IEnumerator ToggleChangesGraphicsAndAudioAndRestoresBothWithoutReloading()
+        public IEnumerator OnlyTitleChangesGraphicsAndAudioAndRestoresBothWithoutReloading()
         {
             yield return SceneManager.LoadSceneAsync("MainMenu");
             yield return new WaitForSecondsRealtime(1.1f);
@@ -134,25 +134,23 @@ namespace RaidPartyManager.Tests
             var host = doc.rootVisualElement.panel.visualTree;
             var music = GameObject.Find("Game audio").GetComponents<AudioSource>().Single(s => s.loop);
             var original = music.clip;
-            var button = host.Q<Button>("open-settings");
+            var button = host.Q<Button>("menu-switch-mode");
+            Assert.That(button.text, Is.EqualTo("切换到复古模式"));
             using (var send = NavigationSubmitEvent.GetPooled())
             {
                 send.target = button;
                 button.SendEvent(send);
             }
-            var toggle = host.Q<Toggle>("settings-retro-mode");
-            Assert.IsNull(host.Q("settings-immersive"));
-            Assert.IsNull(host.Q("settings-interactive"));
-            Assert.That(toggle.text, Is.EqualTo("复古模式"));
-            toggle.value = true;
+            Assert.That(button.text, Is.EqualTo("切换到正常模式"));
             yield return new WaitForSecondsRealtime(.5f);
             CheckFrame(host.Q("retro-screen"));
             Assert.That(music.clip, Is.Not.Null.And.Not.SameAs(original));
             Assert.That(music.clip.channels, Is.EqualTo(1));
             Assert.That(PlayerPrefs.GetInt(Pref), Is.EqualTo(1));
             var overlay = host.Q("retro-screen");
-            Key(overlay, KeyCode.X);
-            yield return new WaitForSecondsRealtime(.6f);
+            Key(overlay, KeyCode.F8);
+            yield return null;
+            Assert.That(Mode.GetValue(null), Is.True);
             Assert.That(host.Q("run-settings"), Is.Null);
             Key(overlay, KeyCode.W);
             yield return null;
@@ -169,19 +167,15 @@ namespace RaidPartyManager.Tests
             Assert.That(Rows.Select(Name), Does.Contain("settings-quit-game"));
             Assert.That(Rows.Select(Name), Does.Not.Contain("settings-immersive"));
             Assert.That(Rows.Select(Name), Does.Not.Contain("settings-interactive"));
-            var options = Rows;
-            Assert.That(options.Where(row => Kind(row) == "toggle").Select(Label), Is.EqualTo(new[] { "复古模式" }));
-            int retroIndex = Array.FindIndex(options, row => Kind(row) == "toggle");
-            for (int i = 0; i < retroIndex; i++)
-            {
-                Key(overlay, KeyCode.S);
-                yield return null;
-            }
-            Key(overlay, KeyCode.Z);
+            Assert.That(host.Q("settings-retro-mode"), Is.Null);
+            Assert.That(Rows.Select(Name), Does.Not.Contain("menu-switch-mode"));
+            Key(overlay, KeyCode.X);
+            yield return new WaitForSecondsRealtime(.25f);
+            Choose(overlay, "menu-switch-mode");
             yield return null;
             Assert.That(host.Q("retro-screen"), Is.Null);
             Assert.That(music.clip, Is.SameAs(original));
-            Assert.That(host.Q<Toggle>("settings-retro-mode").value, Is.False);
+            Assert.That(button.text, Is.EqualTo("切换到复古模式"));
             Assert.That(Object.FindAnyObjectByType<PrototypeSceneMenu>().GetComponent<UIDocument>(), Is.SameAs(doc));
         }
 

@@ -102,7 +102,21 @@ namespace RaidPartyManager.Presentation
             if (noticeFontAsset != null)
                 panel.style.unityFontDefinition = FontDefinition.FromSDFFont(noticeFontAsset);
             bool resuming = AdventureFlow.HasSave || company.Day > 0;
-            panel.AddOption(resuming ? "继续讨伐" : "开始讨伐", "open-route", "Ship", AdventureFlow.OpenRoute, detail);
+            // Read the save's rule set before EventSelect builds its character and item catalogues.
+            bool? savedRetro = company.Mode switch
+            {
+                CampaignMode.Retro => true,
+                CampaignMode.Normal => false,
+                _ => null
+            };
+            string RouteCaption() => !resuming ? "开始讨伐"
+                : !savedRetro.HasValue || savedRetro == RetroMode.Enabled ? "继续讨伐"
+                : savedRetro.Value ? "继续复古讨伐" : "继续正常讨伐";
+            var routeButton = panel.AddOption(RouteCaption(), "open-route", "Ship", () =>
+            {
+                if (savedRetro.HasValue) RetroMode.ChooseFromMenu(savedRetro.Value);
+                AdventureFlow.OpenRoute();
+            }, detail);
             Button newRouteButton = null;
             if (resuming)
                 newRouteButton = panel.AddOption("开始新讨伐", "new-route", "Map", ConfirmNewRoute);
@@ -118,6 +132,19 @@ namespace RaidPartyManager.Presentation
                     codexButton.Focus();
                 });
             };
+            if (!RetroMode.Locked)
+            {
+                string ModeCaption() => RetroMode.Enabled ? "切换到正常模式" : "切换到复古模式";
+                var switcher = panel.AddOption(ModeCaption(), "menu-switch-mode", "Scroll");
+                switcher.clicked += () =>
+                {
+                    if (!panel.enabledInHierarchy || Loading) return;
+                    RetroMode.ChooseFromMenu(!RetroMode.Enabled);
+                    if (menuEncounter != null) menuEncounter.ForPlay();
+                    UpdateCaption(switcher, ModeCaption());
+                    UpdateCaption(routeButton, RouteCaption());
+                };
+            }
             var settingsButton = panel.AddOption("设置", "open-settings", "Cog");
             settingsButton.clicked += OpenSettings;
             var quitButton = panel.AddOption("退出游戏", "quit-game", "Compass");
@@ -125,6 +152,12 @@ namespace RaidPartyManager.Presentation
             root.Add(panel);
             root.RegisterCallback<GeometryChangedEvent>(FitMenu);
             panel.RegisterCallback<DetachFromPanelEvent>(_ => root.UnregisterCallback<GeometryChangedEvent>(FitMenu));
+
+            static void UpdateCaption(Button button, string caption)
+            {
+                button.text = caption;
+                button.Q<Label>(button.name + "-caption").text = caption;
+            }
 
             void FitMenu(GeometryChangedEvent evt)
             {
