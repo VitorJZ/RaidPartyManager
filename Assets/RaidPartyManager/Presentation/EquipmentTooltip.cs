@@ -9,6 +9,9 @@ namespace RaidPartyManager.Presentation
     {
         public const float Width = 208f;
 
+        internal static string Kind(EquipmentDefinition item) =>
+            item is SkillBookDefinition ? "技能书" : item.IsPotion ? "药水" : "装备";
+
         public EquipmentTooltip(EquipmentDefinition item, Texture2D texture, bool showScroll = true, bool disabled = false)
         {
             CharacterCodexProgress.RecordItem(item);

@@ -283,6 +283,7 @@ namespace RaidPartyManager.Tests
         {
             var run = AtStop(1, 2, Event, FoundCoins);
             Assert.IsTrue(run.ReturnPurse());
+            Assert.That(run.Current.Message, Does.Not.Match(@"T[0-3]"));
             Assert.IsFalse(run.CollectCoins());
             int count = run.Party.Inventory.Count;
             run = NextBattle(run);

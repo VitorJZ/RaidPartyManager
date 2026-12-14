@@ -147,7 +147,7 @@ namespace RaidPartyManager.Run
             var unseen = pool.Where(e => !Party.Inventory.Any(i => i.Definition.Id == e.Id)).ToArray();
             gullParcel = RetroLoot.Pick(Party, unseen.Length > 0 ? unseen : pool, random).Id;
             returnedPurse = true;
-            Finish("海鸥把钱袋送回失主的渔船。船童挥了挥包裹，下次打赢，它会把一件 T2 装备送来。");
+            Finish("海鸥把钱袋送回失主的渔船。船童挥了挥包裹，下次打赢，它会把一件装备送来。");
             return true;
         }
 

@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: 噬月獠牙
   effect: 63
   icon: {fileID: 2800000, guid: f251e6b4ec725b37b3e2d8e4bcc31e88, type: 3}
-  description: "合成时，可将1件血月猎场首领装备直接升至终极品质。"
+  description: "合成时，可将1件血月猎场首领装备直接强化为终极形态。"
   attackBonus: 0
   defenseBonus: 0
   specialDefenseBonus: 0

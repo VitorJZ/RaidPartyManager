@@ -192,7 +192,7 @@ namespace RaidPartyManager.Presentation
                         foreach (var skill in member.LearnedSkills) Keep(skill);
                 }
                 Keep(owner.Focus?.loot);
-                foreach (var item in known.Values.OrderBy(i => i.Tier).ThenBy(i => i.Name, StringComparer.Ordinal))
+                foreach (var item in known.Values.OrderBy(i => i.Name, StringComparer.Ordinal))
                     Item(item is SkillBookDefinition ? 7 : 6, item);
             }
 
@@ -201,13 +201,7 @@ namespace RaidPartyManager.Presentation
                 string body = EquipmentTooltip.RetroDescription(item);
                 string note = RetroItemNotes.Extra(item);
                 if (!string.IsNullOrEmpty(note)) body += "\n※ " + note;
-                string tag = item.Quality switch
-                {
-                    ItemQuality.Diamond => "终极",
-                    ItemQuality.Gold => "高级",
-                    _ when item.BossExclusive => "首领",
-                    _ => item.Tier >= 0 ? "T" + item.Tier : "特殊"
-                };
+                string tag = item.BossExclusive ? "首领" : EquipmentTooltip.Kind(item);
                 Add(chapter, item.Name, body, tag, item.Name);
             }
 

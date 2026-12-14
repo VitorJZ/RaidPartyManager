@@ -21,7 +21,7 @@ namespace RaidPartyManager.Run
         public string Terms => (Cost > 0 ? $"支付 {Cost} 金币，" : "") + (Reward switch
         {
             CapitalReward.Gold => $"获得 {Amount} 金币",
-            CapitalReward.Gear => Amount switch { 1 => "获得一件军用装备", 2 => "获得一件工坊装备", _ => "获得一件民用装备" },
+            CapitalReward.Gear => "获得一件装备",
             CapitalReward.Book => "获得一本随机普通技能书",
             CapitalReward.Potion => "获得一瓶药水",
             CapitalReward.Rest => $"全队在岗生还者恢复 {Amount}% 最大生命",

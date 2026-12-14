@@ -403,7 +403,7 @@ MonoBehaviour:
     skillEffect: 40
     tier: 0
     rewardBossId: EnemyMoonBat
-    description: "无法学习。可在合成器中将1本血月猎场首领掉落的技能书直接升至终极品质。"
+    description: "无法学习。可在合成器中将1本血月猎场首领掉落的技能书直接强化为终极形态。"
   - number: 43
     displayName: 亡者归途
     icon: {fileID: 2800000, guid: 6ffec660673a50818d701c83b08ff687, type: 3}

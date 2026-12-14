@@ -298,8 +298,11 @@ namespace RaidPartyManager.Tests
             Assert.AreEqual(Enum.GetValues(typeof(StatusKind)).Length, sections[2].Count);
             Assert.AreEqual(Enum.GetValues(typeof(Personality)).Length + 1, sections[3].Count);
             Assert.AreEqual(PlayerMarket.TraitCount + 1, sections[4].Count);
-            var titles = sections[6].Cast<object>().Concat(sections[7].Cast<object>())
-                .Where(row => Field(row, "Tag") is "T0" or "T1" or "T2" or "T3" or "特殊" or "首领")
+            var entries = sections[6].Cast<object>().Concat(sections[7].Cast<object>()).ToArray();
+            foreach (var entry in entries)
+                foreach (string key in new[] { "Name", "Tag", "Body" })
+                    Assert.That(Field(entry, key)?.ToString() ?? "", Does.Not.Match(@"T[0-3]|稀有度|品质"));
+            var titles = entries.Where(row => Field(row, "Tag") is "装备" or "药水" or "技能书" or "首领")
                 .Select(row => (string)Field(row, "Name")).ToArray();
             CollectionAssert.Contains(titles, "守护者之旗");
             CollectionAssert.Contains(titles, "群星合鸣");

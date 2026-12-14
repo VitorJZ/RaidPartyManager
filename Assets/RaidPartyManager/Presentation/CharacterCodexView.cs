@@ -105,7 +105,7 @@ namespace RaidPartyManager.Presentation
                     .ThenBy(entry => entry.Region).ThenBy(entry => entry.Character.Rank).ThenBy(entry => entry.Character.Name))
                     leaves.Add((entry.IsEnemy ? Chapter.Enemies : Chapter.Characters, entry.Character.Id, entry.Character.Name, entry, null));
                 foreach (var entry in catalog.Items(CharacterCodexProgress.Items, retro)
-                    .OrderBy(entry => entry.Item is SkillBookDefinition).ThenBy(entry => entry.Item.Tier).ThenBy(entry => entry.Item.Name))
+                    .OrderBy(entry => entry.Item is SkillBookDefinition).ThenBy(entry => entry.Item.Name))
                     leaves.Add((entry.Item is SkillBookDefinition ? Chapter.Skills : Chapter.Equipment, entry.Item.Id, entry.Item.Name, null, entry));
                 totals[(int)Chapter.Characters] = catalog.TotalCharacters;
                 totals[(int)Chapter.Enemies] = catalog.TotalEnemies;
@@ -683,8 +683,7 @@ namespace RaidPartyManager.Presentation
         private void ItemPage(ItemCodexEntry entry)
         {
             var item = entry.Item;
-            string type = item is SkillBookDefinition ? "技能书" : item.IsPotion ? "药水" : "装备";
-            var detail = Write(left, item.Tier >= 0 ? $"{type} · T{item.Tier}" : type, 13, Brown);
+            var detail = Write(left, EquipmentTooltip.Kind(item), 13, Brown);
             detail.style.letterSpacing = 1;
             var art = Artwork(entry.Icon, 208);
             art.name = "codex-item-art";
@@ -1058,13 +1057,7 @@ namespace RaidPartyManager.Presentation
                     _ => "普通敌人"
                 };
             }
-            if (entry.Item is { } item)
-            {
-                var definition = item.Item;
-                string kind = definition is SkillBookDefinition ? "技能书" : definition.IsPotion ? "药水" : "装备";
-                return definition.Tier >= 0 ? $"{kind} · T{definition.Tier}" : kind;
-            }
-            return "";
+            return entry.Item is { } item ? EquipmentTooltip.Kind(item.Item) : "";
         }
 
         private VisualElement RegionHeading(string region)

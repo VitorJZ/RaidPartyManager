@@ -237,7 +237,7 @@ namespace RaidPartyManager.Presentation
         {
             string reward = choice.Reward switch
             {
-                CapitalReward.Gear => $"T{choice.Amount}装备",
+                CapitalReward.Gear => "一件装备",
                 CapitalReward.Book => "技能书",
                 CapitalReward.Potion => "药水",
                 CapitalReward.Gold => $"{choice.Amount}金币",
@@ -261,19 +261,19 @@ namespace RaidPartyManager.Presentation
                     _ when visit.Resolved => visit.Message,
                     _ when StagedStory(topic) && !string.IsNullOrEmpty(visit.Message) => visit.Message,
                     _ when visit.PendingRecruit != null => "队伍满了。点选哪位老队员的牌子，他就会离队，把位置让给新人。",
-                    AdventureEventKind.SpareHands when copyingPattern => "选一件普通品质的装备翻模。花15金币复制一件，原件照常使用。",
+                    AdventureEventKind.SpareHands when copyingPattern => "从清单里选一件装备，花15金币复制它，原件照常使用。",
                     AdventureEventKind.FoundCoins when run.RetroStories => "钱袋上绣着船名，海鸥脚上也绑着同样的布条。它在等你把失主的工钱交给它。",
                     AdventureEventKind.Investor when run.RetroStories => "货船就差一笔缆绳钱。小股要两胜后回款，两场结束时出战队员都活着就多拿8金币。包下首网可当场拿货。",
                     AdventureEventKind.Ambush when run.RetroStories => "伏兵在等灯号。掐灭灯芯，只打眼前这队。把灯升高，还能把带货的头目引来。",
                     AdventureEventKind.SeedArchive when run.RetroStories => "一颗种荚能换一瓶药水。给培养床加钱，还能分出第二瓶不同的药。",
-                    AdventureEventKind.SpareHands when run.RetroStories => "机械手会造装备，也会写技能书。还有一道刻着「原样再来一件」的模槽，能复制已有的普通 T1～T3 装备。",
+                    AdventureEventKind.SpareHands when run.RetroStories => "机械手能造装备、抄写技能书。花15金币，还能照着模槽里的清单复制一件已有的装备。",
                     _ when run.RetroStories && CapitalStories.Contains(topic) => CapitalStories.For(topic).Intro,
                     AdventureEventKind.LockedChest when choosingChestCompanion => "选一位留下开锁的队员。要是还想带他赶路，点击「返回」就能重选。",
                     AdventureEventKind.Forge when run.RetroStories && forge.Count == 2 =>
                         run.PreviewForge(forge[0], forge[1]) is { } product
                             ? $"确认后消耗两件材料。成品「{product.Name}」放入背包。{product.Description}"
-                            : "这两件炼不出更高阶的新装备。取消一件，再试别的搭配。",
-                    AdventureEventKind.Forge when run.RetroStories => "选两件普通品质的旧装备，锻造更高档的新装备。可以选身上穿的，确认后会卸下消耗。",
+                            : "这两件无法一起重铸。取消一件，再试别的搭配。",
+                    AdventureEventKind.Forge when run.RetroStories => "选两件旧装备重铸一件新装备，穿戴中的也能选。先看成品，确认后才会消耗材料。",
                     AdventureEventKind.Forge when run.ForgeInputs.Count < 2 => "这炉要用两件旧物。背包里的闲置物品还没凑够，可以先整理装备，或直接离开。",
                     AdventureEventKind.Investor when run.InvestmentPaid => "两件装备已经交给你们了。船也出港了，咱们继续赶路吧。",
                     AdventureEventKind.Investor when !visit.InvestorAvailable => "船主今天已经收好账本，这一趟不能再投钱了。",
@@ -385,7 +385,7 @@ namespace RaidPartyManager.Presentation
                     {
                         choices.Choice("投10，两胜后收20或28金币", "event-invest-small",
                             () => Collect("event-invest-small", () => Invest(10)), run.Party.Gold >= 10);
-                        choices.Choice("花50，立刻拿两件T1装备", "event-invest",
+                        choices.Choice("花50金币，立刻拿两件装备", "event-invest",
                             () => Collect("event-invest", () => Invest(50)), run.Party.Gold >= 50);
                         break;
                     }
@@ -416,7 +416,7 @@ namespace RaidPartyManager.Presentation
                 case AdventureEventKind.FoundCoins:
                     AdventureWidgets.Action(choices, run.RetroStories ? "留下钱袋，拿10～20金币" : "拾起钱袋", "event-collect-coins", () => Collect("event-collect-coins", () => TheatreAudience.ReactIf(run.CollectCoins(), AudienceDecision.Gain, "拾起钱袋")));
                     if (run.RetroStories)
-                        AdventureWidgets.Action(choices, "物归原主，下次胜利拿T2装备", "event-return-purse", () =>
+                        AdventureWidgets.Action(choices, "物归原主，下次胜利拿一件装备", "event-return-purse", () =>
                         {
                             if (!run.ReturnPurse()) return;
                             GameAudio.Play(SoundCue.UiConfirm);

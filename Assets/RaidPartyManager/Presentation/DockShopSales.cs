@@ -44,7 +44,7 @@ namespace RaidPartyManager.Presentation
             balance.AddToClassList("company-chip");
             header.Add(balance);
             panel.Add(header);
-            panel.Add(PrototypeStyle.Text($"普通装备和技能书按原价的 {party.ResalePercent}% 回收，Boss 专属物品按普通、高级、终极品质分别回收 100、300、800 金币。", 13, PrototypeStyle.Muted));
+            panel.Add(PrototypeStyle.Text($"常规装备和技能书按原价的 {party.ResalePercent}% 回收。首领专属物品回收 100 金币，合成一次后为 300 金币，两次后为 800 金币。", 13, PrototypeStyle.Muted));
             var stock = new ScrollView(ScrollViewMode.Vertical) { name = "shop-sale-list" };
             stock.style.flexGrow = 1;
             stock.style.minHeight = 0;
