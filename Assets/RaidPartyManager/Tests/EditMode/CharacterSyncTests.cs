@@ -60,6 +60,57 @@ namespace RaidPartyManager.Tests
         }
 
         [Test]
+        public void CampAndTavernSeatedSheetsContainSixteenVisiblePoses()
+        {
+            var scene = AssetDatabase.LoadAssetAtPath<EncounterAsset>(
+                "Assets/RaidPartyManager/PrototypeData/RoadsideEncounter.asset").ToData();
+            foreach (var actor in scene.CharacterCatalog.Where(c => c.RosterNumber > 0))
+            {
+                var art = scene.CampSpriteFor(actor.Id);
+                Assert.That(art, Is.Not.Null, actor.Id);
+                // Decode a temporary copy so the imported textures can stay GPU-only.
+                var image = new UnityEngine.Texture2D(2, 2, UnityEngine.TextureFormat.RGBA32, false);
+                try
+                {
+                    var source = System.IO.File.ReadAllBytes(AssetDatabase.GetAssetPath(art));
+                    Assert.That(UnityEngine.ImageConversion.LoadImage(image, source), Is.True, actor.Id);
+                    Assert.That(image.width % 4 == 0 && image.height % 4 == 0, Is.True, actor.Id);
+                    var pixels = image.GetPixels32();
+                    int w = image.width / 4, h = image.height / 4;
+                    for (int cell = 0; cell < 16; ++cell)
+                    {
+                        int left = cell % 4 * w, bottom = (3 - cell / 4) * h;
+                        int visible = 0;
+                        for (int y = bottom; y < bottom + h; ++y)
+                            for (int x = left; x < left + w; ++x)
+                                if (pixels[y * image.width + x].a >= 64) ++visible;
+                        Assert.That(visible, Is.GreaterThan(w * h / 50), $"{actor.Id}, seated cel {cell + 1}");
+                    }
+                }
+                finally
+                {
+                    UnityEngine.Object.DestroyImmediate(image);
+                }
+            }
+        }
+
+        [Test]
+        public void EveryPartyMemberCanLieDownInTheSoulWard()
+        {
+            var scene = AssetDatabase.LoadAssetAtPath<EncounterAsset>(
+                "Assets/RaidPartyManager/PrototypeData/RoadsideEncounter.asset").ToData();
+            foreach (var actor in scene.CharacterCatalog.Where(c => c.RosterNumber > 0))
+            {
+                var clip = UnityEngine.Resources.Load<UnityEngine.Texture2D>(
+                    $"WardPatients/Animated/{actor.RosterNumber}");
+                var pose = clip ?? UnityEngine.Resources.Load<UnityEngine.Texture2D>(
+                    $"WardPatients/{actor.RosterNumber}");
+                Assert.That(pose, Is.Not.Null, actor.Id);
+                Assert.That(pose.width, Is.GreaterThan(pose.height), actor.Id);
+            }
+        }
+
+        [Test]
         public void EveryRecruitHasAnExplicitPriceAndEvolutionPremiumIsAtMostOneQuarter()
         {
             var scene = AssetDatabase.LoadAssetAtPath<EncounterAsset>(

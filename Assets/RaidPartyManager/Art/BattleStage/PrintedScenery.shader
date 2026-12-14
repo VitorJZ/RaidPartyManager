@@ -6,6 +6,7 @@ Shader "Raid Party Manager/Printed Scenery"
         [HideInInspector] _StageBack ("Back bar colour and focus", Vector) = (1,1,1,-.6)
         [HideInInspector] _StageMist ("Mist colour and density", Vector) = (0,0,0,0)
         [HideInInspector] _MistHeight ("Low mist height", Float) = 1
+        [HideInInspector] _IsRigActor ("Rig2D actor", Float) = 0
         [Enum(UnityEngine.Rendering.CompareFunction)] _PortalTest ("Proscenium mask", Float) = 8
         // These stage-wide values travel with material copies after the battle scene unloads.
         [HideInInspector] _MoonWorld ("Moon position", Vector) = (0,1,0,0)
@@ -24,9 +25,9 @@ Shader "Raid Party Manager/Printed Scenery"
             #include "../Stagecraft/RidingFoam.cginc"
             #include "../Stagecraft/StageLighting.cginc"
             sampler2D _MainTex;
-            float4 _MainTex_ST, _Color, _Walk;
+            float4 _MainTex_ST, _Color, _Walk, _RigWaveCel;
             float _ContactShadow, _ScenicFlat;
-            float _PaintedSurface, _MiniaturePainted;
+            float _PaintedSurface, _MiniaturePainted, _IsRigActor;
             #define SURFACE_SKY 1
             #define SURFACE_BOARDS 2
             #define SURFACE_PAPER 3
@@ -44,6 +45,7 @@ Shader "Raid Party Manager/Printed Scenery"
                 float2 uv : TEXCOORD0;
                 float3 world : TEXCOORD1;
                 float2 lightUV : TEXCOORD2;
+                float2 actorUV : TEXCOORD4;
                 #ifdef RPM_DOCK_MOON
                 float2 moonUV : TEXCOORD3;
                 #endif
@@ -74,13 +76,18 @@ Shader "Raid Party Manager/Printed Scenery"
                     o.position = UnityWorldToClipPos(float3(floorXZ.x, .007, floorXZ.y));
                 }
                 o.uv = TRANSFORM_TEX(v.uv, _MainTex);
+                o.actorUV = v.position.xy + float2(.5, 0);
                 return o;
             }
             half4 frag(Varyings i) : SV_Target
             {
-                half4 artwork = tex2D(_MainTex, i.uv);
-                // Actors share this shader. Only the independently flagged scenery gets
-                // the miniature pass, leaving actors, riding foam and their shadows intact.
+                // A packed rig has per-piece UVs. The wake still occupies its original cel.
+                float4 cel = _RigWaveCel.x > 0 ? _RigWaveCel : _MainTex_ST;
+                float2 waterUV = _RigWaveCel.x > 0 ? i.actorUV * cel.xy + cel.zw : i.uv;
+                // During a scene transition the rider and the water cel can share a
+                // copied property block. Only the packed body uses the full UV range.
+                bool rigActor = _IsRigActor > .5 && _PaintedSurface == SURFACE_PAPER && _MainTex_ST.x == 1;
+                half4 artwork = rigActor ? tex2Dbias(_MainTex, float4(i.uv, 0, -.75)) : tex2D(_MainTex, i.uv);
                 if (_PaintedSurface == SURFACE_SKY)
                     return half4(MiniatureSky(artwork.rgb, i.uv), artwork.a * _Color.a);
                 if (_PaintedSurface == SURFACE_DRAPE)
@@ -109,13 +116,15 @@ Shader "Raid Party Manager/Printed Scenery"
                     #endif
                     return half4(paint, artwork.a * _Color.a);
                 }
-                half4 color = WithRidingFoam(artwork, i.uv, _MainTex_ST) * _Color;
+                half4 color = WithRidingFoam(artwork, waterUV, cel) * _Color;
                 if (_StageKey.x > 0 && _PaintedSurface == SURFACE_PAPER)
                 {
                     half rim = CutEdge(_MainTex, i.uv, _MainTex_ST, i.lightUV, color.a);
-                    color.rgb = StageExposure(color.rgb, i.world, float3(0,1,0), true, rim);
+                    half3 exposed = StageExposure(color.rgb, i.world, float3(0,1,0), true, rim);
+                    color.rgb = rigActor ? lerp(color.rgb, exposed, .25h) : exposed;
                     #ifdef RPM_DOCK_MOON
-                    color.rgb = MoonPaper(color.rgb, color.a, i.uv, i.moonUV, MoonPool(MoonShadowOnDeck(i.world)));
+                    half3 moonlit = MoonPaper(color.rgb, color.a, i.uv, i.moonUV, MoonPool(MoonShadowOnDeck(i.world)));
+                    color.rgb = rigActor ? lerp(color.rgb, moonlit, .25h) : moonlit;
                     #endif
                 }
                 #ifdef RPM_DOCK_MOON
@@ -125,7 +134,11 @@ Shader "Raid Party Manager/Printed Scenery"
                 #else
                 if (_PaintedSurface == SURFACE_SHADOW) return half4(.032,.041,.076, color.a * (.14 + .31 * KeyAt(i.world)));
                 #endif
-                if (_PaintedSurface == SURFACE_PAPER) color.rgb = StageAir(color.rgb, i.world);
+                if (_PaintedSurface == SURFACE_PAPER)
+                {
+                    half3 fogged = StageAir(color.rgb, i.world);
+                    color.rgb = rigActor ? lerp(color.rgb, fogged, .10h) : fogged;
+                }
                 if (_ContactShadow > 0)
                     color.a *= 1-smoothstep(.18,1,length(i.uv*2-1));
                 return color;

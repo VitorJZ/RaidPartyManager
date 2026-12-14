@@ -151,6 +151,7 @@ namespace RaidPartyManager.Presentation
             {
                 var poseLayer = meteor != null && meteorLayer != null ? meteorLayer : layer;
                 var poseBounds = poseLayer == layer ? source : poseLayer.WorldToLocal(actor.BodyBounds);
+                standingPose.BattleScale = actor.RigScale;
                 DrawStandingPose(now, poseLayer, poseBounds);
             }
             piercingArrow?.Draw(now, layer, source, cards);
@@ -181,7 +182,8 @@ namespace RaidPartyManager.Presentation
                 sprite.SetBodyVisible(true);
                 return;
             }
-            DrawMelee(now, source, meleeTarget);
+            movingImage.BattleScale = actor.RigScale;
+            DrawMelee(now, source, meleeTarget, defender.RigScale);
             Attach(layer, movingImage);
             sprite.SetBodyVisible(false);
         }
@@ -194,6 +196,8 @@ namespace RaidPartyManager.Presentation
                 sprite.SetBodyVisible(true);
                 return;
             }
+            if (sprite.Figure.Rig != null)
+                standingPose.SampleRig(sprite.Figure.Rig.Sample, sprite.Figure.UseRig);
             SetImage(standingPose, (Texture2D)sprite.Figure.image, sprite.Figure.sourceRect);
             standingPose.SetInk(sprite.Figure.Ink);
             var size = sprite.PoseSize(source.size);
@@ -229,10 +233,12 @@ namespace RaidPartyManager.Presentation
             SetBounds(view, new Rect(center - new Vector2(width, height) * 0.5f, new Vector2(width, height)));
         }
 
-        private void DrawMelee(double now, Rect source, Rect destination)
+        private void DrawMelee(double now, Rect source, Rect destination, float targetScale)
         {
             float direction = Mathf.Sign(destination.center.x - source.center.x);
-            float stoppingDistance = destination.width * 0.30f + source.width * 0.20f;
+            float stoppingDistance = destination.width * .30f * targetScale + source.width * .20f * movingImage.BattleScale;
+            if (targetScale != 1f || movingImage.BattleScale != 1f)
+                stoppingDistance = Mathf.Min(stoppingDistance, Mathf.Abs(destination.center.x - source.center.x));
             float destinationX = destination.center.x - direction * stoppingDistance;
             float approaching = Fraction(now, startedAt, poseStart);
             float retreating = Fraction(now, returnAt, FinishAt);
@@ -247,6 +253,7 @@ namespace RaidPartyManager.Presentation
             {
                 // Step through the cycle by distance covered, so the feet slow down with the body.
                 float stride = now < poseStart ? advance : withdraw;
+                movingImage.WalkRig(stride, now);
                 int index = AnimationCels.At(stride);
                 if (sprite.UsesPortrait && walkSheet == sprite.Sheet)
                 {
@@ -266,6 +273,8 @@ namespace RaidPartyManager.Presentation
             }
             else
             {
+                if (sprite.Figure.Rig != null)
+                    movingImage.SampleRig(sprite.Figure.Rig.Sample, sprite.Figure.UseRig);
                 SetImage(movingImage, (Texture2D)sprite.Figure.image, sprite.Figure.sourceRect);
                 movingImage.SetInk(sprite.Figure.Ink);
                 size = sprite.PoseSize(source.size);
@@ -287,6 +296,7 @@ namespace RaidPartyManager.Presentation
                 name = name, AuraId = sprite.Figure.AuraId, pickingMode = PickingMode.Ignore, scaleMode = ScaleMode.StretchToFill
             };
             view.style.position = Position.Absolute;
+            view.BindRig(sprite.Figure.Rig?.Art);
             view.style.transformOrigin = BattleSpriteView.FootOrigin;
             return view;
         }

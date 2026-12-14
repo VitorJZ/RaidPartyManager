@@ -22,7 +22,9 @@ namespace RaidPartyManager.Presentation
         public Rect RestingBodyBounds => battleSprite != null
             ? battleSprite.LocalToWorld(battleSprite.Figure.layout) : portrait.worldBound;
         private readonly float partyInkSpan;
-        public Rect CaptionBounds => characterName.worldBound;
+        private bool FramedRig => battleSprite?.Stage != null && battleSprite.Figure.Rig is { Registered: true };
+        internal float RigScale => battleSprite?.Figure.ActiveRig != null ? battleSprite.Figure.BattleScale : 1f;
+        public Rect CaptionBounds => FramedRig ? caption.worldBound : characterName.worldBound;
         public float PartyBodyHeight => (battleSprite?.Figure.layout.height ?? portrait.layout.height) * partyInkSpan;
         private const float BadgeSize = 27, BadgeRow = 30;
         public int PositionSlots { get; }
@@ -144,7 +146,15 @@ namespace RaidPartyManager.Presentation
                 portrait.RegisterCallback<GeometryChangedEvent>(AlignName);
                 void AlignName(GeometryChangedEvent _)
                 {
-                    if (figure.layout.height <= 0 || float.IsNaN(figure.layout.height)) return;
+                    if (!(figure.layout.height > 0 && portrait.layout.width > 0)) return;
+                    if (FramedRig)
+                    {
+                        var frame = figure.Rig.Art.Layout.BattleFrame(PositionSlots, portrait.layout.width,
+                            figure.layout.height, battleSprite.layout.y + figure.layout.yMax);
+                        figure.BattleScale = frame.scale;
+                        caption.style.translate = new Translate(0, frame.captionOffset);
+                        return;
+                    }
                     // Small units share the boss's foot line; their names follow their own idle figure.
                     float inset = battleSprite.layout.y + figure.layout.y + figure.layout.height * crownInset;
                     float offset = Mathf.Max(0, inset - 1);

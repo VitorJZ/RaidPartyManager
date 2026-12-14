@@ -112,11 +112,12 @@ namespace RaidPartyManager.Presentation
                 var seat = seats[entry.Position - 1];
                 if (image == null) continue;
                 Dressing.Cast[seat] = new DockSet.Player(false, content.BattleWalkFor(entry.Character.Id),
-                    content.BattleSpriteFor(entry.Character.Id), true);
+                    content.BattleSpriteFor(entry.Character.Id), true, stageModel: entry.Character.Id);
                 seatedArt[entry.Position - 1] = image;
                 SuperAura.Set(seat, entry.Character.IsSuper ? entry.Character.Id : null);
                 SetFrame(seat, image, AnimationCels.Count, 0);
                 seat.enabled = true;
+                ScenePuppet.Bind(seat, SceneRole.Seated);
             }
         }
 

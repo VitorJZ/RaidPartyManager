@@ -8,13 +8,11 @@ namespace RaidPartyManager.Presentation
     {
         // The keyframes are registered to a 252-pixel cel, with 240 pixels of figure and a five-pixel boot inset.
         internal const float InkSpan = 240f / 252f, BootInset = 5f / 252f;
-        private readonly Image fallback;
+        private readonly SceneImage fallback;
         private readonly VisualElement bubble, tip;
         private readonly Label speech;
         private readonly Texture2D[] clips = new Texture2D[8];
         private readonly BattleStage stage;
-        private int lastFrame = -1;
-        private TellerMood lastMood;
 
         public BattleTellerView(BattleStage stage, Texture2D paper)
         {
@@ -26,7 +24,7 @@ namespace RaidPartyManager.Presentation
                 clips[(int)mood] = Resources.Load<Texture2D>("BattleCommentator/" + mood);
             if (stage == null)
             {
-                fallback = new Image { name = "commentator-figure", pickingMode = PickingMode.Ignore };
+                fallback = new SceneImage(SceneRole.Teller) { name = "commentator-figure", pickingMode = PickingMode.Ignore };
                 fallback.style.position = Position.Absolute;
                 Add(fallback);
             }
@@ -94,15 +92,8 @@ namespace RaidPartyManager.Presentation
                 fallback.style.height = h;
                 fallback.style.left = head.x - w * .5f;
                 fallback.style.top = head.y - h * (1 - InkSpan - BootInset);
-                fallback.image = sheet;
-                if (sheet != null && (frame != lastFrame || lastMood != voice.Mood))
-                {
-                    fallback.sourceRect = AnimationCels.RectFor(sheet, frame);
-                    fallback.MarkDirtyRepaint();
-                }
+                fallback.SetCel(sheet, frame);
             }
-            lastMood = voice.Mood;
-            lastFrame = frame;
             bubble.style.visibility = visible && voice.Text != null ? Visibility.Visible : Visibility.Hidden;
             if (speech.text != (voice.Text ?? "")) speech.text = voice.Text ?? "";
             if (!visible || voice.Text == null || !(bubble.layout.width > 0)) return;

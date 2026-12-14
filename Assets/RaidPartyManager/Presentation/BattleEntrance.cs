@@ -54,6 +54,9 @@ namespace RaidPartyManager.Presentation
                         scaleMode = EntranceSheet != null || WalkSheet != null ? ScaleMode.StretchToFill : ScaleMode.ScaleToFit,
                         pickingMode = PickingMode.Ignore
                     };
+                // Keep authored boss cinematics and the separate foreground props.
+                if (Cue == null && WalkSheet != null && Figure is StageActorImage actor)
+                    actor.BindRig(RigArt.Load(unit.Character.Id));
                 Figure.name = "entrance-" + unit.Id;
                 Figure.style.position = Position.Absolute;
 
@@ -145,7 +148,11 @@ namespace RaidPartyManager.Presentation
                 }
 
                 float t = Mathf.Clamp01((float)(elapsed / arrival.Duration));
-                if (arrival.Figure is StageActorImage rider) rider.RideHeight = RidingWave.Envelope(t);
+                if (arrival.Figure is StageActorImage rider)
+                {
+                    rider.BattleScale = card.RigScale;
+                    rider.RideHeight = RidingWave.Envelope(t);
+                }
                 var cue = arrival.Cue;
                 if (cue != null)
                 {
@@ -200,6 +207,7 @@ namespace RaidPartyManager.Presentation
                 // Strides follow the eased travel, ending on a contact pose as the walker reaches the mark.
                 float progress = Mathf.SmoothStep(0, 1, t);
                 float stride = Mathf.Repeat(progress * EntranceStrides, 1f);
+                if (arrival.Figure is StageActorImage walker) walker.WalkRig(stride, clock);
                 int frame = AnimationCels.At(stride);
                 if (arrival.Figure is EntranceWalkPose pose)
                     pose.ShowFrame(frame);

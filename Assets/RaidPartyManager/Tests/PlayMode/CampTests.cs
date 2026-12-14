@@ -27,15 +27,22 @@ namespace RaidPartyManager.Tests
         public void RestoreContractsVisibility() => ContractsFeature.SetValue(null, false);
 
         [UnityTest]
-        public IEnumerator RotBloomWitchPlaysHerSeatedAnimationInCamp()
+        public IEnumerator RotBloomWitchPlaysHerSeatedAnimationInCamp() =>
+            CheckSeatedAnimation("RotBloomWitch", 1792);
+
+        [UnityTest]
+        public IEnumerator GraveGardenerPlaysHerSeatedAnimationInCamp() =>
+            CheckSeatedAnimation("GraveGardener", 1792);
+
+        private static IEnumerator CheckSeatedAnimation(string characterId, int sheetSize)
         {
             yield return SceneManager.LoadSceneAsync("Camp");
             yield return null;
             var camp = Object.FindAnyObjectByType<CampPrototype>();
             const BindingFlags privateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
             var content = (EncounterData)typeof(CampPrototype).GetField("content", privateInstance).GetValue(camp);
-            var witch = content.CharacterCatalog.Single(character => character.Id == "RotBloomWitch");
-            var party = new PartyRun(new[] { new PartyMemberStart("witch", witch, 1, witch.BaseStats.Health) },
+            var actor = content.CharacterCatalog.Single(character => character.Id == characterId);
+            var party = new PartyRun(new[] { new PartyMemberStart("guest", actor, 1, actor.BaseStats.Health) },
                 System.Array.Empty<EquipmentDefinition>());
             var stage = typeof(CampPrototype).GetField("stage", privateInstance).GetValue(camp);
             stage.GetType().GetMethod("SeatParty").Invoke(stage, new object[] { party, content });
@@ -45,9 +52,14 @@ namespace RaidPartyManager.Tests
             seat.GetPropertyBlock(paint);
             var artwork = paint.GetTexture("_MainTex");
             Assert.That(seat.enabled, Is.True);
-            Assert.That(artwork, Is.SameAs(content.CampSpriteFor(witch.Id)));
-            Assert.That((artwork.width, artwork.height), Is.EqualTo((1024, 1024)));
+            Assert.That(artwork, Is.SameAs(content.CampSpriteFor(actor.Id)));
+            Assert.That((artwork.width, artwork.height), Is.EqualTo((sheetSize, sheetSize)));
+            var grid = seat.GetComponent<MeshFilter>().sharedMesh;
+            Assert.That(grid.name, Does.StartWith("Scene Rig2D "));
+            Assert.That(grid.vertexCount, Is.GreaterThan(100));
+            var rest = grid.vertices;
             var first = paint.GetVector("_MainTex_ST");
+            Assert.That((first.x, first.y), Is.EqualTo((.25f, .25f)));
             float deadline = Time.realtimeSinceStartup + 2;
             while (paint.GetVector("_MainTex_ST") == first && Time.realtimeSinceStartup < deadline)
             {
@@ -55,6 +67,18 @@ namespace RaidPartyManager.Tests
                 seat.GetPropertyBlock(paint);
             }
             Assert.That(paint.GetVector("_MainTex_ST"), Is.Not.EqualTo(first));
+            // CampStage advances its texture window in Update. The procedural
+            // mesh runs after that, in LateUpdate, on its own continuous clock.
+            float excursion = 0;
+            while (excursion < .0005f && Time.realtimeSinceStartup < deadline)
+            {
+                yield return null;
+                var sample = grid.vertices;
+                for (int i = 0; i < sample.Length; ++i)
+                    excursion = Mathf.Max(excursion, Vector3.Distance(rest[i], sample[i]));
+            }
+            Assert.That(seat.GetComponent<MeshFilter>().sharedMesh, Is.SameAs(grid));
+            Assert.That(excursion, Is.GreaterThanOrEqualTo(.0005f), "The seated mesh has stopped moving.");
         }
 
         [UnityTest]

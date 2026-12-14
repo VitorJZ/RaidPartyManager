@@ -10,6 +10,9 @@ namespace RaidPartyManager.Presentation
     {
         private const float RoadLevel = .824f;
         private const double MarchSpeed = .70;
+        private const float RoadDrift = .046f;
+        private const string ShowcaseId = "StarMage";
+        private readonly MenuRig lead;
         private readonly Texture2D backdrop;
         private readonly MiniatureSky sky = new();
         private readonly VisualElement strip = new() { name = "menu-promenade-strip", pickingMode = PickingMode.Ignore };
@@ -30,6 +33,7 @@ namespace RaidPartyManager.Presentation
             public VisualElement Shadow;
             public Image Sprite;
             public EntranceWalkPose Pose;
+            public MenuRig Rig;
             public Texture2D WalkSheet;
             public float SoleInset;
             public int Frame = -1;
@@ -128,11 +132,19 @@ namespace RaidPartyManager.Presentation
 
             if (content != null)
             {
+                // The showcase changes only this view. Never add a recruit to the saved party.
+                lead = MenuRig.Create(ShowcaseId, isLead: true);
                 int index = 0;
                 foreach (string id in characterIds)
                 {
-                    AddWalker(content, id, super != null && index < super.Length && super[index]);
+                    if (lead == null || id != ShowcaseId)
+                        AddWalker(content, id, super != null && index < super.Length && super[index]);
                     index++;
+                }
+                if (lead != null)
+                {
+                    if (walkers.Count == 0) AddWalker(content, "CampGuard", false);
+                    Add(lead);
                 }
             }
             RegisterCallback<GeometryChangedEvent>(_ => LayoutMarch());
@@ -148,7 +160,10 @@ namespace RaidPartyManager.Presentation
             Image sprite = null;
             EntranceWalkPose pose = null;
             VisualElement artwork;
-            if (walk == null && idle != null)
+            var rig = MenuRig.Create(id);
+            if (rig != null)
+                artwork = rig;
+            else if (walk == null && idle != null)
                 artwork = pose = new EntranceWalkPose(idle, character.Profession, facesLeft: false, stage: null);
             else
             {
@@ -169,10 +184,11 @@ namespace RaidPartyManager.Presentation
             shadow.style.backgroundColor = new Color(.035f, .045f, .06f, .58f);
             shadow.style.borderTopLeftRadius = shadow.style.borderTopRightRadius =
                 shadow.style.borderBottomLeftRadius = shadow.style.borderBottomRightRadius = Length.Percent(50);
+            if (rig?.HasFootContacts == true) shadow.style.display = DisplayStyle.None;
             Add(shadow);
             Add(figure);
             walkers.Add(new Walker {
-                Figure = figure, Shadow = shadow, Sprite = sprite, Pose = pose, WalkSheet = walk,
+                Figure = figure, Shadow = shadow, Sprite = sprite, Pose = pose, WalkSheet = walk, Rig = rig,
                 SoleInset = ShopStage.FramingFor(character.RosterNumber).sideInset
             });
         }
@@ -224,15 +240,30 @@ namespace RaidPartyManager.Presentation
                 }
 
             int count = walkers.Count;
-            if (count == 0) { Animate(); return; }
+            if (count == 0 && lead == null) { Animate(); return; }
             bool wide = width / height >= 1.25f;
             float size = Mathf.Min(height * .33f, width * (wide ? .57f : .88f) / (1 + .66f * (count - 1)));
             float centre = width * .5f;
+            float road = RoadLevel * height;
+            if (lead != null)
+            {
+                // In landscape the notice board takes the left side. In portrait use
+                // the space below it, keeping the lead clear of the hanging tags.
+                float leadHeight = wide ? Mathf.Min(height * .44f, width * .30f)
+                    : Mathf.Min(height * .21f, width * .31f);
+                float leadX = wide ? width * .844f : width - leadHeight * .36f;
+                if (!wide) road = height * .951f;
+                lead.Place(leadX, road + height * .009f, leadHeight);
+                float left = width * (wide ? .478f : .035f);
+                float right = leadX - leadHeight * .30f;
+                centre = (left + right) * .5f;
+                size = Mathf.Min(size, leadHeight * .79f, (right - left) / (1 + .66f * Mathf.Max(0, count - 1)));
+            }
             for (int index = 0; index < count; index++)
             {
                 var actor = walkers[index];
                 float x = centre + ((count - 1) / 2f - index) * size * .66f;
-                float ground = RoadLevel * height + (index % 2 == 0 ? .008f : -.008f) * height;
+                float ground = road + (index % 2 == 0 ? .008f : -.008f) * height;
                 actor.Figure.style.left = x - size / 2;
                 actor.Figure.style.top = ground - size * (1 - actor.SoleInset);
                 actor.Figure.style.width = actor.Figure.style.height = size;
@@ -246,10 +277,13 @@ namespace RaidPartyManager.Presentation
 
         private void Animate()
         {
-            double elapsed = (Time.unscaledTimeAsDouble - started) * MarchSpeed;
+            double seconds = Time.unscaledTimeAsDouble - started;
+            float speed = layout.height * RoadDrift * (float)MarchSpeed;
+            lead?.Advance(seconds, speed);
+            double elapsed = seconds * MarchSpeed;
             if (tileWidth > 0)
             {
-                float offset = (float)((tileWidth * .10 + elapsed * layout.height * .046) % (tileWidth * 2));
+                float offset = (float)((tileWidth * .10 + elapsed * layout.height * RoadDrift) % (tileWidth * 2));
                 strip.style.translate = new Translate(-offset, 0);
                 sky.Drift();
             }
@@ -262,6 +296,11 @@ namespace RaidPartyManager.Presentation
             for (int index = 0; index < walkers.Count; index++)
             {
                 var actor = walkers[index];
+                if (actor.Rig != null)
+                {
+                    actor.Rig.Advance(seconds + index * .101, speed);
+                    continue;
+                }
                 int frame = AnimationCels.Loop(elapsed + index * .101, .76);
                 if (frame == actor.Frame) continue;
                 actor.Frame = frame;

@@ -1474,8 +1474,9 @@ namespace RaidPartyManager.Presentation
                 if (!battleSprites.TryGetValue(id, out sprite) || sprite.Sheet != illustration)
                     battleSprites[id] = sprite = new BattleSpriteView(illustration, content.BattleAttackFor(character.Id),
                         character.Profession, position, side == Side.Enemy, stage, usesPortrait: sheet == null, fallSound: BattleSounds.Fall(character),
-                        auraId: character.IsSuper ? character.Id : null);
-                sprite.Figure.Performer = new DockSet.Player(side == Side.Enemy, content.BattleWalkFor(character.Id), sheet);
+                        auraId: character.IsSuper ? character.Id : null, rigId: character.Id);
+                sprite.Figure.Performer = new DockSet.Player(side == Side.Enemy, content.BattleWalkFor(character.Id), sheet,
+                    rig: sprite.Figure.Rig?.Art);
                 sprite.style.top = 5 + portraitHeight - PortraitHeight(character.PositionSlots);
                 sprite.RemoveFromHierarchy();
             }

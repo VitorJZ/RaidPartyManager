@@ -12,6 +12,7 @@ namespace RaidPartyManager.Presentation
         private readonly StageActorImage gardener;
         private readonly Texture2D walk;
         private readonly Texture2D pick;
+        private readonly SceneMotion pluckTrack;
         private readonly Label caption;
         private readonly Rect wearer;
         private readonly double started;
@@ -23,11 +24,13 @@ namespace RaidPartyManager.Presentation
             this.started = started;
             this.walk = walk;
             pick = Resources.Load<Texture2D>("StoryEvents/GraveSeed/PickFlower");
+            if (pick != null) pluckTrack = SceneMotion.Find(SceneRole.Flower, pick.name);
             PrototypeStyle.Fill(layer);
             seed = Figure(stage, seedArt);
             blossom = Figure(stage, Resources.Load<Texture2D>("StoryEvents/GraveSeed/Bloom"));
             ChildrenInterface.Icon(blossom);
             gardener = Figure(stage, walk);
+            gardener.BindRig(RigArt.Load("GraveGardener"));
             caption = PrototypeStyle.Text("「这朵花是你们种的？那我也跟你们走！」", 20, PrototypeStyle.Ink);
             caption.pickingMode = PickingMode.Ignore;
             caption.style.position = Position.Absolute;
@@ -97,8 +100,11 @@ namespace RaidPartyManager.Presentation
                 Place(gardener, x, ground + actorSize * .045f, actorSize);
                 bool picking = pick != null && time >= arrive;
                 gardener.image = picking ? pick : walk;
+                if (picking) gardener.SampleRig(default, false);
+                else gardener.WalkRig(Mathf.Repeat((float)(now - started) / .66f, 1f), now);
                 int frame = picking ? AnimationCels.At((time - arrive) / .74f) : AnimationCels.Loop(now - started, .66);
                 gardener.sourceRect = AnimationCels.RectFor(gardener.image, frame);
+                gardener.StageMotion(picking ? pluckTrack : null, frame, time - arrive);
             }
 
             caption.visible = time >= pluck;
