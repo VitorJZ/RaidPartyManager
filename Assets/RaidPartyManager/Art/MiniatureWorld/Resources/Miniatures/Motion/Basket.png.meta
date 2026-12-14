@@ -1,9 +1,5 @@
 fileFormatVersion: 2
-<<<<<<<< HEAD:Assets/RaidPartyManager/Art/MiniatureWorld/Resources/Miniatures/Motion/Basket.png.meta
 guid: a885f17ef78201b2e757e0fd25b0f1c9
-========
-guid: 1513ba58422140b98ca18aa7578a58fb
->>>>>>>> rig-in:Assets/RaidPartyManager/Art/DockPlayhouse/Resources/WardPatients/38.png.meta
 TextureImporter:
   serializedVersion: 13
   mipmaps:

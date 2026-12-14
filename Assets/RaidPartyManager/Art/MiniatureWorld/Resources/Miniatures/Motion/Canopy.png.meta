@@ -1,9 +1,5 @@
 fileFormatVersion: 2
-<<<<<<<< HEAD:Assets/RaidPartyManager/Art/MiniatureWorld/Resources/Miniatures/Motion/Canopy.png.meta
 guid: 88a44f809b2ed27a7d61ac7dfc6ac4e6
-========
-guid: ec7af37ce7b144719073a253ba8d1bff
->>>>>>>> rig-in:Assets/RaidPartyManager/Art/DockPlayhouse/Resources/WardPatients/39.png.meta
 TextureImporter:
   serializedVersion: 13
   mipmaps:

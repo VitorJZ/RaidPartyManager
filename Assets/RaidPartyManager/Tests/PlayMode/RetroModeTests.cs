@@ -392,8 +392,15 @@ namespace RaidPartyManager.Tests
             Key(overlay, KeyCode.LeftArrow);
             yield return null;
             Assert.That(Field(Screen, "reviewPage"), Is.EqualTo(0));
-            Key(overlay, KeyCode.RightArrow);
-            yield return null;
+            // New lines may arrive between the two key presses at the faster base speed.
+            for (int i = 1; i < pages.Count && i < 12; i++)
+            {
+                int expected = i == pages.Count - 1 ? -1 : i;
+                Key(overlay, KeyCode.RightArrow);
+                Assert.That(Field(Screen, "reviewPage"), Is.EqualTo(expected));
+                yield return null;
+                if (expected == -1) break;
+            }
             Assert.That(Field(Screen, "reviewPage"), Is.EqualTo(-1));
             Assert.That(Field(Screen, "index"), Is.EqualTo(command));
             Assert.That(root.Q<Button>("battle-speed").text, Is.EqualTo(speed));

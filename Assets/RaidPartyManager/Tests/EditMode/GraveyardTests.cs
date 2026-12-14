@@ -46,22 +46,22 @@ namespace RaidPartyManager.Tests
             var content = Load();
             foreach (var enemy in content.EnemyRoster)
             {
+                var effect = content.BattleEffectFor(enemy.Id, BattleVisualCue.GraveyardSpecial);
                 foreach (var texture in new[] { content.PortraitFor(enemy.Id), content.BattleSpriteFor(enemy.Id),
                              content.BattleAttackFor(enemy.Id), content.BattleWalkFor(enemy.Id),
-                             content.BattleSpecialFor(enemy.Id, BattleVisualCue.GraveyardSpecial),
-                             content.BattleEffectFor(enemy.Id, BattleVisualCue.GraveyardSpecial) })
+                             content.BattleSpecialFor(enemy.Id, BattleVisualCue.GraveyardSpecial), effect })
                 {
                     Assert.That(texture, Is.Not.Null, enemy.Name);
                     var importer = (TextureImporter)AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(texture));
                     Assert.That(importer.DoesSourceTextureHaveAlpha(), Is.True, enemy.Name);
-                    Assert.That(importer.filterMode, Is.EqualTo(FilterMode.Point), enemy.Name);
+                    // The new painted FX strips use smooth sampling. The character sheets stay pixel-aligned.
+                    Assert.That(importer.filterMode, Is.EqualTo(texture == effect ? FilterMode.Bilinear : FilterMode.Point), texture.name);
                     Assert.That(importer.mipmapEnabled, Is.False, enemy.Name);
                     Assert.That(importer.npotScale, Is.EqualTo(TextureImporterNPOTScale.None), enemy.Name);
                 }
                 Assert.That((content.BattleSpriteFor(enemy.Id).width, content.BattleSpriteFor(enemy.Id).height), Is.EqualTo((3072, 768)));
                 Assert.That((content.BattleAttackFor(enemy.Id).width, content.BattleAttackFor(enemy.Id).height), Is.EqualTo((1024, 768)));
-                var effect = content.BattleEffectFor(enemy.Id, BattleVisualCue.GraveyardSpecial);
-                Assert.That(effect.width, Is.EqualTo(16 * effect.height), enemy.Name);
+                Assert.That((effect.width, effect.height), Is.EqualTo((16 * 192, 192)), enemy.Name);
                 Assert.That((content.BattleWalkFor(enemy.Id).width, content.BattleWalkFor(enemy.Id).height), Is.EqualTo((768, 768)));
             }
         }

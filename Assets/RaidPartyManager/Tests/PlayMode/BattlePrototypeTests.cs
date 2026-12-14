@@ -635,6 +635,12 @@ namespace RaidPartyManager.Tests
             var bar = guard.Q("health-bar");
             var body = guard.Q("combatant-portrait");
             var guardFigure = body.Q<Image>("battle-sprite");
+            // Until the walk-in finishes the entrance actor owns the mesh, not the formation sprite.
+            float arrivalDeadline = Time.realtimeSinceStartup + 4;
+            while (root.Q("entrance-guard") != null && Time.realtimeSinceStartup < arrivalDeadline)
+                yield return null;
+            Assert.IsNull(root.Q("entrance-guard"));
+            yield return null;
             var guardActor = stage.GetComponentsInChildren<MeshRenderer>().Single(r => r.enabled &&
                 r.name == "battle-sprite" && r.GetComponent<MeshFilter>().sharedMesh.name == "Rig2D CampGuard");
             var rigInk = new MaterialPropertyBlock();
@@ -2983,10 +2989,12 @@ namespace RaidPartyManager.Tests
             var first = playback.GetValue(scene);
             Assert.That(first, Is.Not.Null);
             double finishAt = (double)first.GetType().GetProperty("FinishAt").GetValue(first);
-            while ((playback.GetValue(scene) == null || playback.GetValue(scene) == first) && Time.unscaledTimeAsDouble < finishAt + 1d)
+            var clock = typeof(BattlePrototype).GetProperty("PlaybackNow", PrivateInstance);
+            double Now() => (double)clock.GetValue(scene);
+            while ((playback.GetValue(scene) == null || playback.GetValue(scene) == first) && Now() < finishAt + 1d)
                 yield return null;
             Assert.That(playback.GetValue(scene), Is.Not.Null.And.Not.SameAs(first));
-            Assert.That(Time.unscaledTimeAsDouble - finishAt, Is.InRange(0d, 0.18d));
+            Assert.That(Now() - finishAt, Is.InRange(0d, 0.18d));
         }
 
         [UnityTest]
